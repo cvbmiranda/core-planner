@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Core Planner">
+  <rect width="512" height="512" fill="#0f172a" />
+  <rect x="52" y="52" width="408" height="408" rx="112" fill="#1e293b" />
+  <path
+    d="M366 177 A134 134 0 1 0 366 335"
+    fill="none"
+    stroke="#6366f1"
+    stroke-width="48"
+    stroke-linecap="round"
+  />
+  <circle cx="354" cy="256" r="34" fill="#10b981" />
+</svg>

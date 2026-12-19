@@ -94,3 +94,11 @@ Consulte `.env.example` para a lista completa:
 - `COOKIE_SAME_SITE`: política `SameSite` do cookie de refresh (`lax`, `strict` ou `none`; padrão `lax`).
 - `PORT`, `HOST`, `CORS_ORIGIN`, `TRUST_PROXY`: configurações do servidor Fastify.
 - `VITE_API_URL` (opcional no `apps/web`): URL base da API (padrão `http://localhost:3001`).
+
+## Instalação como PWA
+
+O `apps/web` inclui `manifest.webmanifest`, ícones (`192x192`, `512x512` e SVG) e um service worker mínimo (`public/sw.js`) registrado apenas em builds de produção (`npm run build` / `npm run preview`).
+
+- Para instalar no celular ou desktop, acesse o build de produção servido via HTTPS (ou `localhost`) e use a opção "Instalar aplicativo" / "Adicionar à tela inicial" do navegador.
+- O service worker armazena em cache apenas assets estáticos públicos (`/assets/*`, `/icons/*`, `/manifest.webmanifest`) e usa _network-first_ para navegações HTML.
+- Nenhuma chamada de API, resposta JSON, token de acesso, cookie de sessão ou dado autenticado do usuário é armazenada em cache offline.
