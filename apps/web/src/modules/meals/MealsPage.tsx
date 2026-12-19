@@ -92,6 +92,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
       return next;
     });
     invalidateCachePrefix('meals:');
+    invalidateCachePrefix('dashboard:');
   };
 
   const handleDeleteMeal = async (mealId: string) => {
@@ -100,6 +101,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
       await deleteMealApi(token, mealId);
       setMeals((prev) => prev.filter((m) => m.id !== mealId));
       invalidateCachePrefix('meals:');
+      invalidateCachePrefix('dashboard:');
     } catch (err: unknown) {
       handleApiError(err, 'Erro ao remover refeição.');
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { MoreHorizontal, X } from 'lucide-react';
 import { MODULE_THEMES } from '../theme/moduleTheme';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -46,6 +47,7 @@ export function AppShell({
 }: AppShellProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const activeTheme = MODULE_THEMES[activeSection];
+  const ActiveIcon = activeTheme.icon;
   const isSecondaryActive = SECONDARY_ITEMS.some((item) => item.id === activeSection);
 
   useEffect(() => {
@@ -71,8 +73,10 @@ export function AppShell({
         <div className="mb-5 flex items-center gap-2.5 px-2">
           <span
             aria-hidden="true"
-            className={`h-2.5 w-2.5 shrink-0 rounded-full ${activeTheme.accentBg}`}
-          />
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${activeTheme.iconPill}`}
+          >
+            <ActiveIcon className="h-4 w-4" strokeWidth={1.75} />
+          </span>
           <span className="truncate text-lg font-semibold tracking-tight">{title}</span>
         </div>
 
@@ -84,23 +88,23 @@ export function AppShell({
             {PRIMARY_ITEMS.map((item) => {
               const active = item.id === activeSection;
               const itemTheme = MODULE_THEMES[item.id];
+              const ItemIcon = itemTheme.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                     active
                       ? itemTheme.navActive
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <span
+                  <ItemIcon
                     aria-hidden="true"
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      active ? 'bg-white' : itemTheme.accentBg
-                    }`}
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-white' : itemTheme.accentText}`}
+                    strokeWidth={1.75}
                   />
                   <span className="truncate">{item.label}</span>
                 </button>
@@ -115,23 +119,23 @@ export function AppShell({
             {SECONDARY_ITEMS.map((item) => {
               const active = item.id === activeSection;
               const itemTheme = MODULE_THEMES[item.id];
+              const ItemIcon = itemTheme.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                     active
                       ? itemTheme.navActive
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <span
+                  <ItemIcon
                     aria-hidden="true"
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      active ? 'bg-white' : itemTheme.accentBg
-                    }`}
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-white' : itemTheme.accentText}`}
+                    strokeWidth={1.75}
                   />
                   <span className="truncate">{item.label}</span>
                 </button>
@@ -148,15 +152,19 @@ export function AppShell({
       {/* Main content area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Accent top bar */}
-        <div className={`h-1 w-full shrink-0 ${activeTheme.accentBg}`} />
+        <div
+          className={`h-1 w-full shrink-0 transition-colors duration-150 ${activeTheme.accentBg}`}
+        />
 
         {/* Mobile-first top header */}
         <header className="sticky top-0 z-20 flex h-14 min-w-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <span
               aria-hidden="true"
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${activeTheme.accentBg}`}
-            />
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${activeTheme.iconPill}`}
+            >
+              <ActiveIcon className="h-4 w-4" strokeWidth={1.75} />
+            </span>
             <span className="truncate text-sm font-semibold tracking-tight">{title}</span>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${activeTheme.badge}`}
@@ -170,7 +178,9 @@ export function AppShell({
         </header>
 
         <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 pt-5 pb-24 md:px-8 md:py-8">
-          {children}
+          <div key={activeSection} className="cp-section-enter min-w-0">
+            {children}
+          </div>
         </main>
       </div>
 
@@ -185,7 +195,7 @@ export function AppShell({
             aria-modal="true"
             aria-label="Mais módulos"
             onClick={(event) => event.stopPropagation()}
-            className="w-full rounded-t-2xl border-t border-slate-200 bg-white p-4 pb-20 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="cp-section-enter w-full rounded-t-2xl border-t border-slate-200 bg-white p-4 pb-20 shadow-xl dark:border-slate-800 dark:bg-slate-900"
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -195,32 +205,33 @@ export function AppShell({
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 aria-label="Fechar menu Mais"
-                className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-slate-400 dark:hover:bg-slate-800"
               >
-                Fechar
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>Fechar</span>
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
               {SECONDARY_ITEMS.map((item) => {
                 const active = item.id === activeSection;
                 const itemTheme = MODULE_THEMES[item.id];
+                const ItemIcon = itemTheme.icon;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleSelect(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-w-0 items-center gap-2 rounded-xl border px-3 py-3 text-left text-sm font-medium transition-colors ${
+                    className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-3 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                       active
                         ? `${itemTheme.navActive} border-transparent`
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-slate-800'
                     }`}
                   >
-                    <span
+                    <ItemIcon
                       aria-hidden="true"
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        active ? 'bg-white' : itemTheme.accentBg
-                      }`}
+                      className={`h-4 w-4 shrink-0 ${active ? 'text-white' : itemTheme.accentText}`}
+                      strokeWidth={1.75}
                     />
                     <span className="truncate">{item.label}</span>
                   </button>
@@ -240,23 +251,23 @@ export function AppShell({
           {PRIMARY_ITEMS.map((item) => {
             const active = item.id === activeSection && !moreOpen;
             const itemTheme = MODULE_THEMES[item.id];
+            const ItemIcon = itemTheme.icon;
             return (
               <li key={item.id} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                  className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                     active
                       ? itemTheme.mobileActive
                       : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                   }`}
                 >
-                  <span
+                  <ItemIcon
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={1.75}
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      active ? itemTheme.accentBg : 'bg-transparent'
-                    }`}
                   />
                   <span className="truncate px-1">{item.label}</span>
                 </button>
@@ -270,17 +281,16 @@ export function AppShell({
               onClick={() => setMoreOpen((prev) => !prev)}
               aria-expanded={moreOpen}
               aria-label="Abrir mais módulos"
-              className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+              className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                 moreOpen || isSecondaryActive
                   ? activeTheme.mobileActive
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
               }`}
             >
-              <span
+              <MoreHorizontal
+                className="h-5 w-5 shrink-0"
+                strokeWidth={1.75}
                 aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  moreOpen || isSecondaryActive ? activeTheme.accentBg : 'bg-transparent'
-                }`}
               />
               <span className="truncate px-1">Mais</span>
             </button>

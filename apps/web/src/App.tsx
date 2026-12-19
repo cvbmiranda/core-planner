@@ -281,36 +281,38 @@ export function App() {
 
   return (
     <AppShell activeSection={section} onSelectSection={setSection}>
-      {section === 'home' ? (
-        <DashboardPage
-          token={token}
-          onNavigate={setSection}
-          onUnauthorized={clearClientSession}
-        />
-      ) : section === 'habits' ? (
-        <HabitsPage token={token} onUnauthorized={clearClientSession} />
-      ) : section === 'finances' ? (
-        <FinancePage token={token} onUnauthorized={clearClientSession} />
-      ) : section === 'shopping' ? (
-        <ShoppingPage token={token} onUnauthorized={clearClientSession} />
-      ) : section === 'reading' ? (
-        <ReadingPage token={token} onUnauthorized={clearClientSession} />
-      ) : section === 'meals' ? (
-        <MealsPage token={token} onUnauthorized={clearClientSession} />
-      ) : section === 'personal' ? (
-        <PersonalPage token={token} onUnauthorized={clearClientSession} />
-      ) : (
-        <AccountPage
-          token={token}
-          user={user}
-          preferences={preferences}
-          onPreferencesUpdated={(updated) => setPreferences(updated)}
-          onReopenOnboarding={() => setOnboardingReopened(true)}
-          onTokenUpdated={(nextToken) => setToken(nextToken)}
-          onLogout={handleLogout}
-          onUnauthorized={clearClientSession}
-        />
-      )}
+      <div key={preferences?.timezone ?? 'default'} className="min-w-0">
+        {section === 'home' ? (
+          <DashboardPage
+            token={token}
+            onNavigate={setSection}
+            onUnauthorized={clearClientSession}
+          />
+        ) : section === 'habits' ? (
+          <HabitsPage token={token} onUnauthorized={clearClientSession} />
+        ) : section === 'finances' ? (
+          <FinancePage token={token} onUnauthorized={clearClientSession} />
+        ) : section === 'shopping' ? (
+          <ShoppingPage token={token} onUnauthorized={clearClientSession} />
+        ) : section === 'reading' ? (
+          <ReadingPage token={token} onUnauthorized={clearClientSession} />
+        ) : section === 'meals' ? (
+          <MealsPage token={token} onUnauthorized={clearClientSession} />
+        ) : section === 'personal' ? (
+          <PersonalPage token={token} onUnauthorized={clearClientSession} />
+        ) : (
+          <AccountPage
+            token={token}
+            user={user}
+            preferences={preferences}
+            onPreferencesUpdated={(updated) => setPreferences(updated)}
+            onReopenOnboarding={() => setOnboardingReopened(true)}
+            onTokenUpdated={(nextToken) => setToken(nextToken)}
+            onLogout={handleLogout}
+            onUnauthorized={clearClientSession}
+          />
+        )}
+      </div>
     </AppShell>
   );
 }

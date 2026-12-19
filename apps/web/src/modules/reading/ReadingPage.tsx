@@ -191,6 +191,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
     setBooks((prev) => [created, ...prev]);
     setSelectedBookId(created.id);
     invalidateCachePrefix('reading:');
+    invalidateCachePrefix('dashboard:');
   };
 
   const handleUpdatePage = async (event: FormEvent) => {
@@ -215,6 +216,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
       });
       setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       invalidateCachePrefix('reading:');
+      invalidateCachePrefix('dashboard:');
     } catch (err: unknown) {
       handleApiError(err, 'Erro ao atualizar página atual.');
     } finally {
@@ -234,6 +236,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
         return next;
       });
       invalidateCachePrefix('reading:');
+      invalidateCachePrefix('dashboard:');
     } catch (err: unknown) {
       handleApiError(err, 'Erro ao excluir livro.');
     }

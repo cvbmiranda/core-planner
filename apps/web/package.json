@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@core-planner/shared-types": "*",
+    "lucide-react": "^1.94.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

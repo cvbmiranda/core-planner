@@ -95,6 +95,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
     setNotes((prev) => [...prev, created]);
     setActiveKind(created.kind);
     invalidateCachePrefix('personal:');
+    invalidateCachePrefix('dashboard:');
     await refreshQuote();
   };
 
@@ -114,6 +115,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
       setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
       setEditingId(null);
       invalidateCachePrefix('personal:');
+      invalidateCachePrefix('dashboard:');
       await refreshQuote();
     } catch (err: unknown) {
       handleApiError(err, 'Erro ao atualizar registro.');
@@ -126,6 +128,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
       await deletePersonalNoteApi(token, noteId);
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
       invalidateCachePrefix('personal:');
+      invalidateCachePrefix('dashboard:');
       await refreshQuote();
     } catch (err: unknown) {
       handleApiError(err, 'Erro ao excluir registro.');
