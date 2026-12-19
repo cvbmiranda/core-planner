@@ -1,0 +1,49 @@
+{
+  "name": "@core-planner/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./user": {
+      "types": "./dist/user.d.ts",
+      "import": "./dist/user.js"
+    },
+    "./habit": {
+      "types": "./dist/habit.d.ts",
+      "import": "./dist/habit.js"
+    },
+    "./finance": {
+      "types": "./dist/finance.d.ts",
+      "import": "./dist/finance.js"
+    },
+    "./shopping": {
+      "types": "./dist/shopping.d.ts",
+      "import": "./dist/shopping.js"
+    },
+    "./reading": {
+      "types": "./dist/reading.d.ts",
+      "import": "./dist/reading.js"
+    },
+    "./meals": {
+      "types": "./dist/meals.d.ts",
+      "import": "./dist/meals.js"
+    },
+    "./personal": {
+      "types": "./dist/personal.d.ts",
+      "import": "./dist/personal.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,619 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, it } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../app.js';
+import { pool } from '../db/pool.js';
+
+describe('Multi-tenant user_id isolation across all modules', () => {
+  let app: FastifyInstance;
+  let tokenA = '';
+  let userIdA = '';
+  let tokenB = '';
+  let userIdB = '';
+
+  let habitIdA = '';
+  let transactionIdA = '';
+  let shoppingListIdA = '';
+  let shoppingItemIdA = '';
+  let bookIdA = '';
+  let quoteIdA = '';
+  let mealIdA = '';
+  let personalNoteIdA = '';
+
+  before(async () => {
+    app = await buildApp();
+
+    const suffix = randomUUID();
+    const regA = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        name: 'User A',
+        email: `user-a-${suffix}@example.com`,
+        password: 'password123',
+      },
+    });
+    assert.equal(regA.statusCode, 201);
+    const bodyA = regA.json();
+    tokenA = bodyA.token;
+    userIdA = bodyA.user.id;
+    assert.equal(bodyA.user.plan_tier, 'free');
+
+    const regB = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: {
+        name: 'User B',
+        email: `user-b-${suffix}@example.com`,
+        password: 'password123',
+      },
+    });
+    assert.equal(regB.statusCode, 201);
+    const bodyB = regB.json();
+    tokenB = bodyB.token;
+    userIdB = bodyB.user.id;
+  });
+
+  after(async () => {
+    try {
+      if (userIdA) {
+        await pool.query('DELETE FROM users WHERE id = $1', [userIdA]);
+      }
+      if (userIdB) {
+        await pool.query('DELETE FROM users WHERE id = $1', [userIdB]);
+      }
+    } finally {
+      await app.close();
+      await pool.end();
+    }
+  });
+
+  it('rejects unauthenticated and invalid-token requests across all protected routes', async () => {
+    const routes = [
+      { method: 'GET' as const, url: '/me/export' },
+      { method: 'DELETE' as const, url: '/me' },
+      { method: 'GET' as const, url: '/habits' },
+      { method: 'GET' as const, url: '/habits/logs' },
+      { method: 'GET' as const, url: '/finance/summary' },
+      { method: 'GET' as const, url: '/finance/transactions' },
+      { method: 'GET' as const, url: '/shopping/lists' },
+      { method: 'GET' as const, url: '/reading/books' },
+      { method: 'GET' as const, url: '/meals' },
+      { method: 'GET' as const, url: '/personal/notes' },
+      { method: 'GET' as const, url: '/personal/quote-of-the-day' },
+    ];
+
+    for (const route of routes) {
+      const noAuth = await app.inject(route);
+      assert.equal(noAuth.statusCode, 401, `Expected 401 without token on ${route.url}`);
+
+      const badAuth = await app.inject({
+        ...route,
+        headers: { authorization: 'Bearer invalid.jwt.token' },
+      });
+      assert.equal(badAuth.statusCode, 401, `Expected 401 with bad token on ${route.url}`);
+    }
+  });
+
+  it('isolates Habits and habit_logs strictly by user_id', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/habits',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { title: 'Ler 20 min', days_mask: 127, color: 'indigo' },
+    });
+    assert.equal(created.statusCode, 201);
+    habitIdA = created.json().habit.id;
+
+    const logA = await app.inject({
+      method: 'PUT',
+      url: `/habits/${habitIdA}/logs/2026-12-19`,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { completed: true },
+    });
+    assert.equal(logA.statusCode, 200);
+
+    // User B cannot see User A's habits or logs
+    const listB = await app.inject({
+      method: 'GET',
+      url: '/habits',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(listB.statusCode, 200);
+    assert.equal(listB.json().habits.length, 0);
+
+    const logsB = await app.inject({
+      method: 'GET',
+      url: '/habits/logs?from=2026-12-01&to=2026-12-31',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(logsB.statusCode, 200);
+    assert.equal(logsB.json().logs.length, 0);
+
+    // User B cannot modify, log, or delete User A's habit
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/habits/${habitIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { title: 'Hijacked' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: `/habits/${habitIdA}/logs/2026-12-19`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { completed: false },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/habits/${habitIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
+  it('isolates Finance transactions and summary strictly by user_id', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/finance/transactions',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        type: 'expense',
+        category: 'Alimentação',
+        description: 'Supermercado',
+        amount_cents: 25000,
+        occurred_at: '2026-12-19',
+      },
+    });
+    assert.equal(created.statusCode, 201);
+    transactionIdA = created.json().transaction.id;
+
+    // User B sees empty summary and transactions
+    const sumB = await app.inject({
+      method: 'GET',
+      url: '/finance/summary?month=2026-12',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(sumB.statusCode, 200);
+    assert.equal(sumB.json().summary.expense_cents, 0);
+
+    const txB = await app.inject({
+      method: 'GET',
+      url: '/finance/transactions?month=2026-12',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(txB.statusCode, 200);
+    assert.equal(txB.json().transactions.length, 0);
+
+    // User B cannot delete User A's transaction
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/finance/transactions/${transactionIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
+  it('isolates Shopping lists and items strictly by user_id', async () => {
+    const listA = await app.inject({
+      method: 'POST',
+      url: '/shopping/lists',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { title: 'Mercado' },
+    });
+    assert.equal(listA.statusCode, 201);
+    shoppingListIdA = listA.json().list.id;
+
+    const itemA = await app.inject({
+      method: 'POST',
+      url: '/shopping/items',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        list_id: shoppingListIdA,
+        name: 'Café',
+        category: 'Mercearia',
+        quantity: '500g',
+      },
+    });
+    assert.equal(itemA.statusCode, 201);
+    shoppingItemIdA = itemA.json().item.id;
+
+    // User B cannot read, add to, edit, or delete User A's list/items
+    const listsB = await app.inject({
+      method: 'GET',
+      url: '/shopping/lists',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(listsB.statusCode, 200);
+    assert.equal(listsB.json().lists.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/shopping/lists/${shoppingListIdA}/items`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/shopping/items',
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: {
+            list_id: shoppingListIdA,
+            name: 'Item invasor',
+            category: 'Outros',
+          },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/shopping/items/${shoppingItemIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { checked: true },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/shopping/items/${shoppingItemIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
+  it('isolates Reading books and quotes strictly by user_id and enforces current_page <= total_pages', async () => {
+    const createdBook = await app.inject({
+      method: 'POST',
+      url: '/reading/books',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        title: '  Clean Code  ',
+        author: '  Robert Martin  ',
+        total_pages: 200,
+        current_page: 80,
+        started_at: '2026-12-10',
+      },
+    });
+    assert.equal(createdBook.statusCode, 201);
+    const book = createdBook.json().book;
+    bookIdA = book.id;
+    assert.equal(book.title, 'Clean Code');
+    assert.equal(book.started_at, '2026-12-10');
+
+    // Reject current_page > total_pages on PATCH (both increasing current_page and shrinking total_pages)
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/reading/books/${bookIdA}`,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { current_page: 201 },
+        })
+      ).statusCode,
+      400
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/reading/books/${bookIdA}`,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { total_pages: 50 },
+        })
+      ).statusCode,
+      400
+    );
+
+    const createdQuote = await app.inject({
+      method: 'POST',
+      url: '/reading/quotes',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { book_id: bookIdA, content: '  Clean code reads like well-written prose.  ', page_number: 42 },
+    });
+    assert.equal(createdQuote.statusCode, 201);
+    quoteIdA = createdQuote.json().quote.id;
+
+    // User B cannot see or tamper with User A's books or quotes
+    const booksB = await app.inject({
+      method: 'GET',
+      url: '/reading/books',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(booksB.statusCode, 200);
+    assert.equal(booksB.json().books.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/reading/books/${bookIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { current_page: 100 },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/reading/books/${bookIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/reading/books/${bookIdA}/quotes`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/reading/quotes',
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { book_id: bookIdA, content: 'Unauthorized quote' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/reading/quotes/${quoteIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { content: 'Hijacked' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/reading/quotes/${quoteIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
+  it('isolates Meals entries strictly by user_id', async () => {
+    const upserted = await app.inject({
+      method: 'PUT',
+      url: '/meals/1/lunch',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { title: '  Frango grelhado com legumes  ', notes: '  Pouco sal  ' },
+    });
+    assert.equal(upserted.statusCode, 200);
+    mealIdA = upserted.json().meal.id;
+    assert.equal(upserted.json().meal.title, 'Frango grelhado com legumes');
+
+    const mealsB = await app.inject({
+      method: 'GET',
+      url: '/meals',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(mealsB.statusCode, 200);
+    assert.equal(mealsB.json().meals.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/meals/${mealIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
+  it('isolates Personal notes strictly by user_id and returns deterministic quote-of-the-day', async () => {
+    // Reject invalid calendar date
+    assert.equal(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/personal/quote-of-the-day?date=2026-02-30',
+          headers: { authorization: `Bearer ${tokenA}` },
+        })
+      ).statusCode,
+      400
+    );
+
+    // Fallback quote is deterministic for same date when user has no notes
+    const fb1 = await app.inject({
+      method: 'GET',
+      url: '/personal/quote-of-the-day?date=2026-12-19',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    const fb2 = await app.inject({
+      method: 'GET',
+      url: '/personal/quote-of-the-day?date=2026-12-19',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(fb1.statusCode, 200);
+    assert.equal(fb1.json().quote.source, 'fallback');
+    assert.equal(fb1.json().quote.text, fb2.json().quote.text);
+
+    // User A creates a motivation note (trimmed)
+    const created = await app.inject({
+      method: 'POST',
+      url: '/personal/notes',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        kind: 'motivation',
+        title: '  Foco diário  ',
+        content: '  Constância vence intensidade.  ',
+      },
+    });
+    assert.equal(created.statusCode, 201);
+    personalNoteIdA = created.json().note.id;
+    assert.equal(created.json().note.title, 'Foco diário');
+    assert.equal(created.json().note.content, 'Constância vence intensidade.');
+
+    // User A quote-of-the-day uses their own motivation; User B still gets fallback
+    const quoteA = await app.inject({
+      method: 'GET',
+      url: '/personal/quote-of-the-day?date=2026-12-19',
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(quoteA.statusCode, 200);
+    assert.equal(quoteA.json().quote.source, 'user');
+    assert.equal(quoteA.json().quote.note_id, personalNoteIdA);
+
+    const notesB = await app.inject({
+      method: 'GET',
+      url: '/personal/notes',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(notesB.statusCode, 200);
+    assert.equal(notesB.json().notes.length, 0);
+
+    // User B cannot PATCH or DELETE User A's personal note
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/personal/notes/${personalNoteIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { title: 'Hijacked' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/personal/notes/${personalNoteIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
+  it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
+    // Create one record for User B to confirm User A's deletion does not affect User B
+    const habitB = await app.inject({
+      method: 'POST',
+      url: '/habits',
+      headers: { authorization: `Bearer ${tokenB}` },
+      payload: { title: 'Meditar', days_mask: 127, color: 'emerald' },
+    });
+    assert.equal(habitB.statusCode, 201);
+
+    const exportA = await app.inject({
+      method: 'GET',
+      url: '/me/export',
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(exportA.statusCode, 200);
+    const dataA = exportA.json().data;
+    assert.equal(exportA.json().user.id, userIdA);
+    assert.equal(dataA.habits.length, 1);
+    assert.equal(dataA.habit_logs.length, 1);
+    assert.equal(dataA.finances.length, 1);
+    assert.equal(dataA.shopping_lists.length, 1);
+    assert.equal(dataA.shopping_items.length, 1);
+    assert.equal(dataA.books.length, 1);
+    assert.equal(dataA.book_quotes.length, 1);
+    assert.equal(dataA.meal_entries.length, 1);
+    assert.equal(dataA.personal_notes.length, 1);
+
+    const exportB = await app.inject({
+      method: 'GET',
+      url: '/me/export',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(exportB.statusCode, 200);
+    const dataB = exportB.json().data;
+    assert.equal(exportB.json().user.id, userIdB);
+    assert.equal(dataB.habits.length, 1);
+    assert.equal(dataB.habits[0].title, 'Meditar');
+    assert.equal(dataB.finances.length, 0);
+    assert.equal(dataB.shopping_lists.length, 0);
+    assert.equal(dataB.books.length, 0);
+    assert.equal(dataB.book_quotes.length, 0);
+    assert.equal(dataB.meal_entries.length, 0);
+    assert.equal(dataB.personal_notes.length, 0);
+
+    // Delete User A -> cascades all User A data
+    const delA = await app.inject({
+      method: 'DELETE',
+      url: '/me',
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(delA.statusCode, 204);
+
+    for (const table of [
+      'habits',
+      'habit_logs',
+      'transactions',
+      'shopping_lists',
+      'shopping_items',
+      'books',
+      'book_quotes',
+      'meal_entries',
+      'personal_notes',
+    ]) {
+      const res = await pool.query<{ c: number }>(
+        `SELECT COUNT(*)::int AS c FROM ${table} WHERE user_id = $1`,
+        [userIdA]
+      );
+      assert.equal(res.rows[0].c, 0, `Expected 0 rows left in ${table} for deleted User A`);
+    }
+
+    // User B remains intact
+    const habitsBAfter = await app.inject({
+      method: 'GET',
+      url: '/habits',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(habitsBAfter.statusCode, 200);
+    assert.equal(habitsBAfter.json().habits.length, 1);
+  });
+});

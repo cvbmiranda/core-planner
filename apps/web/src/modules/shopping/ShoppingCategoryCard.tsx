@@ -1,0 +1,179 @@
+import { useState, type FormEvent } from 'react';
+import type {
+  ShoppingItem,
+  UpdateShoppingItemRequest,
+} from '@core-planner/shared-types';
+import { EditableCard } from '../../shared/components/EditableCard';
+import { ProgressBar } from '../../shared/components/ProgressBar';
+
+interface ShoppingCategoryCardProps {
+  category: string;
+  items: ShoppingItem[];
+  pendingIds: Set<string>;
+  onToggleChecked: (item: ShoppingItem) => void;
+  onUpdateItem: (itemId: string, patch: UpdateShoppingItemRequest) => Promise<void>;
+  onDeleteItem: (item: ShoppingItem) => void;
+}
+
+export function ShoppingCategoryCard({
+  category,
+  items,
+  pendingIds,
+  onToggleChecked,
+  onUpdateItem,
+  onDeleteItem,
+}: ShoppingCategoryCardProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editQuantity, setEditQuantity] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const checkedCount = items.filter((item) => item.checked).length;
+
+  const startEdit = (item: ShoppingItem) => {
+    setEditingId(item.id);
+    setEditName(item.name);
+    setEditCategory(item.category);
+    setEditQuantity(item.quantity);
+    setEditError(null);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditError(null);
+  };
+
+  const handleSaveEdit = async (event: FormEvent, itemId: string) => {
+    event.preventDefault();
+    const trimmedName = editName.trim();
+    const trimmedCategory = editCategory.trim();
+    const trimmedQuantity = editQuantity.trim() || '1';
+
+    if (!trimmedName || !trimmedCategory) {
+      setEditError('Nome e categoria são obrigatórios.');
+      return;
+    }
+
+    setEditError(null);
+    try {
+      await onUpdateItem(itemId, {
+        name: trimmedName,
+        category: trimmedCategory,
+        quantity: trimmedQuantity,
+      });
+      setEditingId(null);
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : 'Erro ao atualizar item.');
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="mb-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-semibold tracking-tight">{category}</h3>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            {items.length} {items.length === 1 ? 'item' : 'itens'}
+          </span>
+        </div>
+        <ProgressBar
+          completed={checkedCount}
+          total={items.length}
+          label={`Progresso de ${category}`}
+        />
+      </div>
+
+      <div className="space-y-2">
+        {items.map((item) => {
+          const isPending = pendingIds.has(item.id);
+          const isEditing = editingId === item.id;
+
+          if (isEditing) {
+            return (
+              <form
+                key={item.id}
+                onSubmit={(event) => void handleSaveEdit(event, item.id)}
+                className="space-y-2.5 rounded-xl border border-indigo-300 bg-indigo-50/40 p-3.5 dark:border-indigo-800 dark:bg-indigo-950/30"
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={editName}
+                    onChange={(event) => setEditName(event.target.value)}
+                    placeholder="Nome"
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={editCategory}
+                    onChange={(event) => setEditCategory(event.target.value)}
+                    placeholder="Categoria"
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={editQuantity}
+                    onChange={(event) => setEditQuantity(event.target.value)}
+                    placeholder="Quantidade"
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                </div>
+                {editError && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">{editError}</p>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={cancelEdit}
+                    className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isPending}
+                    className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500"
+                  >
+                    Salvar
+                  </button>
+                </div>
+              </form>
+            );
+          }
+
+          return (
+            <EditableCard
+              key={item.id}
+              title={item.name}
+              badge={item.quantity}
+              disabled={isPending}
+              onEdit={() => startEdit(item)}
+              onDelete={() => onDeleteItem(item)}
+              value={
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={item.checked}
+                    disabled={isPending}
+                    onChange={() => onToggleChecked(item)}
+                    aria-label={`Marcar ${item.name}`}
+                    className="h-4 w-4 rounded border-slate-300 accent-indigo-600 dark:border-slate-700"
+                  />
+                  <span className={item.checked ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+                    {item.checked ? 'No carrinho' : 'Pendente'}
+                  </span>
+                </label>
+              }
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}

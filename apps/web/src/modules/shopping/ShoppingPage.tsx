@@ -1,0 +1,311 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import type {
+  CreateShoppingItemRequest,
+  ShoppingItem,
+  ShoppingList,
+  UpdateShoppingItemRequest,
+} from '@core-planner/shared-types';
+import { ProgressBar } from '../../shared/components/ProgressBar';
+import {
+  getCached,
+  invalidateCachePrefix,
+  setCached,
+} from '../../shared/cache/memoryCache';
+import { ApiError } from '../habits/habits.api';
+import {
+  createShoppingItemApi,
+  createShoppingListApi,
+  deleteShoppingItemApi,
+  ensureDefaultShoppingList,
+  fetchShoppingItems,
+  updateShoppingItemApi,
+} from './shopping.api';
+import { ShoppingCategoryCard } from './ShoppingCategoryCard';
+import { ShoppingItemForm } from './ShoppingItemForm';
+
+interface ShoppingPageProps {
+  token: string;
+  onUnauthorized: () => void;
+}
+
+export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
+  const initialLists = getCached<ShoppingList[]>('shopping:lists');
+  const [lists, setLists] = useState<ShoppingList[]>(() => initialLists ?? []);
+  const [activeListId, setActiveListId] = useState<string | null>(
+    () => initialLists?.[0]?.id ?? null
+  );
+  const [items, setItems] = useState<ShoppingItem[]>(() => {
+    const firstId = initialLists?.[0]?.id;
+    return firstId ? (getCached<ShoppingItem[]>(`shopping:items:${firstId}`) ?? []) : [];
+  });
+  const [loading, setLoading] = useState<boolean>(() => initialLists === null);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [newListTitle, setNewListTitle] = useState('');
+  const [creatingList, setCreatingList] = useState(false);
+
+  const handleApiError = useCallback(
+    (err: unknown, fallbackMessage: string) => {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(err instanceof Error ? err.message : fallbackMessage);
+    },
+    [onUnauthorized]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!getCached<ShoppingList[]>('shopping:lists')) {
+      setLoading(true);
+    }
+    setError(null);
+
+    ensureDefaultShoppingList(token)
+      .then((loadedLists) => {
+        if (cancelled) return;
+        setCached('shopping:lists', loadedLists);
+        setLists(loadedLists);
+        setActiveListId((prev) =>
+          prev && loadedLists.some((l) => l.id === prev)
+            ? prev
+            : (loadedLists[0]?.id ?? null)
+        );
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          handleApiError(err, 'Não foi possível carregar as listas de compras.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, handleApiError]);
+
+  useEffect(() => {
+    if (!activeListId) {
+      setItems([]);
+      return;
+    }
+
+    const cachedItems = getCached<ShoppingItem[]>(`shopping:items:${activeListId}`);
+    if (cachedItems) {
+      setItems(cachedItems);
+    }
+
+    let cancelled = false;
+    fetchShoppingItems(token, activeListId)
+      .then((loadedItems) => {
+        if (!cancelled) {
+          setCached(`shopping:items:${activeListId}`, loadedItems);
+          setItems(loadedItems);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          handleApiError(err, 'Não foi possível carregar os itens da lista.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, activeListId, handleApiError]);
+
+  const handleCreateList = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = newListTitle.trim();
+    if (!trimmed) return;
+
+    setCreatingList(true);
+    setError(null);
+    try {
+      const created = await createShoppingListApi(token, { title: trimmed });
+      setLists((prev) => [...prev, created]);
+      setActiveListId(created.id);
+      setNewListTitle('');
+      invalidateCachePrefix('shopping:');
+      invalidateCachePrefix('dashboard:');
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao criar nova lista.');
+    } finally {
+      setCreatingList(false);
+    }
+  };
+
+  const handleAddItem = async (payload: CreateShoppingItemRequest) => {
+    const created = await createShoppingItemApi(token, payload);
+    setItems((prev) => [...prev, created]);
+    invalidateCachePrefix('shopping:');
+    invalidateCachePrefix('dashboard:');
+  };
+
+  const handleUpdateItem = async (
+    itemId: string,
+    patch: UpdateShoppingItemRequest
+  ) => {
+    setPendingIds((prev) => new Set(prev).add(itemId));
+    setError(null);
+    try {
+      const updated = await updateShoppingItemApi(token, itemId, patch);
+      setItems((prev) => prev.map((item) => (item.id === itemId ? updated : item)));
+      invalidateCachePrefix('shopping:');
+      invalidateCachePrefix('dashboard:');
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao atualizar item.');
+      throw err;
+    } finally {
+      setPendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+    }
+  };
+
+  const handleToggleChecked = (item: ShoppingItem) => {
+    void handleUpdateItem(item.id, { checked: !item.checked }).catch(() => undefined);
+  };
+
+  const handleDeleteItem = async (item: ShoppingItem) => {
+    setPendingIds((prev) => new Set(prev).add(item.id));
+    setError(null);
+    try {
+      await deleteShoppingItemApi(token, item.id);
+      setItems((prev) => prev.filter((existing) => existing.id !== item.id));
+      invalidateCachePrefix('shopping:');
+      invalidateCachePrefix('dashboard:');
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao excluir item.');
+    } finally {
+      setPendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  };
+
+  const groupedByCategory = useMemo(() => {
+    const map = new Map<string, ShoppingItem[]>();
+    for (const item of items) {
+      const list = map.get(item.category) ?? [];
+      list.push(item);
+      map.set(item.category, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
+  }, [items]);
+
+  const checkedTotal = items.filter((item) => item.checked).length;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Casa e Compras</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Organize sua lista de mercado por categoria e marque os itens no carrinho.
+          </p>
+        </div>
+
+        <form onSubmit={handleCreateList} className="flex items-center gap-2">
+          <input
+            type="text"
+            maxLength={100}
+            value={newListTitle}
+            onChange={(event) => setNewListTitle(event.target.value)}
+            placeholder="Nova lista..."
+            className="w-36 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+          />
+          <button
+            type="submit"
+            disabled={creatingList || !newListTitle.trim()}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            + Lista
+          </button>
+        </form>
+      </div>
+
+      {lists.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Listas de compras">
+          {lists.map((list) => {
+            const active = list.id === activeListId;
+            return (
+              <button
+                key={list.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveListId(list.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {list.title}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+        >
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+          Carregando lista de compras...
+        </div>
+      ) : (
+        <>
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <ProgressBar
+              completed={checkedTotal}
+              total={items.length}
+              label="Progresso total da lista"
+            />
+          </section>
+
+          {activeListId && (
+            <ShoppingItemForm listId={activeListId} onSubmit={handleAddItem} />
+          )}
+
+          {groupedByCategory.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+              Nenhum item nesta lista ainda. Adicione o primeiro item acima.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {groupedByCategory.map(([category, categoryItems]) => (
+                <ShoppingCategoryCard
+                  key={category}
+                  category={category}
+                  items={categoryItems}
+                  pendingIds={pendingIds}
+                  onToggleChecked={handleToggleChecked}
+                  onUpdateItem={handleUpdateItem}
+                  onDeleteItem={handleDeleteItem}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
