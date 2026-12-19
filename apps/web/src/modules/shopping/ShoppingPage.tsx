@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2, Circle, ListChecks, Plus, ShoppingCart } from 'lucide-react';
 import type {
   CreateShoppingItemRequest,
   ShoppingItem,
@@ -44,6 +45,7 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [newListTitle, setNewListTitle] = useState('');
   const [creatingList, setCreatingList] = useState(false);
+  const itemNameInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
@@ -113,6 +115,7 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
 
   const handleCreateList = async (event: FormEvent) => {
     event.preventDefault();
+    if (creatingList) return;
     const trimmed = newListTitle.trim();
     if (!trimmed) return;
 
@@ -122,6 +125,7 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
       const created = await createShoppingListApi(token, { title: trimmed });
       setLists((prev) => [...prev, created]);
       setActiveListId(created.id);
+      setItems([]);
       setNewListTitle('');
       invalidateCachePrefix('shopping:');
       invalidateCachePrefix('dashboard:');
@@ -193,32 +197,59 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
   }, [items]);
 
   const checkedTotal = items.filter((item) => item.checked).length;
+  const pendingTotal = items.length - checkedTotal;
+  const activeList = lists.find((list) => list.id === activeListId) ?? null;
+  const ShoppingIcon = MODULE_THEMES.shopping.icon;
+
+  const focusItemForm = () => {
+    const input = itemNameInputRef.current;
+    if (!input) return;
+    const section = input.closest('section');
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+    (section ?? input).scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    input.focus({ preventScroll: true });
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Casa e Compras</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Organize sua lista de mercado por categoria e marque os itens no carrinho.
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.shopping.iconPill}`}
+          >
+            <ShoppingIcon className="h-5 w-5" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">Casa e Compras</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Organize sua lista por categoria e acompanhe o que já está no carrinho.
+            </p>
+          </div>
         </div>
 
-        <form onSubmit={handleCreateList} className="flex items-center gap-2">
+        <form onSubmit={handleCreateList} className="flex min-w-0 items-center gap-2">
           <input
             type="text"
             maxLength={100}
             value={newListTitle}
             onChange={(event) => setNewListTitle(event.target.value)}
             placeholder="Nova lista..."
-            className="w-36 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+            aria-label="Nome da nova lista"
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs focus:border-amber-500 focus:outline-none sm:w-40 sm:flex-none dark:border-slate-700 dark:bg-slate-900"
           />
           <button
             type="submit"
             disabled={creatingList || !newListTitle.trim()}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:opacity-50 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950"
           >
-            + Lista
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            Lista
           </button>
         </form>
       </div>
@@ -238,9 +269,9 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveListId(list.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
                   active
-                    ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                    ? 'bg-amber-600 text-white shadow-xs dark:bg-amber-500 dark:text-slate-950'
                     : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
@@ -266,22 +297,71 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
         </div>
       ) : (
         <>
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <ProgressBar
-              completed={checkedTotal}
-              total={items.length}
-              label="Progresso total da lista"
-              barClassName={MODULE_THEMES.shopping.progressBar}
-            />
-          </section>
+          {items.length > 0 && (
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.shopping.iconPill}`}
+                  >
+                    <ListChecks className="h-4 w-4" strokeWidth={1.75} />
+                  </span>
+                  <h2 className="text-sm font-semibold tracking-tight">
+                    Progresso — {activeList?.title ?? 'Lista ativa'}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
+                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                    <Circle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {pendingTotal} {pendingTotal === 1 ? 'pendente' : 'pendentes'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {checkedTotal} no carrinho
+                  </span>
+                </div>
+              </div>
+              <ProgressBar
+                completed={checkedTotal}
+                total={items.length}
+                label="Progresso total da lista"
+                barClassName={MODULE_THEMES.shopping.progressBar}
+              />
+            </section>
+          )}
 
           {activeListId && (
-            <ShoppingItemForm listId={activeListId} onSubmit={handleAddItem} />
+            <ShoppingItemForm
+              listId={activeListId}
+              inputRef={itemNameInputRef}
+              onSubmit={handleAddItem}
+            />
           )}
 
           {groupedByCategory.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-              Nenhum item nesta lista ainda. Adicione o primeiro item acima.
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white px-5 py-9 text-center dark:border-slate-800 dark:bg-slate-900">
+              <span
+                aria-hidden="true"
+                className={`flex h-11 w-11 items-center justify-center rounded-xl ${MODULE_THEMES.shopping.iconPill}`}
+              >
+                <ShoppingCart className="h-5 w-5" strokeWidth={1.75} />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                Sua lista {activeList ? `"${activeList.title}"` : ''} está vazia
+              </p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                Adicione os itens que precisa comprar para organizá-los automaticamente
+                por categoria.
+              </p>
+              <button
+                type="button"
+                onClick={focusItemForm}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                Adicionar primeiro item
+              </button>
             </div>
           ) : (
             <div className="space-y-4">
