@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Plus, Quote, Sparkles } from 'lucide-react';
 import type {
   CreatePersonalNoteRequest,
   PersonalNote,
@@ -11,6 +12,7 @@ import {
   invalidateCachePrefix,
   setCached,
 } from '../../shared/cache/memoryCache';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatLocalDatePtBR, getLocalTodayKey } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
 import {
@@ -39,6 +41,22 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
     () => initialNotes === null && initialQuote === null
   );
   const [error, setError] = useState<string | null>(null);
+
+  // Accessible note composer modal state + focus restoration
+  const [composerOpen, setComposerOpen] = useState(false);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const openComposer = (triggerElement: HTMLButtonElement | null) => {
+    lastTriggerRef.current = triggerElement;
+    setComposerOpen(true);
+  };
+
+  const closeComposer = useCallback(() => {
+    setComposerOpen(false);
+    requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  }, []);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<PersonalNoteKind>('motivation');
@@ -138,14 +156,37 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
   const filteredNotes = notes.filter((n) => n.kind === activeKind);
   const activeKindMeta =
     PERSONAL_KINDS.find((k) => k.kind === activeKind) ?? PERSONAL_KINDS[0];
+  const ActiveKindIcon = activeKindMeta.Icon;
+  const PersonalIcon = MODULE_THEMES.personal.icon;
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Desenvolvimento Pessoal</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Motivações, afirmações, forças, fraquezas e frase do dia.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.personal.iconPill}`}
+          >
+            <PersonalIcon className="h-5 w-5" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">
+              Desenvolvimento Pessoal
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Motivações, afirmações, forças, fraquezas e frase do dia.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={(event) => openComposer(event.currentTarget)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:bg-rose-500 dark:hover:bg-rose-400"
+        >
+          <Plus className="h-4 w-4" strokeWidth={2} />
+          Novo registro
+        </button>
       </div>
 
       {error && (
@@ -164,21 +205,33 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
       ) : (
         <>
           {quote && (
-            <section className="rounded-xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs dark:border-rose-900/70 dark:bg-rose-950/40">
+            <section
+              className={`rounded-xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs dark:border-rose-900/70 dark:bg-rose-950/40 ${MODULE_THEMES.personal.cardTopBorder}`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold tracking-wide text-rose-700 dark:text-rose-300">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-rose-700 dark:text-rose-300">
+                  <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Frase do Dia • {formatLocalDatePtBR(quote.date)}
                 </span>
                 <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-slate-900/80 dark:text-rose-300">
                   {quote.source === 'user' ? 'Das suas notas' : 'Sugestão do dia'}
                 </span>
               </div>
-              <p className="mt-2.5 text-base font-medium leading-relaxed text-slate-900 dark:text-slate-100">
-                "{quote.text}"
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
-                — {quote.title}
-              </p>
+              <div className="mt-3 flex items-start gap-2.5">
+                <Quote
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-rose-500/80 dark:text-rose-400/80"
+                  strokeWidth={1.75}
+                />
+                <div className="min-w-0">
+                  <blockquote className="text-base font-medium leading-relaxed text-slate-900 dark:text-slate-100">
+                    &ldquo;{quote.text}&rdquo;
+                  </blockquote>
+                  <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    — {quote.title}
+                  </p>
+                </div>
+              </div>
             </section>
           )}
 
@@ -191,42 +244,94 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
             {PERSONAL_KINDS.map((item) => {
               const count = notes.filter((n) => n.kind === item.kind).length;
               const active = item.kind === activeKind;
+              const KindIcon = item.Icon;
               return (
                 <button
                   key={item.kind}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setActiveKind(item.kind)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  onClick={() => {
+                    setActiveKind(item.kind);
+                    setEditingId(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 ${
                     active
-                      ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                      ? 'bg-rose-600 text-white shadow-xs dark:bg-rose-500'
                       : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {item.label} ({count})
+                  <KindIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{item.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.25 text-[10px] tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    {count}
+                  </span>
                 </button>
               );
             })}
           </div>
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="text-base font-semibold tracking-tight">
-              {activeKindMeta.label}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.personal.iconPill}`}
+                >
+                  <ActiveKindIcon className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold tracking-tight">
+                    {activeKindMeta.label}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {filteredNotes.length === 1
+                      ? '1 registro salvo'
+                      : `${filteredNotes.length} registros salvos`}
+                  </p>
+                </div>
+              </div>
+            </div>
 
             {filteredNotes.length === 0 ? (
-              <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Nenhum registro em {activeKindMeta.label.toLowerCase()} ainda.
-              </p>
+              <div className="mt-4 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center dark:border-slate-800">
+                <span
+                  aria-hidden="true"
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${MODULE_THEMES.personal.iconPill}`}
+                >
+                  <ActiveKindIcon className="h-5 w-5" strokeWidth={1.75} />
+                </span>
+                <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Nenhum registro em {activeKindMeta.label.toLowerCase()} ainda
+                </p>
+                <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                  {activeKind === 'motivation' || activeKind === 'affirmation'
+                    ? 'Suas motivações e afirmações também alimentam automaticamente a Frase do Dia.'
+                    : 'Registre reflexões curtas para consultar e revisar com clareza ao longo do tempo.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={(event) => openComposer(event.currentTarget)}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:bg-rose-500 dark:hover:bg-rose-400"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  Novo registro
+                </button>
+              </div>
             ) : (
-              <div className="mt-3 space-y-2.5">
+              <div className="mt-4 space-y-2.5">
                 {filteredNotes.map((note) =>
                   editingId === note.id ? (
                     <form
                       key={note.id}
                       onSubmit={(event) => void handleSaveEdit(event, note.id)}
-                      className="space-y-2.5 rounded-xl border border-indigo-300 bg-indigo-50/40 p-3.5 dark:border-indigo-800 dark:bg-indigo-950/30"
+                      className="space-y-2.5 rounded-xl border border-rose-300 bg-rose-50/40 p-3.5 dark:border-rose-800 dark:bg-rose-950/30"
                     >
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <select
@@ -234,7 +339,8 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                           onChange={(event) =>
                             setEditKind(event.target.value as PersonalNoteKind)
                           }
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                          aria-label="Categoria do registro"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
                         >
                           {PERSONAL_KINDS.map((k) => (
                             <option key={k.kind} value={k.kind}>
@@ -248,7 +354,8 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                           maxLength={120}
                           value={editTitle}
                           onChange={(event) => setEditTitle(event.target.value)}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                          placeholder="Título"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
                         />
                       </div>
                       <textarea
@@ -257,19 +364,20 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                         maxLength={1000}
                         value={editContent}
                         onChange={(event) => setEditContent(event.target.value)}
-                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        placeholder="Conteúdo"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
                       />
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                          className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                         >
                           Cancelar
                         </button>
                         <button
                           type="submit"
-                          className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white dark:bg-indigo-500"
+                          className="rounded-md bg-rose-600 px-3 py-1 text-xs font-medium text-white hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400"
                         >
                           Salvar
                         </button>
@@ -293,13 +401,15 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
               </div>
             )}
           </section>
-
-          <PersonalNoteForm
-            key={activeKind}
-            defaultKind={activeKind}
-            onSubmit={handleCreateNote}
-          />
         </>
+      )}
+
+      {composerOpen && (
+        <PersonalNoteForm
+          defaultKind={activeKind}
+          onClose={closeComposer}
+          onSubmit={handleCreateNote}
+        />
       )}
     </div>
   );
