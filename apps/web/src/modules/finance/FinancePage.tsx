@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Plus, Receipt } from 'lucide-react';
 import type {
   CreateTransactionRequest,
   FinanceSummary as FinanceSummaryData,
@@ -72,6 +73,22 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   const [loading, setLoading] = useState<boolean>(() => initialCache === null);
   const [error, setError] = useState<string | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+
+  // Accessible transaction composer modal state + focus restoration
+  const [composerOpen, setComposerOpen] = useState(false);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const openComposer = (triggerElement: HTMLButtonElement | null) => {
+    lastTriggerRef.current = triggerElement;
+    setComposerOpen(true);
+  };
+
+  const closeComposer = useCallback(() => {
+    setComposerOpen(false);
+    requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  }, []);
 
   // Inline transaction edit state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -224,36 +241,57 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     }
   };
 
+  const FinanceIcon = MODULE_THEMES.finances.icon;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">Finanças</h1>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.finances.badge}`}
-            >
-              {formatMonthPtBR(selectedMonth)}
-            </span>
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.finances.iconPill}`}
+          >
+            <FinanceIcon className="h-5 w-5" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-semibold tracking-tight">Finanças</h1>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.finances.badge}`}
+              >
+                {formatMonthPtBR(selectedMonth)}
+              </span>
+            </div>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              Receitas, despesas, categorias e evolução do patrimônio.
+            </p>
           </div>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Receitas, despesas, categorias e evolução do patrimônio.
-          </p>
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-          <span>Mês:</span>
-          <input
-            type="month"
-            value={selectedMonth}
-            onChange={(event) => {
-              if (event.target.value) {
-                setSelectedMonth(event.target.value);
-              }
-            }}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span>Mês:</span>
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setSelectedMonth(event.target.value);
+                }
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={(event) => openComposer(event.currentTarget)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            Nova transação
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -281,18 +319,46 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
             />
           )}
 
-          <TransactionForm onSubmit={handleCreateTransaction} />
-
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="text-base font-semibold tracking-tight">
-              Transações — {formatMonthPtBR(selectedMonth)}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.finances.iconPill}`}
+                >
+                  <Receipt className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold tracking-tight">
+                    Transações — {formatMonthPtBR(selectedMonth)}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {transactions.length === 1
+                      ? '1 lançamento no período'
+                      : `${transactions.length} lançamentos no período`}
+                  </p>
+                </div>
+              </div>
+            </div>
 
             {transactions.length === 0 ? (
-              <p className="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Nenhuma transação registrada em {formatMonthPtBR(selectedMonth)}. Use o
-                formulário acima para lançar receitas ou despesas.
-              </p>
+              <div className="mt-4 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center dark:border-slate-800">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Nenhuma transação registrada em {formatMonthPtBR(selectedMonth)}
+                </p>
+                <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                  Lance suas receitas e despesas do mês para acompanhar saldo, categorias
+                  e evolução do patrimônio.
+                </p>
+                <button
+                  type="button"
+                  onClick={(event) => openComposer(event.currentTarget)}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  Nova transação
+                </button>
+              </div>
             ) : (
               <div className="mt-4 space-y-2.5">
                 {transactions.map((tx) =>
@@ -395,6 +461,10 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
             )}
           </section>
         </>
+      )}
+
+      {composerOpen && (
+        <TransactionForm onClose={closeComposer} onSubmit={handleCreateTransaction} />
       )}
     </div>
   );

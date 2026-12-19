@@ -1,5 +1,7 @@
+import { PieChart } from 'lucide-react';
 import type { CategoryBreakdownItem } from '@core-planner/shared-types';
 import { ProgressBar } from '../../shared/components/ProgressBar';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatCentsBRL } from './finance.api';
 
 const CATEGORY_COLORS: Record<string, { dot: string; bar: string }> = {
@@ -59,11 +61,21 @@ export function CategoryBreakdown({ items, totalExpenseCents }: CategoryBreakdow
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">Gastos por Categoria</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Total de despesas no mês: {formatCentsBRL(totalExpenseCents)}
-          </p>
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.finances.iconPill}`}
+          >
+            <PieChart className="h-4 w-4" strokeWidth={1.75} />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">
+              Gastos por Categoria
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Total de despesas no mês: {formatCentsBRL(totalExpenseCents)}
+            </p>
+          </div>
         </div>
         <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
           Limite de alerta: {CONCENTRATION_ALERT_PCT}%
@@ -71,9 +83,14 @@ export function CategoryBreakdown({ items, totalExpenseCents }: CategoryBreakdow
       </div>
 
       {items.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Nenhuma despesa registrada neste mês.
-        </p>
+        <div className="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center dark:border-slate-800">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            Nenhuma despesa registrada neste mês
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Ao lançar despesas, a distribuição por categoria aparece aqui automaticamente.
+          </p>
+        </div>
       ) : (
         <div className="space-y-3.5">
           {items.map((item) => {

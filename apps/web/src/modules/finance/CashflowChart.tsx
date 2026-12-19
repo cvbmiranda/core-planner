@@ -1,4 +1,6 @@
+import { BarChart3, LineChart } from 'lucide-react';
 import type { MonthlyCashflowPoint } from '@core-planner/shared-types';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatMonthPtBR, formatMonthShortPtBR } from '../../shared/utils/date';
 import { formatCentsBRL } from './finance.api';
 
@@ -15,12 +17,31 @@ export function CashflowChart({ series }: CashflowChartProps) {
   if (series.length === 0 || !hasAnyData) {
     return (
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-base font-semibold tracking-tight">
-          Receita vs. Despesa e Patrimônio
-        </h2>
-        <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Adicione transações para visualizar o fluxo mensal e a evolução do patrimônio.
-        </p>
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.finances.iconPill}`}
+          >
+            <BarChart3 className="h-4 w-4" strokeWidth={1.75} />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">
+              Receita vs. Despesa e Patrimônio
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Visão histórica dos últimos meses
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center dark:border-slate-800">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            Sem histórico financeiro ainda
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Use &ldquo;+ Nova transação&rdquo; para acompanhar receitas, despesas e a
+            evolução do patrimônio.
+          </p>
+        </div>
       </section>
     );
   }
@@ -72,8 +93,18 @@ export function CashflowChart({ series }: CashflowChartProps) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* Receita vs. Despesa */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold tracking-tight">Receita vs. Despesa</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.finances.iconPill}`}
+            >
+              <BarChart3 className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <h2 className="text-base font-semibold tracking-tight">
+              Receita vs. Despesa
+            </h2>
+          </div>
           <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
@@ -145,11 +176,19 @@ export function CashflowChart({ series }: CashflowChartProps) {
 
       {/* Evolução do Patrimônio */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold tracking-tight">
-            Evolução do Patrimônio
-          </h2>
-          <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.finances.iconPill}`}
+            >
+              <LineChart className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <h2 className="text-base font-semibold tracking-tight">
+              Evolução do Patrimônio
+            </h2>
+          </div>
+          <span className="text-xs font-medium text-sky-600 dark:text-sky-400">
             Últimos {series.length} meses
           </span>
         </div>
@@ -174,7 +213,7 @@ export function CashflowChart({ series }: CashflowChartProps) {
             strokeLinecap="round"
             strokeLinejoin="round"
             points={polylinePoints}
-            className="stroke-indigo-600 dark:stroke-indigo-400"
+            className="stroke-sky-600 dark:stroke-sky-400"
           />
           {linePoints.map(({ x, y, point }) => (
             <g key={point.month}>
@@ -182,7 +221,7 @@ export function CashflowChart({ series }: CashflowChartProps) {
                 cx={x}
                 cy={y}
                 r="4"
-                className="fill-indigo-600 stroke-white stroke-2 dark:fill-indigo-400 dark:stroke-slate-900"
+                className="fill-sky-600 stroke-white stroke-2 dark:fill-sky-400 dark:stroke-slate-900"
               >
                 <title>{`${formatMonthPtBR(point.month)} — Patrimônio: ${formatCentsBRL(point.net_worth_cents)}`}</title>
               </circle>

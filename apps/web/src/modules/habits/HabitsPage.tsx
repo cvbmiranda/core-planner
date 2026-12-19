@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import type {
   CreateHabitRequest,
   Habit,
@@ -12,6 +13,7 @@ import {
   invalidateCachePrefix,
   setCached,
 } from '../../shared/cache/memoryCache';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
   addLocalDays,
   getDayOfWeekFromKey,
@@ -162,21 +164,31 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
     }
   };
 
+  const HabitsIcon = MODULE_THEMES.habits.icon;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Hábitos e Rotina</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Acompanhe seu checklist diário, consistência e grade semanal.
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.habits.iconPill}`}
+          >
+            <HabitsIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">Hábitos e Rotina</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Acompanhe seu checklist diário, consistência e grade semanal.
+            </p>
+          </div>
         </div>
         <button
           type="button"
           onClick={() => setModalState({ open: true, habit: null })}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400"
         >
-          + Novo hábito
+          <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          <span>Novo hábito</span>
         </button>
       </div>
 
@@ -204,6 +216,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
             onToggleHabit={handleToggleHabit}
             onEditHabit={(habit) => setModalState({ open: true, habit })}
             onDeleteHabit={handleDeleteHabit}
+            onCreateHabit={() => setModalState({ open: true, habit: null })}
           />
 
           <ConsistencyHeatmap
