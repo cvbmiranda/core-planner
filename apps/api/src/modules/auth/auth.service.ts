@@ -16,6 +16,14 @@ import type {
 import { env } from '../../config/env.js';
 import { pool } from '../../db/pool.js';
 import {
+  sendEmailVerificationEmail,
+  sendPasswordResetEmail,
+} from '../mail/mail.service.js';
+import {
+  createEmailActionToken,
+  hashEmailActionToken,
+} from './email-actions.repository.js';
+import {
   createRefreshTokenSession,
   revokeAllUserRefreshTokens,
   revokeRefreshTokenByRaw,
@@ -48,6 +56,7 @@ interface UserRow {
   password_hash: string;
   plan_tier: PlanTier;
   token_version: number;
+  email_verified_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -196,6 +205,7 @@ function toPublicUser(row: Omit<UserRow, 'password_hash' | 'token_version'>): Us
     email: row.email,
     name: row.name,
     plan_tier: row.plan_tier,
+    emailVerified: row.email_verified_at !== null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -220,7 +230,7 @@ export async function registerUser(
     const result = await pool.query<Omit<UserRow, 'password_hash'>>(
       `INSERT INTO users (email, name, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING id, email, name, plan_tier, token_version, created_at, updated_at`,
+       RETURNING id, email, name, plan_tier, token_version, email_verified_at, created_at, updated_at`,
       [normalizedEmail, trimmedName, passwordHash]
     );
 
@@ -232,6 +242,18 @@ export async function registerUser(
       env.REFRESH_TOKEN_TTL_DAYS,
       userAgent
     );
+
+    // Best-effort initial verification email (never blocks account creation)
+    try {
+      const { rawToken: verifyToken } = await createEmailActionToken(
+        user.id,
+        'email_verification',
+        EMAIL_VERIFICATION_TTL_MINUTES
+      );
+      await sendEmailVerificationEmail(user.email, user.name, verifyToken);
+    } catch {
+      // Non-fatal: user can request verification resend in Account
+    }
 
     return { token, user, refreshToken };
   } catch (error: unknown) {
@@ -254,7 +276,7 @@ export async function loginUser(
   const normalizedEmail = input.email.trim().toLowerCase();
 
   const result = await pool.query<UserRow>(
-    `SELECT id, email, name, password_hash, plan_tier, token_version, created_at, updated_at
+    `SELECT id, email, name, password_hash, plan_tier, token_version, email_verified_at, created_at, updated_at
      FROM users
      WHERE email = $1`,
     [normalizedEmail]
@@ -404,4 +426,182 @@ export async function changeUserPassword(
   const token = signAccessToken(userId, newTokenVersion);
 
   return { token, refreshToken };
+}
+
+const PASSWORD_RESET_TTL_MINUTES = 30;
+const EMAIL_VERIFICATION_TTL_MINUTES = 24 * 60;
+
+interface EmailActionTokenRow {
+  id: string;
+  user_id: string;
+  expires_at: Date;
+  used_at: Date | null;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const result = await pool.query<{ id: string; email: string; name: string }>(
+    `SELECT id, email, name
+     FROM users
+     WHERE email = $1`,
+    [normalizedEmail]
+  );
+
+  const user = result.rows[0];
+  if (!user) {
+    return;
+  }
+
+  const { rawToken } = await createEmailActionToken(
+    user.id,
+    'password_reset',
+    PASSWORD_RESET_TTL_MINUTES
+  );
+  await sendPasswordResetEmail(user.email, user.name, rawToken);
+}
+
+export async function resetPasswordWithToken(
+  rawToken: string,
+  newPassword: string
+): Promise<void> {
+  const tokenHash = hashEmailActionToken(rawToken);
+  const newHash = await hashPassword(newPassword);
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const tokenRes = await client.query<EmailActionTokenRow>(
+      `SELECT id, user_id, expires_at, used_at
+       FROM email_action_tokens
+       WHERE token_hash = $1 AND type = 'password_reset'
+       FOR UPDATE`,
+      [tokenHash]
+    );
+
+    const tokenRow = tokenRes.rows[0];
+    if (
+      !tokenRow ||
+      tokenRow.used_at !== null ||
+      tokenRow.expires_at.getTime() <= Date.now()
+    ) {
+      await client.query('ROLLBACK');
+      throw new AuthError(400, 'Link de redefinição inválido ou expirado.');
+    }
+
+    await client.query(
+      `UPDATE email_action_tokens
+       SET used_at = NOW()
+       WHERE user_id = $1 AND type = 'password_reset' AND used_at IS NULL`,
+      [tokenRow.user_id]
+    );
+
+    const updatedUser = await client.query<{ id: string }>(
+      `UPDATE users
+       SET password_hash = $1, token_version = token_version + 1
+       WHERE id = $2
+       RETURNING id`,
+      [newHash, tokenRow.user_id]
+    );
+
+    if (!updatedUser.rows[0]) {
+      await client.query('ROLLBACK');
+      throw new AuthError(400, 'Link de redefinição inválido ou expirado.');
+    }
+
+    await client.query(
+      `UPDATE refresh_tokens
+       SET revoked_at = NOW()
+       WHERE user_id = $1 AND revoked_at IS NULL`,
+      [tokenRow.user_id]
+    );
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function verifyEmailWithToken(rawToken: string): Promise<void> {
+  const tokenHash = hashEmailActionToken(rawToken);
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const tokenRes = await client.query<EmailActionTokenRow>(
+      `SELECT id, user_id, expires_at, used_at
+       FROM email_action_tokens
+       WHERE token_hash = $1 AND type = 'email_verification'
+       FOR UPDATE`,
+      [tokenHash]
+    );
+
+    const tokenRow = tokenRes.rows[0];
+    if (
+      !tokenRow ||
+      tokenRow.used_at !== null ||
+      tokenRow.expires_at.getTime() <= Date.now()
+    ) {
+      await client.query('ROLLBACK');
+      throw new AuthError(400, 'Link de verificação inválido ou expirado.');
+    }
+
+    await client.query(
+      `UPDATE email_action_tokens
+       SET used_at = NOW()
+       WHERE user_id = $1 AND type = 'email_verification' AND used_at IS NULL`,
+      [tokenRow.user_id]
+    );
+
+    await client.query(
+      `UPDATE users
+       SET email_verified_at = COALESCE(email_verified_at, NOW())
+       WHERE id = $1`,
+      [tokenRow.user_id]
+    );
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function resendEmailVerification(
+  userId: string
+): Promise<{ alreadyVerified: boolean }> {
+  const result = await pool.query<{
+    id: string;
+    email: string;
+    name: string;
+    email_verified_at: Date | null;
+  }>(
+    `SELECT id, email, name, email_verified_at
+     FROM users
+     WHERE id = $1`,
+    [userId]
+  );
+
+  const user = result.rows[0];
+  if (!user) {
+    throw new AuthError(401, 'Sessão inválida ou expirada.');
+  }
+
+  if (user.email_verified_at !== null) {
+    return { alreadyVerified: true };
+  }
+
+  const { rawToken } = await createEmailActionToken(
+    user.id,
+    'email_verification',
+    EMAIL_VERIFICATION_TTL_MINUTES
+  );
+  await sendEmailVerificationEmail(user.email, user.name, rawToken);
+  return { alreadyVerified: false };
 }

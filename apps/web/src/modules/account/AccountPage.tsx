@@ -7,8 +7,11 @@ import {
   Globe,
   KeyRound,
   LogOut,
+  MailCheck,
+  MailWarning,
   MonitorOff,
   RotateCcw,
+  Send,
   SlidersHorizontal,
   Trash2,
   User as UserIcon,
@@ -16,6 +19,7 @@ import {
 import type { User, UserPreferences } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { COMMON_TIMEZONES, getLocalTodayKey } from '../../shared/utils/date';
+import { resendVerificationApi } from '../auth/auth.api';
 import { ApiError } from '../habits/habits.api';
 import { updateMyPreferencesApi } from '../onboarding/onboarding.api';
 import {
@@ -33,6 +37,7 @@ interface AccountPageProps {
   onPreferencesUpdated: (preferences: UserPreferences) => void;
   onReopenOnboarding: () => void;
   onTokenUpdated: (nextToken: string) => void;
+  onUserEmailVerified: () => void;
   onLogout: () => void;
   onUnauthorized: () => void;
 }
@@ -44,10 +49,12 @@ export function AccountPage({
   onPreferencesUpdated,
   onReopenOnboarding,
   onTokenUpdated,
+  onUserEmailVerified,
   onLogout,
   onUnauthorized,
 }: AccountPageProps) {
   const [exporting, setExporting] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -159,6 +166,31 @@ export function AccountPage({
     }
   };
 
+  const handleResendVerification = async () => {
+    if (resendingVerification) return;
+
+    setResendingVerification(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const res = await resendVerificationApi(token);
+      if (res.alreadyVerified) {
+        onUserEmailVerified();
+      }
+      setStatusMessage(res.message);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(
+        err instanceof Error ? err.message : 'Erro ao reenviar o e-mail de verificação.'
+      );
+    } finally {
+      setResendingVerification(false);
+    }
+  };
+
   const handleConfirmLogoutAll = async () => {
     try {
       await logoutAllSessionsApi(token);
@@ -255,6 +287,30 @@ export function AccountPage({
               <dd className="mt-0.5 break-all font-medium text-slate-900 dark:text-slate-100">
                 {user.email}
               </dd>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                {user.emailVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <MailCheck className="h-3 w-3" strokeWidth={1.75} />
+                    Verificado
+                  </span>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                      <MailWarning className="h-3 w-3" strokeWidth={1.75} />
+                      Pendente
+                    </span>
+                    <button
+                      type="button"
+                      disabled={resendingVerification}
+                      onClick={() => void handleResendVerification()}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Send className="h-3 w-3" strokeWidth={1.75} />
+                      {resendingVerification ? 'Enviando...' : 'Reenviar verificação'}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             <div className="min-w-0">
               <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">

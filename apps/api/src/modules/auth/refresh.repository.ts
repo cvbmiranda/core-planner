@@ -8,6 +8,7 @@ export interface RefreshTokenUserRow {
   name: string;
   plan_tier: PlanTier;
   token_version: number;
+  email_verified_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -109,7 +110,7 @@ export async function rotateRefreshToken(
     }
 
     const userRes = await client.query<RefreshTokenUserRow>(
-      `SELECT id, email, name, plan_tier, token_version, created_at, updated_at
+      `SELECT id, email, name, plan_tier, token_version, email_verified_at, created_at, updated_at
        FROM users
        WHERE id = $1`,
       [row.user_id]

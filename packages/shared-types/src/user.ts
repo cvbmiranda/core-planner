@@ -29,6 +29,7 @@ export interface User {
   email: string;
   name: string;
   plan_tier: PlanTier;
+  emailVerified: boolean;
   created_at: string;
   updated_at: string;
 }

@@ -94,13 +94,28 @@ function parseCookieSameSite(raw?: string): 'lax' | 'strict' | 'none' {
   throw new Error('COOKIE_SAME_SITE must be one of: lax, strict, none.');
 }
 
+function parseMailProvider(raw?: string): 'console' | 'resend' {
+  const value = (raw?.trim().toLowerCase() || 'console') as string;
+  if (value === 'console' || value === 'resend') {
+    return value;
+  }
+  throw new Error('MAIL_PROVIDER must be one of: console, resend.');
+}
+
 const nodeEnv = process.env.NODE_ENV?.trim() || 'development';
 const databaseUrl = validateDatabaseUrlForEnv(requireEnv('DATABASE_URL'), nodeEnv);
 const cookieSecure = parseCookieSecure(process.env.COOKIE_SECURE, nodeEnv);
 const cookieSameSite = parseCookieSameSite(process.env.COOKIE_SAME_SITE);
+const corsOrigin = validateCorsOrigin(process.env.CORS_ORIGIN);
+const mailProvider = parseMailProvider(process.env.MAIL_PROVIDER);
+const resendApiKey = process.env.RESEND_API_KEY?.trim() || '';
 
 if (cookieSameSite === 'none' && !cookieSecure) {
   throw new Error('COOKIE_SAME_SITE=none requires COOKIE_SECURE=true.');
+}
+
+if (mailProvider === 'resend' && !resendApiKey) {
+  throw new Error('MAIL_PROVIDER=resend requires RESEND_API_KEY.');
 }
 
 export const env = {
@@ -113,6 +128,10 @@ export const env = {
   COOKIE_SAME_SITE: cookieSameSite,
   PORT: Number(process.env.PORT ?? 3001),
   HOST: process.env.HOST?.trim() || '0.0.0.0',
-  CORS_ORIGIN: validateCorsOrigin(process.env.CORS_ORIGIN),
+  CORS_ORIGIN: corsOrigin,
+  APP_BASE_URL: (process.env.APP_BASE_URL?.trim() || corsOrigin).replace(/\/+$/, ''),
+  MAIL_PROVIDER: mailProvider,
+  MAIL_FROM: process.env.MAIL_FROM?.trim() || 'Core Planner <no-reply@coreplanner.local>',
+  RESEND_API_KEY: resendApiKey,
   TRUST_PROXY: parseTrustProxy(process.env.TRUST_PROXY),
 } as const;

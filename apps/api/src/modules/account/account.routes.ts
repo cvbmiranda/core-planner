@@ -11,6 +11,7 @@ import {
   deleteUserAccount,
   exportUserData,
   getUserPreferences,
+  getUserProfile,
   isValidIanaTimeZone,
   updateUserPreferences,
 } from './account.service.js';
@@ -57,6 +58,18 @@ const updatePreferencesSchema = z.object({
 });
 
 export async function accountRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/me', { preHandler: [authenticate] }, async (request, reply) => {
+    const user = await getUserProfile(request.userId);
+    if (!user) {
+      return reply.code(404).send({
+        error: 'NotFound',
+        message: 'Conta de usuário não encontrada.',
+      });
+    }
+
+    return reply.code(200).send({ user });
+  });
+
   app.get('/me/preferences', { preHandler: [authenticate] }, async (request, reply) => {
     const preferences = await getUserPreferences(request.userId);
     if (!preferences) {

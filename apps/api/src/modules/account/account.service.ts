@@ -2,6 +2,7 @@ import type {
   OnboardingFocus,
   PlanTier,
   UpdateUserPreferencesRequest,
+  User,
   UserDataExport,
   UserPreferences,
 } from '@core-planner/shared-types';
@@ -21,6 +22,7 @@ interface PublicUserRow {
   email: string;
   name: string;
   plan_tier: PlanTier;
+  email_verified_at: Date | null;
   timezone: string;
   onboarding_completed_at: Date | null;
   onboarding_focus: OnboardingFocus | null;
@@ -112,9 +114,44 @@ export async function updateUserPreferences(
   return result.rows[0] ? toPreferences(result.rows[0]) : null;
 }
 
+export async function getUserProfile(userId: string): Promise<User | null> {
+  const result = await pool.query<
+    Pick<
+      PublicUserRow,
+      | 'id'
+      | 'email'
+      | 'name'
+      | 'plan_tier'
+      | 'email_verified_at'
+      | 'created_at'
+      | 'updated_at'
+    >
+  >(
+    `SELECT id, email, name, plan_tier, email_verified_at, created_at, updated_at
+     FROM users
+     WHERE id = $1`,
+    [userId]
+  );
+
+  const row = result.rows[0];
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    plan_tier: row.plan_tier,
+    emailVerified: row.email_verified_at !== null,
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
 export async function exportUserData(userId: string): Promise<UserDataExport | null> {
   const result = await pool.query<PublicUserRow>(
-    `SELECT id, email, name, plan_tier, timezone,
+    `SELECT id, email, name, plan_tier, email_verified_at, timezone,
             onboarding_completed_at, onboarding_focus, onboarding_goal,
             created_at, updated_at
      FROM users
@@ -157,6 +194,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       email: row.email,
       name: row.name,
       plan_tier: row.plan_tier,
+      emailVerified: row.email_verified_at !== null,
       created_at: row.created_at.toISOString(),
       updated_at: row.updated_at.toISOString(),
     },

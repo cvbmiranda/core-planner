@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, MailWarning, Send, X } from 'lucide-react';
 import type { User, UserPreferences } from '@core-planner/shared-types';
 import { AppShell, type NavSection } from './shared/components/AppShell';
 import { ThemeToggle } from './shared/components/ThemeToggle';
@@ -12,6 +13,8 @@ import {
 import { clearMemoryCache } from './shared/cache/memoryCache';
 import { setActiveTimeZone } from './shared/utils/date';
 import { AccountPage } from './modules/account/AccountPage';
+import { ResetPasswordView, VerifyEmailView } from './modules/auth/AuthActionView';
+import { forgotPasswordApi, resendVerificationApi } from './modules/auth/auth.api';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { FinancePage } from './modules/finance/FinancePage';
 import { HabitsPage } from './modules/habits/HabitsPage';
@@ -23,7 +26,30 @@ import { PersonalPage } from './modules/personal/PersonalPage';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ShoppingPage } from './modules/shopping/ShoppingPage';
 
+type UrlAction =
+  { type: 'reset-password'; token: string } | { type: 'verify-email'; token: string };
+
+function readInitialUrlAction(): UrlAction | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const rawToken = params.get('token')?.trim();
+  if (!rawToken) return null;
+
+  const pathname = window.location.pathname.replace(/\/+$/, '');
+  const actionParam = params.get('action');
+
+  if (pathname === '/reset-password' || actionParam === 'reset-password') {
+    return { type: 'reset-password', token: rawToken };
+  }
+  if (pathname === '/verify-email' || actionParam === 'verify-email') {
+    return { type: 'verify-email', token: rawToken };
+  }
+  return null;
+}
+
 export function App() {
+  const [urlAction, setUrlAction] = useState<UrlAction | null>(readInitialUrlAction);
+
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences | null>(null);
@@ -33,12 +59,25 @@ export function App() {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [section, setSection] = useState<NavSection>('home');
 
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+
+  // Optional non-blocking email verification banner state
+  const [verificationBannerDismissed, setVerificationBannerDismissed] = useState(false);
+  const [resendingBanner, setResendingBanner] = useState(false);
+  const [bannerFeedback, setBannerFeedback] = useState<string | null>(null);
+
+  // Immediately strip sensitive action tokens from URL/history after capturing in memory
+  useEffect(() => {
+    if (urlAction && typeof window !== 'undefined') {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [urlAction]);
 
   const clearClientSession = useCallback(() => {
     clearAccessToken();
@@ -50,6 +89,8 @@ export function App() {
     setPreferencesLoaded(false);
     setOnboardingSkipped(false);
     setOnboardingReopened(false);
+    setVerificationBannerDismissed(false);
+    setBannerFeedback(null);
     setSection('home');
   }, []);
 
@@ -62,8 +103,11 @@ export function App() {
     setPreferencesLoaded(false);
     setOnboardingSkipped(false);
     setOnboardingReopened(false);
+    setVerificationBannerDismissed(false);
+    setBannerFeedback(null);
     setSection('home');
     setAuthError(null);
+    setAuthNotice(null);
   }, []);
 
   const handleLogout = useCallback(() => {
@@ -132,10 +176,19 @@ export function App() {
 
   const handleAuthSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (authLoading) return;
+
     setAuthLoading(true);
     setAuthError(null);
+    setAuthNotice(null);
 
     try {
+      if (authMode === 'forgot') {
+        const res = await forgotPasswordApi(email);
+        setAuthNotice(res.message);
+        return;
+      }
+
       const response =
         authMode === 'register'
           ? await registerAccount({ name, email, password })
@@ -148,6 +201,54 @@ export function App() {
       setAuthLoading(false);
     }
   };
+
+  const handleBannerResend = async () => {
+    if (!token || resendingBanner) return;
+    setResendingBanner(true);
+    setBannerFeedback(null);
+    try {
+      const res = await resendVerificationApi(token);
+      if (res.alreadyVerified) {
+        setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+      } else {
+        setBannerFeedback(res.message);
+      }
+    } catch (err: unknown) {
+      setBannerFeedback(
+        err instanceof Error ? err.message : 'Não foi possível reenviar a verificação.'
+      );
+    } finally {
+      setResendingBanner(false);
+    }
+  };
+
+  const handleEmailVerified = useCallback(() => {
+    setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+  }, []);
+
+  if (urlAction?.type === 'reset-password') {
+    return (
+      <ResetPasswordView
+        token={urlAction.token}
+        onDone={() => {
+          setUrlAction(null);
+          clearClientSession();
+          setAuthMode('login');
+        }}
+      />
+    );
+  }
+
+  if (urlAction?.type === 'verify-email') {
+    return (
+      <VerifyEmailView
+        token={urlAction.token}
+        isAuthenticated={Boolean(token)}
+        onVerified={handleEmailVerified}
+        onContinue={() => setUrlAction(null)}
+      />
+    );
+  }
 
   if (bootstrapping) {
     return (
@@ -167,10 +268,16 @@ export function App() {
 
         <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <h1 className="text-lg font-semibold">
-            {authMode === 'login' ? 'Entrar na sua conta' : 'Criar conta'}
+            {authMode === 'login'
+              ? 'Entrar na sua conta'
+              : authMode === 'register'
+                ? 'Criar conta'
+                : 'Recuperar senha'}
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Organize hábitos, finanças e compras com isolamento por conta.
+            {authMode === 'forgot'
+              ? 'Informe seu e-mail cadastrado para receber o link de redefinição.'
+              : 'Organize hábitos, finanças e compras com isolamento por conta.'}
           </p>
 
           <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
@@ -205,24 +312,57 @@ export function App() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Senha
-              </label>
-              <input
-                type="password"
-                required
-                minLength={authMode === 'register' ? 8 : 1}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
+            {authMode !== 'forgot' && (
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Senha
+                  </label>
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('forgot');
+                        setAuthError(null);
+                        setAuthNotice(null);
+                      }}
+                      className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    >
+                      Esqueci minha senha
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  required
+                  minLength={authMode === 'register' ? 8 : 1}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="••••••••"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                />
+              </div>
+            )}
 
             {authError && (
-              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+              <p
+                role="alert"
+                className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              >
                 {authError}
+              </p>
+            )}
+
+            {authNotice && (
+              <p
+                role="status"
+                className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+              >
+                <CheckCircle2
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                  strokeWidth={1.75}
+                />
+                <span>{authNotice}</span>
               </p>
             )}
 
@@ -231,7 +371,13 @@ export function App() {
               disabled={authLoading}
               className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
             >
-              {authLoading ? 'Aguarde...' : authMode === 'login' ? 'Entrar' : 'Cadastrar'}
+              {authLoading
+                ? 'Aguarde...'
+                : authMode === 'login'
+                  ? 'Entrar'
+                  : authMode === 'register'
+                    ? 'Cadastrar'
+                    : 'Enviar link de recuperação'}
             </button>
           </form>
 
@@ -240,6 +386,7 @@ export function App() {
             onClick={() => {
               setAuthMode((prev) => (prev === 'login' ? 'register' : 'login'));
               setAuthError(null);
+              setAuthNotice(null);
             }}
             className="mt-4 w-full text-center text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
           >
@@ -281,6 +428,40 @@ export function App() {
 
   return (
     <AppShell activeSection={section} onSelectSection={setSection}>
+      {user && !user.emailVerified && !verificationBannerDismissed && (
+        <div
+          role="status"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <MailWarning className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span className="min-w-0">
+              {bannerFeedback ??
+                'Seu e-mail ainda não foi verificado. Você pode continuar usando o app normalmente.'}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={resendingBanner}
+              onClick={() => void handleBannerResend()}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950"
+            >
+              <Send className="h-3 w-3" strokeWidth={1.75} />
+              {resendingBanner ? 'Enviando...' : 'Reenviar verificação'}
+            </button>
+            <button
+              type="button"
+              aria-label="Dispensar aviso de verificação"
+              onClick={() => setVerificationBannerDismissed(true)}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-amber-800/80 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div key={preferences?.timezone ?? 'default'} className="min-w-0">
         {section === 'home' ? (
           <DashboardPage
@@ -308,6 +489,7 @@ export function App() {
             onPreferencesUpdated={(updated) => setPreferences(updated)}
             onReopenOnboarding={() => setOnboardingReopened(true)}
             onTokenUpdated={(nextToken) => setToken(nextToken)}
+            onUserEmailVerified={handleEmailVerified}
             onLogout={handleLogout}
             onUnauthorized={clearClientSession}
           />

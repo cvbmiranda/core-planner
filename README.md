@@ -93,6 +93,7 @@ Consulte `.env.example` para a lista completa:
 - `COOKIE_SECURE`: define flag `Secure` do cookie (`true` por padrão em `NODE_ENV=production`, `false` em dev HTTP local).
 - `COOKIE_SAME_SITE`: política `SameSite` do cookie de refresh (`lax`, `strict` ou `none`; padrão `lax`).
 - `PORT`, `HOST`, `CORS_ORIGIN`, `TRUST_PROXY`: configurações do servidor Fastify.
+- `APP_BASE_URL`, `MAIL_PROVIDER` (`console` ou `resend`), `MAIL_FROM`, `RESEND_API_KEY`: envio de links de recuperação de senha e verificação de e-mail (em dev/testes usa `console`, sem expor tokens em respostas HTTP).
 - `VITE_API_URL` (opcional no `apps/web`): URL base da API (padrão `http://localhost:3001`).
 
 ## Instalação como PWA

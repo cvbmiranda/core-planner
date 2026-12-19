@@ -9,6 +9,10 @@ import {
   logoutUserSession,
   refreshUserSession,
   registerUser,
+  requestPasswordReset,
+  resendEmailVerification,
+  resetPasswordWithToken,
+  verifyEmailWithToken,
 } from './auth.service.js';
 
 export const REFRESH_COOKIE_NAME = 'cp_refresh_token';
@@ -58,6 +62,34 @@ const loginSchema = z.object({
   password: z
     .string({ required_error: 'Senha é obrigatória.' })
     .min(1, 'Senha é obrigatória.'),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z
+    .string({ required_error: 'E-mail é obrigatório.' })
+    .trim()
+    .max(254, 'E-mail deve ter no máximo 254 caracteres.')
+    .email('Endereço de e-mail inválido.'),
+});
+
+const resetPasswordSchema = z.object({
+  token: z
+    .string({ required_error: 'Token de redefinição é obrigatório.' })
+    .trim()
+    .min(16, 'Token de redefinição inválido.')
+    .max(256, 'Token de redefinição inválido.'),
+  password: z
+    .string({ required_error: 'Nova senha é obrigatória.' })
+    .min(8, 'A senha deve ter pelo menos 8 caracteres.')
+    .max(128, 'A senha deve ter no máximo 128 caracteres.'),
+});
+
+const verifyEmailSchema = z.object({
+  token: z
+    .string({ required_error: 'Token de verificação é obrigatório.' })
+    .trim()
+    .min(16, 'Token de verificação inválido.')
+    .max(256, 'Token de verificação inválido.'),
 });
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -217,4 +249,169 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     clearRefreshCookie(reply);
     return reply.code(204).send();
   });
+
+  app.post(
+    '/auth/forgot-password',
+    {
+      config: {
+        rateLimit: {
+          hook: 'preHandler',
+          max: 5,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) => {
+            const body = request.body as { email?: unknown } | null | undefined;
+            const normalizedEmail =
+              typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+            return normalizedEmail
+              ? `forgot:${request.ip}:${normalizedEmail}`
+              : `forgot:${request.ip}`;
+          },
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas solicitações de recuperação. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = forgotPasswordSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'E-mail inválido.',
+        });
+      }
+
+      await requestPasswordReset(parsed.data.email);
+      return reply.code(200).send({
+        message:
+          'Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha.',
+      });
+    }
+  );
+
+  app.post(
+    '/auth/reset-password',
+    {
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) => `reset:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas de redefinição. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = resetPasswordSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de redefinição inválidos.',
+        });
+      }
+
+      try {
+        await resetPasswordWithToken(parsed.data.token, parsed.data.password);
+        clearRefreshCookie(reply);
+        return reply.code(200).send({
+          message: 'Senha redefinida com sucesso. Faça login com sua nova senha.',
+        });
+      } catch (error: unknown) {
+        if (error instanceof AuthError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.post(
+    '/auth/verify-email',
+    {
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) => `verify-email:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas de verificação. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = verifyEmailSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Token de verificação inválido.',
+        });
+      }
+
+      try {
+        await verifyEmailWithToken(parsed.data.token);
+        return reply.code(200).send({
+          message: 'E-mail verificado com sucesso.',
+        });
+      } catch (error: unknown) {
+        if (error instanceof AuthError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.post(
+    '/auth/resend-verification',
+    {
+      preHandler: [requireCsrfHeader, authenticate],
+      config: {
+        rateLimit: {
+          max: 3,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) =>
+            request.userId ? `resend:${request.userId}` : `resend:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Aguarde ${context.after} antes de reenviar outro e-mail de verificação.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const result = await resendEmailVerification(request.userId);
+        return reply.code(200).send({
+          alreadyVerified: result.alreadyVerified,
+          message: result.alreadyVerified
+            ? 'Seu e-mail já está verificado.'
+            : 'E-mail de verificação reenviado.',
+        });
+      } catch (error: unknown) {
+        if (error instanceof AuthError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
 }

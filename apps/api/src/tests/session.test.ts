@@ -6,6 +6,12 @@ import { buildApp } from '../app.js';
 import { pool } from '../db/pool.js';
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '../modules/auth/auth.middleware.js';
 import { REFRESH_COOKIE_NAME } from '../modules/auth/auth.routes.js';
+import { hashEmailActionToken } from '../modules/auth/email-actions.repository.js';
+import {
+  clearTestOutbox,
+  getTestOutbox,
+  setTestOutboxCapture,
+} from '../modules/mail/mail.service.js';
 
 function extractRefreshCookie(cookies: { name: string; value: string }[]): string {
   const found = cookies.find((c) => c.name === REFRESH_COOKIE_NAME);
@@ -21,6 +27,8 @@ describe('Session management, refresh rotation, CSRF and password/account flows'
   const createdUserIds: string[] = [];
 
   before(async () => {
+    setTestOutboxCapture(true);
+    clearTestOutbox();
     app = await buildApp();
   });
 
@@ -316,5 +324,257 @@ describe('Session management, refresh rotation, CSRF and password/account flows'
       ).statusCode,
       401
     );
+  });
+
+  it('handles password reset without email enumeration, rejects expired/used tokens and revokes active sessions', async () => {
+    clearTestOutbox();
+    const email = `reset-${randomUUID()}@coreplanner.test`;
+
+    // Nonexistent email returns 200 generic and sends no email
+    const forgotMissing = await app.inject({
+      method: 'POST',
+      url: '/auth/forgot-password',
+      remoteAddress: '127.0.0.2',
+      payload: { email: `missing-${randomUUID()}@coreplanner.test` },
+    });
+    assert.equal(forgotMissing.statusCode, 200);
+    assert.equal(getTestOutbox().length, 0);
+
+    // Register user
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      remoteAddress: '127.0.0.2',
+      payload: { name: 'Reset User', email, password: 'initial-password-123' },
+    });
+    assert.equal(reg.statusCode, 201);
+    const userId = reg.json().user.id as string;
+    createdUserIds.push(userId);
+    const accessToken = reg.json().token as string;
+    const refreshToken = extractRefreshCookie(reg.cookies);
+
+    // Clear initial verification email from outbox
+    clearTestOutbox();
+
+    // Forgot password for existing user returns exact same generic 200 response
+    const forgotExisting = await app.inject({
+      method: 'POST',
+      url: '/auth/forgot-password',
+      remoteAddress: '127.0.0.2',
+      payload: { email },
+    });
+    assert.equal(forgotExisting.statusCode, 200);
+    assert.equal(forgotExisting.json().message, forgotMissing.json().message);
+    assert.equal('token' in forgotExisting.json(), false);
+
+    const outbox = getTestOutbox();
+    assert.equal(outbox.length, 1);
+    const resetToken = outbox[0].actionToken;
+    assert.ok(resetToken && resetToken.length >= 32);
+
+    // Confirm raw token is not stored in DB — only SHA-256 hash
+    const dbToken = await pool.query<{ token_hash: string }>(
+      `SELECT token_hash FROM email_action_tokens WHERE user_id = $1 AND type = 'password_reset' AND used_at IS NULL`,
+      [userId]
+    );
+    assert.equal(dbToken.rows.length, 1);
+    assert.equal(dbToken.rows[0].token_hash, hashEmailActionToken(resetToken));
+    assert.notEqual(dbToken.rows[0].token_hash, resetToken);
+
+    // Reset password using valid token
+    const resetRes = await app.inject({
+      method: 'POST',
+      url: '/auth/reset-password',
+      remoteAddress: '127.0.0.2',
+      payload: { token: resetToken, password: 'brand-new-password-456' },
+    });
+    assert.equal(resetRes.statusCode, 200);
+
+    // Previous access token and refresh token are immediately revoked
+    assert.equal(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/habits',
+          headers: { authorization: `Bearer ${accessToken}` },
+        })
+      ).statusCode,
+      401
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/auth/refresh',
+          headers: { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE },
+          cookies: { [REFRESH_COOKIE_NAME]: refreshToken },
+        })
+      ).statusCode,
+      401
+    );
+
+    // Reusing the same reset token fails with 400
+    const reuseRes = await app.inject({
+      method: 'POST',
+      url: '/auth/reset-password',
+      remoteAddress: '127.0.0.2',
+      payload: { token: resetToken, password: 'another-password-789' },
+    });
+    assert.equal(reuseRes.statusCode, 400);
+
+    // Old password fails, new password succeeds
+    const oldLogin = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      remoteAddress: '127.0.0.2',
+      payload: { email, password: 'initial-password-123' },
+    });
+    assert.equal(oldLogin.statusCode, 401);
+
+    const newLogin = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      remoteAddress: '127.0.0.2',
+      payload: { email, password: 'brand-new-password-456' },
+    });
+    assert.equal(newLogin.statusCode, 200);
+
+    // Expired reset token is rejected
+    clearTestOutbox();
+    await app.inject({
+      method: 'POST',
+      url: '/auth/forgot-password',
+      remoteAddress: '127.0.0.2',
+      payload: { email },
+    });
+    const expiredToken = getTestOutbox()[0]?.actionToken;
+    assert.ok(expiredToken);
+
+    await pool.query(
+      `UPDATE email_action_tokens
+       SET expires_at = NOW() - INTERVAL '5 minutes'
+       WHERE token_hash = $1`,
+      [hashEmailActionToken(expiredToken)]
+    );
+
+    const expiredRes = await app.inject({
+      method: 'POST',
+      url: '/auth/reset-password',
+      remoteAddress: '127.0.0.2',
+      payload: { token: expiredToken, password: 'should-not-work-999' },
+    });
+    assert.equal(expiredRes.statusCode, 400);
+  });
+
+  it('handles email verification and resend-verification updating emailVerified in /me and login', async () => {
+    clearTestOutbox();
+    const email = `verify-${randomUUID()}@coreplanner.test`;
+
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      remoteAddress: '127.0.0.3',
+      payload: { name: 'Verify User', email, password: 'verify-password-123' },
+    });
+    assert.equal(reg.statusCode, 201);
+    const userId = reg.json().user.id as string;
+    createdUserIds.push(userId);
+    assert.equal(reg.json().user.emailVerified, false);
+
+    const accessToken = reg.json().token as string;
+    const initialToken = getTestOutbox()[0]?.actionToken;
+    assert.ok(initialToken);
+
+    // GET /me reports emailVerified: false before verification
+    const meBefore = await app.inject({
+      method: 'GET',
+      url: '/me',
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    assert.equal(meBefore.statusCode, 200);
+    assert.equal(meBefore.json().user.emailVerified, false);
+
+    // POST /auth/resend-verification requires CSRF header
+    const resendNoCsrf = await app.inject({
+      method: 'POST',
+      url: '/auth/resend-verification',
+      remoteAddress: '127.0.0.3',
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    assert.equal(resendNoCsrf.statusCode, 403);
+
+    // Valid resend invalidates old token and sends a new one
+    clearTestOutbox();
+    const resendOk = await app.inject({
+      method: 'POST',
+      url: '/auth/resend-verification',
+      remoteAddress: '127.0.0.3',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      },
+    });
+    assert.equal(resendOk.statusCode, 200);
+    assert.equal(resendOk.json().alreadyVerified, false);
+    const freshToken = getTestOutbox()[0]?.actionToken;
+    assert.ok(freshToken && freshToken !== initialToken);
+
+    // Previous token was invalidated by resend
+    const oldVerify = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-email',
+      remoteAddress: '127.0.0.3',
+      payload: { token: initialToken },
+    });
+    assert.equal(oldVerify.statusCode, 400);
+
+    // Fresh token verifies email
+    const verifyOk = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-email',
+      remoteAddress: '127.0.0.3',
+      payload: { token: freshToken },
+    });
+    assert.equal(verifyOk.statusCode, 200);
+
+    // Reusing verification token fails
+    const reuseVerify = await app.inject({
+      method: 'POST',
+      url: '/auth/verify-email',
+      remoteAddress: '127.0.0.3',
+      payload: { token: freshToken },
+    });
+    assert.equal(reuseVerify.statusCode, 400);
+
+    // GET /me and login now report emailVerified: true
+    const meAfter = await app.inject({
+      method: 'GET',
+      url: '/me',
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    assert.equal(meAfter.statusCode, 200);
+    assert.equal(meAfter.json().user.emailVerified, true);
+
+    const loginAfter = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      remoteAddress: '127.0.0.3',
+      payload: { email, password: 'verify-password-123' },
+    });
+    assert.equal(loginAfter.statusCode, 200);
+    assert.equal(loginAfter.json().user.emailVerified, true);
+
+    // Resend after verification reports alreadyVerified: true
+    const resendAfter = await app.inject({
+      method: 'POST',
+      url: '/auth/resend-verification',
+      remoteAddress: '127.0.0.3',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      },
+    });
+    assert.equal(resendAfter.statusCode, 200);
+    assert.equal(resendAfter.json().alreadyVerified, true);
   });
 });
