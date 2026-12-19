@@ -1,4 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Globe,
+  KeyRound,
+  LogOut,
+  MonitorOff,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+  User as UserIcon,
+} from 'lucide-react';
 import type { User, UserPreferences } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { COMMON_TIMEZONES, getLocalTodayKey } from '../../shared/utils/date';
@@ -10,6 +24,7 @@ import {
   exportMyDataApi,
   logoutAllSessionsApi,
 } from './account.api';
+import { AccountConfirmModal, type AccountConfirmModalMode } from './AccountConfirmModal';
 
 interface AccountPageProps {
   token: string;
@@ -47,17 +62,29 @@ export function AccountPage({
   const [newPassword, setNewPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
 
-  // Logout all state
-  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  // Accessible destructive confirmation modal state + focus restoration
+  const [activeModal, setActiveModal] = useState<AccountConfirmModalMode | null>(null);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  // Delete account state
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deletePassword, setDeletePassword] = useState('');
-  const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const openModal = (
+    mode: AccountConfirmModalMode,
+    triggerElement: HTMLButtonElement | null
+  ) => {
+    lastTriggerRef.current = triggerElement;
+    setActiveModal(mode);
+  };
+
+  const closeModal = useCallback(() => {
+    setActiveModal(null);
+    requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  }, []);
 
   const handleSaveTimezone = async (event: FormEvent) => {
     event.preventDefault();
+    if (savingTimezone) return;
+
     setSavingTimezone(true);
     setError(null);
     setStatusMessage(null);
@@ -77,6 +104,8 @@ export function AccountPage({
   };
 
   const handleExport = async () => {
+    if (exporting) return;
+
     setExporting(true);
     setError(null);
     setStatusMessage(null);
@@ -111,6 +140,8 @@ export function AccountPage({
 
   const handleChangePassword = async (event: FormEvent) => {
     event.preventDefault();
+    if (changingPassword) return;
+
     setChangingPassword(true);
     setError(null);
     setStatusMessage(null);
@@ -128,9 +159,7 @@ export function AccountPage({
     }
   };
 
-  const handleLogoutAll = async () => {
-    setLoggingOutAll(true);
-    setError(null);
+  const handleConfirmLogoutAll = async () => {
     try {
       await logoutAllSessionsApi(token);
       onUnauthorized();
@@ -139,145 +168,185 @@ export function AccountPage({
         onUnauthorized();
         return;
       }
-      setError(err instanceof Error ? err.message : 'Erro ao encerrar todas as sessões.');
-      setLoggingOutAll(false);
+      throw err;
     }
   };
 
-  const handleDeleteAccount = async () => {
-    if (deleteConfirmationText.trim().toUpperCase() !== 'EXCLUIR' || !deletePassword) {
-      return;
-    }
-
-    setDeleting(true);
-    setError(null);
-    try {
-      await deleteMyAccountApi(token, deletePassword);
-      onUnauthorized();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erro ao excluir conta.');
-      setDeleting(false);
-    }
+  const handleConfirmDeleteAccount = async (password: string) => {
+    await deleteMyAccountApi(token, password);
+    onUnauthorized();
   };
+
+  const AccountIcon = MODULE_THEMES.account.icon;
+  const focusTheme = preferences?.onboarding_focus
+    ? MODULE_THEMES[preferences.onboarding_focus]
+    : null;
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Conta</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Gerencie sua segurança, sessões ativas, exportação de dados ou exclusão da
-          conta.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.account.iconPill}`}
+          >
+            <AccountIcon className="h-5 w-5" strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">Conta</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Perfil, preferências de rotina, segurança, exportação e controle da conta.
+            </p>
+          </div>
+        </div>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+          className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
         >
-          {error}
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>{error}</span>
         </div>
       )}
 
       {statusMessage && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+          className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
         >
-          {statusMessage}
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>{statusMessage}</span>
         </div>
       )}
 
+      {/* 1. Perfil e Sessões */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-base font-semibold tracking-tight">Perfil e Sessões</h2>
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.account.iconPill}`}
+          >
+            <UserIcon className="h-4 w-4" strokeWidth={1.75} />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Perfil e Sessões</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Informações da conta autenticada e controle dos dispositivos conectados.
+            </p>
+          </div>
+        </div>
+
         {user ? (
-          <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <div>
+          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-sm sm:grid-cols-3 dark:border-slate-800/80 dark:bg-slate-950/40">
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Nome
               </dt>
-              <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
+              <dd className="mt-0.5 truncate font-medium text-slate-900 dark:text-slate-100">
                 {user.name}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 E-mail
               </dt>
-              <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
+              <dd className="mt-0.5 break-all font-medium text-slate-900 dark:text-slate-100">
                 {user.email}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Plano
               </dt>
-              <dd className="mt-0.5">
-                <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold uppercase text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              <dd className="mt-1">
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${MODULE_THEMES.account.badge}`}
+                >
                   {user.plan_tier}
                 </span>
               </dd>
             </div>
           </dl>
         ) : (
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Sessão ativa.</p>
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">Sessão ativa.</p>
         )}
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={onLogout}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
+            <LogOut className="h-4 w-4" strokeWidth={1.75} />
             Sair deste dispositivo
           </button>
           <button
             type="button"
-            disabled={loggingOutAll}
-            onClick={() => void handleLogoutAll()}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            onClick={(event) => openModal('logout-all', event.currentTarget)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            {loggingOutAll ? 'Encerrando...' : 'Encerrar todas as sessões'}
+            <MonitorOff className="h-4 w-4" strokeWidth={1.75} />
+            Encerrar todas as sessões
           </button>
         </div>
       </section>
 
+      {/* 2. Preferências e Onboarding */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">
-              Preferências e Onboarding
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Ajuste seu fuso horário ou reabra o fluxo inicial para revisar foco e meta.
-            </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.account.iconPill}`}
+            >
+              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight">
+                Preferências e Onboarding
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Ajuste seu fuso horário ou reabra o fluxo inicial para revisar foco e
+                meta.
+              </p>
+            </div>
           </div>
+
           <button
             type="button"
             onClick={onReopenOnboarding}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
             Reabrir onboarding
           </button>
         </div>
 
         {preferences && (
-          <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-            <div>
+          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-sm sm:grid-cols-2 dark:border-slate-800/80 dark:bg-slate-950/40">
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Foco inicial
               </dt>
-              <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
-                {preferences.onboarding_focus
-                  ? MODULE_THEMES[preferences.onboarding_focus].label
-                  : 'Não definido'}
+              <dd className="mt-1">
+                {focusTheme ? (
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${focusTheme.badge}`}
+                  >
+                    {focusTheme.label}
+                  </span>
+                ) : (
+                  <span className="text-slate-500 dark:text-slate-400">Não definido</span>
+                )}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Meta atual
               </dt>
-              <dd className="mt-0.5 text-slate-700 dark:text-slate-200">
+              <dd className="mt-0.5 break-words text-slate-700 dark:text-slate-200">
                 {preferences.onboarding_goal || 'Não definida'}
               </dd>
             </div>
@@ -286,16 +355,21 @@ export function AccountPage({
 
         <form
           onSubmit={handleSaveTimezone}
-          className="mt-4 flex flex-wrap items-end gap-2"
+          className="mt-4 flex flex-wrap items-end gap-2.5"
         >
           <div className="min-w-0 flex-1 sm:max-w-sm">
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label
+              htmlFor="account-timezone"
+              className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300"
+            >
+              <Globe className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
               Fuso horário
             </label>
             <select
+              id="account-timezone"
               value={timezoneInput}
               onChange={(event) => setTimezoneInput(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
             >
               {COMMON_TIMEZONES.map((tz) => (
                 <option key={tz.value} value={tz.value}>
@@ -307,154 +381,151 @@ export function AccountPage({
           <button
             type="submit"
             disabled={savingTimezone}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-50 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
           >
             {savingTimezone ? 'Salvando...' : 'Salvar fuso'}
           </button>
         </form>
       </section>
 
+      {/* 3. Segurança / Alterar Senha */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-base font-semibold tracking-tight">Alterar Senha</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Ao trocar sua senha, todas as outras sessões ativas serão encerradas
-          automaticamente.
-        </p>
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.account.iconPill}`}
+          >
+            <KeyRound className="h-4 w-4" strokeWidth={1.75} />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Segurança e Senha</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Ao trocar sua senha, todas as outras sessões ativas são encerradas
+              automaticamente.
+            </p>
+          </div>
+        </div>
 
         <form onSubmit={handleChangePassword} className="mt-4 max-w-md space-y-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label
+              htmlFor="account-current-password"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+            >
               Senha atual
             </label>
             <input
+              id="account-current-password"
               type="password"
               required
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label
+              htmlFor="account-new-password"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+            >
               Nova senha (mínimo 8 caracteres)
             </label>
             <input
+              id="account-new-password"
               type="password"
               required
               minLength={8}
               maxLength={128}
+              autoComplete="new-password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
             />
           </div>
           <button
             type="submit"
             disabled={changingPassword}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-50 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
           >
             {changingPassword ? 'Atualizando...' : 'Atualizar senha'}
           </button>
         </form>
       </section>
 
+      {/* 4. Portabilidade de Dados */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-base font-semibold tracking-tight">Portabilidade de Dados</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Baixe um arquivo JSON com seu perfil, hábitos, registros, finanças, compras,
-          leitura, alimentação e desenvolvimento pessoal.
-        </p>
-        <div className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.account.iconPill}`}
+            >
+              <Download className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight">
+                Portabilidade de Dados
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Baixe um JSON completo com perfil, hábitos, finanças, compras, leitura,
+                alimentação e desenvolvimento pessoal.
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
             disabled={exporting}
             onClick={() => void handleExport()}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-50 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
           >
+            <Download className="h-4 w-4" strokeWidth={1.75} />
             {exporting ? 'Exportando...' : 'Exportar meus dados'}
           </button>
         </div>
       </section>
 
-      <section className="rounded-xl border border-rose-200 bg-white p-5 shadow-xs dark:border-rose-900/60 dark:bg-slate-900">
-        <h2 className="text-base font-semibold tracking-tight text-rose-700 dark:text-rose-400">
-          Zona de Perigo
-        </h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Excluir sua conta apaga permanentemente todos os seus dados e encerra todas as
-          sessões. Esta ação não pode ser desfeita.
-        </p>
-
-        {!confirmingDelete ? (
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmingDelete(true);
-                setDeletePassword('');
-                setDeleteConfirmationText('');
-              }}
-              className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/60"
+      {/* 5. Zona de Perigo (sóbria) */}
+      <section className="rounded-xl border border-rose-200/80 bg-white p-5 shadow-xs dark:border-rose-900/50 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
             >
-              Excluir minha conta
-            </button>
-          </div>
-        ) : (
-          <div className="mt-4 space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4 dark:border-rose-900/60 dark:bg-rose-950/30">
-            <div>
-              <label className="block text-xs font-medium text-rose-800 dark:text-rose-200">
-                Informe sua senha atual:
-              </label>
-              <input
-                type="password"
-                required
-                value={deletePassword}
-                onChange={(event) => setDeletePassword(event.target.value)}
-                placeholder="Sua senha atual"
-                className="mt-1 w-full max-w-xs rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-rose-800 dark:bg-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-rose-800 dark:text-rose-200">
-                Digite <span className="font-bold">EXCLUIR</span> para confirmar:
-              </label>
-              <input
-                type="text"
-                value={deleteConfirmationText}
-                onChange={(event) => setDeleteConfirmationText(event.target.value)}
-                placeholder="EXCLUIR"
-                className="mt-1 w-full max-w-xs rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-rose-800 dark:bg-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => {
-                  setConfirmingDelete(false);
-                  setDeletePassword('');
-                  setDeleteConfirmationText('');
-                }}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={
-                  deleting ||
-                  !deletePassword ||
-                  deleteConfirmationText.trim().toUpperCase() !== 'EXCLUIR'
-                }
-                onClick={() => void handleDeleteAccount()}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
-              >
-                {deleting ? 'Excluindo...' : 'Confirmar exclusão'}
-              </button>
+              <AlertTriangle className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+                Zona de Perigo
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Excluir sua conta remove permanentemente todos os dados e encerra todas as
+                sessões.
+              </p>
             </div>
           </div>
-        )}
+
+          <button
+            type="button"
+            onClick={(event) => openModal('delete-account', event.currentTarget)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-300/90 px-3.5 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:border-rose-800/80 dark:text-rose-300 dark:hover:bg-rose-950/50"
+          >
+            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+            Excluir minha conta
+          </button>
+        </div>
       </section>
+
+      {activeModal && (
+        <AccountConfirmModal
+          mode={activeModal}
+          onClose={closeModal}
+          onConfirmLogoutAll={handleConfirmLogoutAll}
+          onConfirmDeleteAccount={handleConfirmDeleteAccount}
+        />
+      )}
     </div>
   );
 }
