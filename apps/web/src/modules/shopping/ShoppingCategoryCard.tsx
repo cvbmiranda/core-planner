@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import type {
-  ShoppingItem,
-  UpdateShoppingItemRequest,
-} from '@core-planner/shared-types';
+import type { ShoppingItem, UpdateShoppingItemRequest } from '@core-planner/shared-types';
 import { EditableCard } from '../../shared/components/EditableCard';
 import { ProgressBar } from '../../shared/components/ProgressBar';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 
 interface ShoppingCategoryCardProps {
   category: string;
@@ -69,11 +67,15 @@ export function ShoppingCategoryCard({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <section
+      className={`rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.shopping.cardTopBorder}`}
+    >
       <div className="mb-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold tracking-tight">{category}</h3>
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <h3 className="truncate text-base font-semibold tracking-tight">{category}</h3>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.shopping.badge}`}
+          >
             {items.length} {items.length === 1 ? 'item' : 'itens'}
           </span>
         </div>
@@ -81,6 +83,7 @@ export function ShoppingCategoryCard({
           completed={checkedCount}
           total={items.length}
           label={`Progresso de ${category}`}
+          barClassName={MODULE_THEMES.shopping.progressBar}
         />
       </div>
 
@@ -165,7 +168,11 @@ export function ShoppingCategoryCard({
                     aria-label={`Marcar ${item.name}`}
                     className="h-4 w-4 rounded border-slate-300 accent-indigo-600 dark:border-slate-700"
                   />
-                  <span className={item.checked ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+                  <span
+                    className={
+                      item.checked ? 'text-emerald-600 dark:text-emerald-400' : ''
+                    }
+                  >
                     {item.checked ? 'No carrinho' : 'Pendente'}
                   </span>
                 </label>

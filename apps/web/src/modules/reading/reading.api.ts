@@ -6,49 +6,10 @@ import type {
   UpdateBookQuoteRequest,
   UpdateBookRequest,
 } from '@core-planner/shared-types';
-import { ApiError } from '../habits/habits.api';
-
-const API_BASE_URL =
-  (import.meta.env?.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
-  'http://localhost:3001';
-
-async function request<T>(
-  path: string,
-  options: RequestInit & { token: string }
-): Promise<T> {
-  const { token, headers, ...rest } = options;
-  const reqHeaders = new Headers(headers);
-
-  if (rest.body !== undefined && !reqHeaders.has('Content-Type')) {
-    reqHeaders.set('Content-Type', 'application/json');
-  }
-  reqHeaders.set('Authorization', `Bearer ${token}`);
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...rest,
-    headers: reqHeaders,
-  });
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const payload = (await response.json().catch(() => null)) as
-    | { message?: string }
-    | null;
-
-  if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      payload?.message ?? `Erro na requisição (${response.status})`
-    );
-  }
-
-  return payload as T;
-}
+import { apiRequest } from '../../shared/api/http';
 
 export async function fetchBooks(token: string): Promise<Book[]> {
-  const data = await request<{ books: Book[] }>('/reading/books', { token });
+  const data = await apiRequest<{ books: Book[] }>('/reading/books', { token });
   return data.books;
 }
 
@@ -56,7 +17,7 @@ export async function createBookApi(
   token: string,
   input: CreateBookRequest
 ): Promise<Book> {
-  const data = await request<{ book: Book }>('/reading/books', {
+  const data = await apiRequest<{ book: Book }>('/reading/books', {
     method: 'POST',
     token,
     body: JSON.stringify(input),
@@ -69,7 +30,7 @@ export async function updateBookApi(
   bookId: string,
   input: UpdateBookRequest
 ): Promise<Book> {
-  const data = await request<{ book: Book }>(`/reading/books/${bookId}`, {
+  const data = await apiRequest<{ book: Book }>(`/reading/books/${bookId}`, {
     method: 'PATCH',
     token,
     body: JSON.stringify(input),
@@ -78,7 +39,7 @@ export async function updateBookApi(
 }
 
 export async function deleteBookApi(token: string, bookId: string): Promise<void> {
-  await request<void>(`/reading/books/${bookId}`, {
+  await apiRequest<void>(`/reading/books/${bookId}`, {
     method: 'DELETE',
     token,
   });
@@ -88,7 +49,7 @@ export async function fetchBookQuotes(
   token: string,
   bookId: string
 ): Promise<BookQuote[]> {
-  const data = await request<{ quotes: BookQuote[] }>(
+  const data = await apiRequest<{ quotes: BookQuote[] }>(
     `/reading/books/${bookId}/quotes`,
     { token }
   );
@@ -99,7 +60,7 @@ export async function createBookQuoteApi(
   token: string,
   input: CreateBookQuoteRequest
 ): Promise<BookQuote> {
-  const data = await request<{ quote: BookQuote }>('/reading/quotes', {
+  const data = await apiRequest<{ quote: BookQuote }>('/reading/quotes', {
     method: 'POST',
     token,
     body: JSON.stringify(input),
@@ -112,7 +73,7 @@ export async function updateBookQuoteApi(
   quoteId: string,
   input: UpdateBookQuoteRequest
 ): Promise<BookQuote> {
-  const data = await request<{ quote: BookQuote }>(`/reading/quotes/${quoteId}`, {
+  const data = await apiRequest<{ quote: BookQuote }>(`/reading/quotes/${quoteId}`, {
     method: 'PATCH',
     token,
     body: JSON.stringify(input),
@@ -121,7 +82,7 @@ export async function updateBookQuoteApi(
 }
 
 export async function deleteBookQuoteApi(token: string, quoteId: string): Promise<void> {
-  await request<void>(`/reading/quotes/${quoteId}`, {
+  await apiRequest<void>(`/reading/quotes/${quoteId}`, {
     method: 'DELETE',
     token,
   });

@@ -6,6 +6,7 @@ import type {
   MonthlyCashflowPoint,
   Transaction,
   TransactionType,
+  UpdateTransactionRequest,
 } from '@core-planner/shared-types';
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
@@ -15,6 +16,7 @@ import {
   getCategoryExpenses,
   getCumulativeNetWorthBefore,
   getMonthlyAggregates,
+  updateTransactionForUser,
 } from './finance.repository.js';
 
 export class FinanceError extends Error {
@@ -51,13 +53,20 @@ function parseMonth(monthStr?: string): { year: number; month: number; key: stri
   const year = Number(match[1]);
   const month = Number(match[2]);
   if (month < 1 || month > 12) {
-    throw new FinanceError(400, 'Invalid "month" parameter. Expected month between 01 and 12.');
+    throw new FinanceError(
+      400,
+      'Invalid "month" parameter. Expected month between 01 and 12.'
+    );
   }
 
   return { year, month, key: `${year}-${String(month).padStart(2, '0')}` };
 }
 
-function shiftMonth(year: number, month: number, deltaMonths: number): {
+function shiftMonth(
+  year: number,
+  month: number,
+  deltaMonths: number
+): {
   year: number;
   month: number;
   key: string;
@@ -72,7 +81,10 @@ function shiftMonth(year: number, month: number, deltaMonths: number): {
   };
 }
 
-function getMonthBounds(year: number, month: number): {
+function getMonthBounds(
+  year: number,
+  month: number
+): {
   startDate: string;
   endExclusive: string;
 } {
@@ -217,6 +229,40 @@ export async function createTransaction(
     amount_cents: input.amount_cents,
     occurred_at: input.occurred_at,
   });
+}
+
+export async function updateTransaction(
+  transactionId: string,
+  userId: string,
+  input: UpdateTransactionRequest
+): Promise<Transaction> {
+  if (input.occurred_at !== undefined && !isValidCalendarDate(input.occurred_at)) {
+    throw new FinanceError(400, 'Data inválida. Use o formato YYYY-MM-DD.');
+  }
+
+  const normalized: UpdateTransactionRequest = {};
+  if (input.type !== undefined) {
+    normalized.type = input.type;
+  }
+  if (input.category !== undefined) {
+    normalized.category = input.category.trim();
+  }
+  if (input.description !== undefined) {
+    normalized.description = input.description.trim();
+  }
+  if (input.amount_cents !== undefined) {
+    normalized.amount_cents = input.amount_cents;
+  }
+  if (input.occurred_at !== undefined) {
+    normalized.occurred_at = input.occurred_at;
+  }
+
+  const updated = await updateTransactionForUser(transactionId, userId, normalized);
+  if (!updated) {
+    throw new FinanceError(404, 'Transação não encontrada.');
+  }
+
+  return updated;
 }
 
 export async function deleteTransaction(

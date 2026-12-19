@@ -13,6 +13,7 @@ import {
   invalidateCachePrefix,
   setCached,
 } from '../../shared/cache/memoryCache';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
   addLocalDays,
   formatLocalDatePtBR,
@@ -104,8 +105,8 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
     const firstId = initialBooks?.[0]?.id;
     return firstId ? (getCached<BookQuote[]>(`reading:quotes:${firstId}`) ?? []) : [];
   });
-  const [pageInput, setPageInput] = useState<string>(
-    () => (initialBooks?.[0] ? String(initialBooks[0].current_page) : '0')
+  const [pageInput, setPageInput] = useState<string>(() =>
+    initialBooks?.[0] ? String(initialBooks[0].current_page) : '0'
   );
   const [customPace, setCustomPace] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(() => initialBooks === null);
@@ -125,19 +126,22 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!getCached<Book[]>('reading:books')) {
-      setLoading(true);
-    }
-    setError(null);
 
     fetchBooks(token)
       .then((loaded) => {
         if (cancelled) return;
+        setError(null);
         setCached('reading:books', loaded);
         setBooks(loaded);
-        setSelectedBookId((prev) =>
-          prev && loaded.some((b) => b.id === prev) ? prev : (loaded[0]?.id ?? null)
-        );
+        setSelectedBookId((prev) => {
+          const nextId =
+            prev && loaded.some((b) => b.id === prev) ? prev : (loaded[0]?.id ?? null);
+          const nextBook = loaded.find((b) => b.id === nextId);
+          if (nextBook) {
+            setPageInput(String(nextBook.current_page));
+          }
+          return nextId;
+        });
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -156,25 +160,18 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
   }, [token, handleApiError]);
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null;
+  const activeBookId = selectedBook?.id ?? null;
 
   useEffect(() => {
-    if (!selectedBook) {
-      setQuotes([]);
-      setPageInput('0');
+    if (!activeBookId) {
       return;
     }
 
-    setPageInput(String(selectedBook.current_page));
-    const cachedQuotes = getCached<BookQuote[]>(`reading:quotes:${selectedBook.id}`);
-    if (cachedQuotes) {
-      setQuotes(cachedQuotes);
-    }
-
     let cancelled = false;
-    fetchBookQuotes(token, selectedBook.id)
+    fetchBookQuotes(token, activeBookId)
       .then((loadedQuotes) => {
         if (!cancelled) {
-          setCached(`reading:quotes:${selectedBook.id}`, loadedQuotes);
+          setCached(`reading:quotes:${activeBookId}`, loadedQuotes);
           setQuotes(loadedQuotes);
         }
       })
@@ -187,7 +184,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [token, selectedBook?.id, selectedBook?.current_page, handleApiError]);
+  }, [token, activeBookId, handleApiError]);
 
   const handleCreateBook = async (payload: CreateBookRequest) => {
     const created = await createBookApi(token, payload);
@@ -248,10 +245,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
     invalidateCachePrefix('reading:quotes:');
   };
 
-  const handleUpdateQuote = async (
-    quoteId: string,
-    patch: UpdateBookQuoteRequest
-  ) => {
+  const handleUpdateQuote = async (quoteId: string, patch: UpdateBookQuoteRequest) => {
     const updated = await updateBookQuoteApi(token, quoteId, patch);
     setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
     invalidateCachePrefix('reading:quotes:');
@@ -292,13 +286,17 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
       ) : (
         <>
           {selectedBook && paceStats && (
-            <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            <section
+              className={`space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.reading.cardTopBorder}`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.reading.badge}`}
+                  >
                     {STATUS_LABELS[selectedBook.status]}
                   </span>
-                  <h2 className="mt-2 text-lg font-semibold tracking-tight">
+                  <h2 className="mt-2 truncate text-lg font-semibold tracking-tight">
                     {selectedBook.title}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -309,7 +307,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
 
                 <form
                   onSubmit={handleUpdatePage}
-                  className="flex items-center gap-2"
+                  className="flex shrink-0 items-center gap-2"
                 >
                   <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
                     Página:
@@ -321,12 +319,12 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                     step={1}
                     value={pageInput}
                     onChange={(event) => setPageInput(event.target.value)}
-                    className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
                   />
                   <button
                     type="submit"
                     disabled={savingPage}
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500"
+                    className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50 dark:bg-violet-500"
                   >
                     {savingPage ? '...' : 'Atualizar'}
                   </button>
@@ -337,6 +335,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                 completed={selectedBook.current_page}
                 total={selectedBook.total_pages}
                 label="Progresso de leitura (páginas)"
+                barClassName={MODULE_THEMES.reading.progressBar}
               />
 
               {/* Calculadora de ritmo e previsão */}
@@ -385,7 +384,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                       <dt className="text-slate-500 dark:text-slate-400">
                         Previsão de término
                       </dt>
-                      <dd className="mt-0.5 text-sm font-semibold capitalize text-indigo-600 dark:text-indigo-400">
+                      <dd className="mt-0.5 text-sm font-semibold text-violet-600 dark:text-violet-400">
                         {paceStats.estimatedFinishDate
                           ? formatLocalDatePtBR(paceStats.estimatedFinishDate)
                           : '—'}
@@ -424,7 +423,16 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                     subtitle={book.author}
                     badge={STATUS_LABELS[book.status]}
                     value={`${book.current_page}/${book.total_pages} págs`}
-                    onEdit={() => setSelectedBookId(book.id)}
+                    onEdit={() => {
+                      setSelectedBookId(book.id);
+                      setPageInput(String(book.current_page));
+                      const cachedQuotes = getCached<BookQuote[]>(
+                        `reading:quotes:${book.id}`
+                      );
+                      if (cachedQuotes) {
+                        setQuotes(cachedQuotes);
+                      }
+                    }}
                     onDelete={() => void handleDeleteBook(book.id)}
                   />
                 ))}

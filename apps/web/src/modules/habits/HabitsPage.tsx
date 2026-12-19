@@ -73,35 +73,36 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
     [onUnauthorized]
   );
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    let cancelled = false;
     const cacheKey = `habits:${selectedDate}`;
-    const cached = getCached<{ habits: Habit[]; logs: HabitLog[] }>(cacheKey);
-    if (!cached) {
-      setLoading(true);
-    }
-    setError(null);
     const heatmapStart = addLocalDays(todayKey, -(HEATMAP_WEEKS * 7 - 1));
     const from = selectedDate < heatmapStart ? selectedDate : heatmapStart;
     const to = selectedDate > todayKey ? selectedDate : todayKey;
 
-    try {
-      const [fetchedHabits, fetchedLogs] = await Promise.all([
-        fetchHabits(token, false),
-        fetchHabitLogs(token, from, to),
-      ]);
-      setHabits(fetchedHabits);
-      setLogs(fetchedLogs);
-      setCached(cacheKey, { habits: fetchedHabits, logs: fetchedLogs });
-    } catch (err: unknown) {
-      handleApiError(err, 'Não foi possível carregar os hábitos.');
-    } finally {
-      setLoading(false);
-    }
-  }, [token, todayKey, selectedDate, handleApiError]);
+    Promise.all([fetchHabits(token, false), fetchHabitLogs(token, from, to)])
+      .then(([fetchedHabits, fetchedLogs]) => {
+        if (cancelled) return;
+        setError(null);
+        setHabits(fetchedHabits);
+        setLogs(fetchedLogs);
+        setCached(cacheKey, { habits: fetchedHabits, logs: fetchedLogs });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          handleApiError(err, 'Não foi possível carregar os hábitos.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, todayKey, selectedDate, handleApiError]);
 
   const handleToggleHabit = async (habitId: string) => {
     setPendingHabitIds((prev) => new Set(prev).add(habitId));
@@ -208,6 +209,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
           <ConsistencyHeatmap
             endDate={todayKey}
             weeks={HEATMAP_WEEKS}
+            habits={habits}
             logs={logs}
             onSelectDate={setSelectedDate}
           />

@@ -80,9 +80,7 @@ export function MealSlotForm({
         placeholder="Observações (opcional)"
         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
       />
-      {error && (
-        <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
-      )}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
       <div className="flex justify-end gap-2">
         <button
           type="button"

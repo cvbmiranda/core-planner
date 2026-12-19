@@ -1,24 +1,15 @@
 import type { MonthlyCashflowPoint } from '@core-planner/shared-types';
+import { formatMonthPtBR, formatMonthShortPtBR } from '../../shared/utils/date';
 import { formatCentsBRL } from './finance.api';
 
 interface CashflowChartProps {
   series: MonthlyCashflowPoint[];
 }
 
-function formatMonthShort(monthKey: string): string {
-  const [year, month] = monthKey.split('-').map(Number);
-  const date = new Date(year, (month ?? 1) - 1, 1);
-  return new Intl.DateTimeFormat('pt-BR', { month: 'short' })
-    .format(date)
-    .replace('.', '');
-}
-
 export function CashflowChart({ series }: CashflowChartProps) {
   const hasAnyData = series.some(
     (point) =>
-      point.income_cents !== 0 ||
-      point.expense_cents !== 0 ||
-      point.net_worth_cents !== 0
+      point.income_cents !== 0 || point.expense_cents !== 0 || point.net_worth_cents !== 0
   );
 
   if (series.length === 0 || !hasAnyData) {
@@ -67,11 +58,15 @@ export function CashflowChart({ series }: CashflowChartProps) {
     const y =
       netRange === 0
         ? padTop + linePlotHeight / 2
-        : padTop + linePlotHeight - ((point.net_worth_cents - minNet) / netRange) * linePlotHeight;
+        : padTop +
+          linePlotHeight -
+          ((point.net_worth_cents - minNet) / netRange) * linePlotHeight;
     return { x, y, point };
   });
 
-  const polylinePoints = linePoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const polylinePoints = linePoints
+    .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ');
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -122,7 +117,7 @@ export function CashflowChart({ series }: CashflowChartProps) {
                   rx="3"
                   className="fill-emerald-500 dark:fill-emerald-400"
                 >
-                  <title>{`${point.month} — Receita: ${formatCentsBRL(point.income_cents)}`}</title>
+                  <title>{`${formatMonthPtBR(point.month)} — Receita: ${formatCentsBRL(point.income_cents)}`}</title>
                 </rect>
                 <rect
                   x={centerX + 2}
@@ -132,15 +127,15 @@ export function CashflowChart({ series }: CashflowChartProps) {
                   rx="3"
                   className="fill-rose-500 dark:fill-rose-400"
                 >
-                  <title>{`${point.month} — Despesa: ${formatCentsBRL(point.expense_cents)}`}</title>
+                  <title>{`${formatMonthPtBR(point.month)} — Despesa: ${formatCentsBRL(point.expense_cents)}`}</title>
                 </rect>
                 <text
                   x={centerX}
                   y={barHeight - 8}
                   textAnchor="middle"
-                  className="fill-slate-500 text-[10px] capitalize dark:fill-slate-400"
+                  className="fill-slate-500 text-[10px] dark:fill-slate-400"
                 >
-                  {formatMonthShort(point.month)}
+                  {formatMonthShortPtBR(point.month)}
                 </text>
               </g>
             );
@@ -151,7 +146,9 @@ export function CashflowChart({ series }: CashflowChartProps) {
       {/* Evolução do Patrimônio */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold tracking-tight">Evolução do Patrimônio</h2>
+          <h2 className="text-base font-semibold tracking-tight">
+            Evolução do Patrimônio
+          </h2>
           <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
             Últimos {series.length} meses
           </span>
@@ -187,15 +184,15 @@ export function CashflowChart({ series }: CashflowChartProps) {
                 r="4"
                 className="fill-indigo-600 stroke-white stroke-2 dark:fill-indigo-400 dark:stroke-slate-900"
               >
-                <title>{`${point.month} — Patrimônio: ${formatCentsBRL(point.net_worth_cents)}`}</title>
+                <title>{`${formatMonthPtBR(point.month)} — Patrimônio: ${formatCentsBRL(point.net_worth_cents)}`}</title>
               </circle>
               <text
                 x={x}
                 y={lineHeight - 8}
                 textAnchor="middle"
-                className="fill-slate-500 text-[10px] capitalize dark:fill-slate-400"
+                className="fill-slate-500 text-[10px] dark:fill-slate-400"
               >
-                {formatMonthShort(point.month)}
+                {formatMonthShortPtBR(point.month)}
               </text>
             </g>
           ))}

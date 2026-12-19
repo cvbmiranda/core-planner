@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type {
   CreateTransactionRequest,
   FinanceSummary as FinanceSummaryData,
   Transaction,
+  TransactionType,
 } from '@core-planner/shared-types';
 import { EditableCard } from '../../shared/components/EditableCard';
 import {
@@ -10,7 +11,12 @@ import {
   invalidateCachePrefix,
   setCached,
 } from '../../shared/cache/memoryCache';
-import { formatLocalDatePtBR, getLocalTodayKey } from '../../shared/utils/date';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
+import {
+  formatLocalDatePtBR,
+  formatMonthPtBR,
+  getLocalTodayKey,
+} from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
 import { AlertsBanner } from './AlertsBanner';
 import { CashflowChart } from './CashflowChart';
@@ -21,9 +27,26 @@ import {
   fetchFinanceSummary,
   fetchTransactions,
   formatCentsBRL,
+  formatCentsForInput,
+  parseCurrencyToCents,
+  updateTransactionApi,
 } from './finance.api';
 import { FinanceSummary } from './FinanceSummary';
 import { TransactionForm } from './TransactionForm';
+
+const ALL_CATEGORIES = [
+  'Moradia',
+  'Alimentação',
+  'Transporte',
+  'Saúde',
+  'Lazer',
+  'Educação',
+  'Contas',
+  'Salário',
+  'Freelance',
+  'Investimentos',
+  'Outros',
+];
 
 function getLocalCurrentMonth(): string {
   return getLocalTodayKey().slice(0, 7);
@@ -50,6 +73,15 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   const [error, setError] = useState<string | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
 
+  // Inline transaction edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editType, setEditType] = useState<TransactionType>('expense');
+  const [editDescription, setEditDescription] = useState('');
+  const [editCategory, setEditCategory] = useState('Outros');
+  const [editAmount, setEditAmount] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
       if (err instanceof ApiError && err.status === 401) {
@@ -63,19 +95,12 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
 
   const loadData = useCallback(async () => {
     const cacheKey = `finance:${selectedMonth}`;
-    const cached = getCached<{
-      summary: FinanceSummaryData;
-      transactions: Transaction[];
-    }>(cacheKey);
-    if (!cached) {
-      setLoading(true);
-    }
-    setError(null);
     try {
       const [fetchedSummary, fetchedTransactions] = await Promise.all([
         fetchFinanceSummary(token, selectedMonth),
         fetchTransactions(token, selectedMonth),
       ]);
+      setError(null);
       setSummary(fetchedSummary);
       setTransactions(fetchedTransactions);
       setCached(cacheKey, {
@@ -90,8 +115,38 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   }, [token, selectedMonth, handleApiError]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let cancelled = false;
+    const cacheKey = `finance:${selectedMonth}`;
+
+    Promise.all([
+      fetchFinanceSummary(token, selectedMonth),
+      fetchTransactions(token, selectedMonth),
+    ])
+      .then(([fetchedSummary, fetchedTransactions]) => {
+        if (cancelled) return;
+        setError(null);
+        setSummary(fetchedSummary);
+        setTransactions(fetchedTransactions);
+        setCached(cacheKey, {
+          summary: fetchedSummary,
+          transactions: fetchedTransactions,
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          handleApiError(err, 'Não foi possível carregar os dados financeiros.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, selectedMonth, handleApiError]);
 
   const handleCreateTransaction = async (payload: CreateTransactionRequest) => {
     await createTransactionApi(token, payload);
@@ -102,6 +157,51 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
       setSelectedMonth(txMonth);
     } else {
       await loadData();
+    }
+  };
+
+  const startEdit = (tx: Transaction) => {
+    setEditingId(tx.id);
+    setEditType(tx.type);
+    setEditDescription(tx.description);
+    setEditCategory(tx.category);
+    setEditAmount(formatCentsForInput(tx.amount_cents));
+    setEditDate(tx.occurred_at);
+    setError(null);
+  };
+
+  const handleSaveEdit = async (event: FormEvent, txId: string) => {
+    event.preventDefault();
+    const amountCents = parseCurrencyToCents(editAmount);
+    if (amountCents === null) {
+      setError('Informe um valor válido maior que zero (ex.: 125,50).');
+      return;
+    }
+
+    const trimmedDescription = editDescription.trim();
+    if (!trimmedDescription) {
+      setError('Informe uma descrição para a transação.');
+      return;
+    }
+
+    setSavingEdit(true);
+    setError(null);
+    try {
+      await updateTransactionApi(token, txId, {
+        type: editType,
+        description: trimmedDescription,
+        category: editCategory,
+        amount_cents: amountCents,
+        occurred_at: editDate,
+      });
+      setEditingId(null);
+      invalidateCachePrefix('finance:');
+      invalidateCachePrefix('dashboard:');
+      await loadData();
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao atualizar transação.');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -127,9 +227,16 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Finanças</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight">Finanças</h1>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.finances.badge}`}
+            >
+              {formatMonthPtBR(selectedMonth)}
+            </span>
+          </div>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             Receitas, despesas, categorias e evolução do patrimônio.
           </p>
         </div>
@@ -144,7 +251,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                 setSelectedMonth(event.target.value);
               }
             }}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
         </label>
       </div>
@@ -178,31 +285,112 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-base font-semibold tracking-tight">
-              Transações do Mês
+              Transações — {formatMonthPtBR(selectedMonth)}
             </h2>
 
             {transactions.length === 0 ? (
               <p className="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Nenhuma transação registrada neste mês.
+                Nenhuma transação registrada em {formatMonthPtBR(selectedMonth)}. Use o
+                formulário acima para lançar receitas ou despesas.
               </p>
             ) : (
               <div className="mt-4 space-y-2.5">
-                {transactions.map((tx) => (
-                  <EditableCard
-                    key={tx.id}
-                    title={tx.description}
-                    subtitle={formatLocalDatePtBR(tx.occurred_at)}
-                    badge={tx.category}
-                    value={`${tx.type === 'income' ? '+' : '-'} ${formatCentsBRL(tx.amount_cents)}`}
-                    valueClassName={
-                      tx.type === 'income'
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }
-                    disabled={deletingIds.has(tx.id)}
-                    onDelete={() => handleDeleteTransaction(tx)}
-                  />
-                ))}
+                {transactions.map((tx) =>
+                  editingId === tx.id ? (
+                    <form
+                      key={tx.id}
+                      onSubmit={(event) => void handleSaveEdit(event, tx.id)}
+                      className="space-y-3 rounded-xl border border-sky-300 bg-sky-50/40 p-3.5 dark:border-sky-800 dark:bg-sky-950/30"
+                    >
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <select
+                          value={editType}
+                          onChange={(event) =>
+                            setEditType(event.target.value as TransactionType)
+                          }
+                          aria-label="Tipo da transação"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <option value="expense">Despesa</option>
+                          <option value="income">Receita</option>
+                        </select>
+                        <input
+                          type="text"
+                          required
+                          maxLength={160}
+                          value={editDescription}
+                          onChange={(event) => setEditDescription(event.target.value)}
+                          placeholder="Descrição"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          required
+                          value={editAmount}
+                          onChange={(event) => setEditAmount(event.target.value)}
+                          placeholder="0,00"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <select
+                          value={editCategory}
+                          onChange={(event) => setEditCategory(event.target.value)}
+                          aria-label="Categoria"
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          {ALL_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="date"
+                          required
+                          value={editDate}
+                          onChange={(event) => {
+                            if (event.target.value) setEditDate(event.target.value);
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingEdit}
+                          className="rounded-md bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50 dark:bg-sky-500"
+                        >
+                          {savingEdit ? 'Salvando...' : 'Salvar'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <EditableCard
+                      key={tx.id}
+                      title={tx.description}
+                      subtitle={formatLocalDatePtBR(tx.occurred_at)}
+                      badge={tx.category}
+                      value={`${tx.type === 'income' ? '+' : '-'} ${formatCentsBRL(tx.amount_cents)}`}
+                      valueClassName={
+                        tx.type === 'income'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }
+                      disabled={deletingIds.has(tx.id)}
+                      onEdit={() => startEdit(tx)}
+                      onDelete={() => handleDeleteTransaction(tx)}
+                    />
+                  )
+                )}
               </div>
             )}
           </section>

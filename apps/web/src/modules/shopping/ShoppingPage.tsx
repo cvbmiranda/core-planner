@@ -11,6 +11,7 @@ import {
   invalidateCachePrefix,
   setCached,
 } from '../../shared/cache/memoryCache';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { ApiError } from '../habits/habits.api';
 import {
   createShoppingItemApi,
@@ -57,14 +58,11 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!getCached<ShoppingList[]>('shopping:lists')) {
-      setLoading(true);
-    }
-    setError(null);
 
     ensureDefaultShoppingList(token)
       .then((loadedLists) => {
         if (cancelled) return;
+        setError(null);
         setCached('shopping:lists', loadedLists);
         setLists(loadedLists);
         setActiveListId((prev) =>
@@ -91,13 +89,7 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
 
   useEffect(() => {
     if (!activeListId) {
-      setItems([]);
       return;
-    }
-
-    const cachedItems = getCached<ShoppingItem[]>(`shopping:items:${activeListId}`);
-    if (cachedItems) {
-      setItems(cachedItems);
     }
 
     let cancelled = false;
@@ -147,10 +139,7 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
     invalidateCachePrefix('dashboard:');
   };
 
-  const handleUpdateItem = async (
-    itemId: string,
-    patch: UpdateShoppingItemRequest
-  ) => {
+  const handleUpdateItem = async (itemId: string, patch: UpdateShoppingItemRequest) => {
     setPendingIds((prev) => new Set(prev).add(itemId));
     setError(null);
     try {
@@ -235,7 +224,11 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
       </div>
 
       {lists.length > 0 && (
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Listas de compras">
+        <div
+          className="flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Listas de compras"
+        >
           {lists.map((list) => {
             const active = list.id === activeListId;
             return (
@@ -278,6 +271,7 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
               completed={checkedTotal}
               total={items.length}
               label="Progresso total da lista"
+              barClassName={MODULE_THEMES.shopping.progressBar}
             />
           </section>
 

@@ -1,5 +1,6 @@
 import type { Habit, HabitColor, HabitLog } from '@core-planner/shared-types';
 import { ProgressBar } from '../../shared/components/ProgressBar';
+import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
   formatLocalDatePtBR,
   getDayOfWeekFromKey,
@@ -56,7 +57,7 @@ export function HabitChecklist({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-tight">Checklist do Dia</h2>
-          <p className="text-xs capitalize text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {formatLocalDatePtBR(selectedDate)}
           </p>
         </div>
@@ -80,6 +81,7 @@ export function HabitChecklist({
           completed={completedCount}
           total={scheduledHabits.length}
           label="Concluídos no dia"
+          barClassName={MODULE_THEMES.habits.progressBar}
         />
       </div>
 

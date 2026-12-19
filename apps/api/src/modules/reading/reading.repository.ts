@@ -171,7 +171,10 @@ export async function updateBookForUser(
   return result.rows[0] ? toBook(result.rows[0]) : null;
 }
 
-export async function deleteBookForUser(bookId: string, userId: string): Promise<boolean> {
+export async function deleteBookForUser(
+  bookId: string,
+  userId: string
+): Promise<boolean> {
   const result = await pool.query<{ id: string }>(
     `DELETE FROM books
      WHERE id = $1 AND user_id = $2

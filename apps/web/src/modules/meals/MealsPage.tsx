@@ -44,14 +44,11 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!getCached<MealEntry[]>('meals:weekly')) {
-      setLoading(true);
-    }
-    setError(null);
 
     fetchMeals(token)
       .then((loaded) => {
         if (!cancelled) {
+          setError(null);
           setCached('meals:weekly', loaded);
           setMeals(loaded);
         }

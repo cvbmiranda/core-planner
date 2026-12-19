@@ -66,7 +66,7 @@ export function WeeklyGrid({
                       aria-label={`${day.label}: ${scheduled ? 'Agendado' : 'Folga'}`}
                       className={`mx-auto block h-5 w-5 rounded-md transition-colors ${
                         scheduled
-                          ? item.colorClass ?? 'bg-indigo-500 dark:bg-indigo-400'
+                          ? (item.colorClass ?? 'bg-indigo-500 dark:bg-indigo-400')
                           : 'bg-slate-100 dark:bg-slate-800/70'
                       }`}
                     />

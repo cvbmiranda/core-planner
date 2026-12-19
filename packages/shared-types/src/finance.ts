@@ -22,6 +22,14 @@ export interface CreateTransactionRequest {
   occurred_at: string;
 }
 
+export interface UpdateTransactionRequest {
+  type?: TransactionType;
+  category?: string;
+  description?: string;
+  amount_cents?: number;
+  occurred_at?: string;
+}
+
 export interface CategoryBreakdownItem {
   category: string;
   amount_cents: number;

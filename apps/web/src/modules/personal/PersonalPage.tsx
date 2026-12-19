@@ -64,14 +64,11 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!getCached<PersonalNote[]>('personal:notes')) {
-      setLoading(true);
-    }
-    setError(null);
 
     Promise.all([fetchPersonalNotes(token), fetchQuoteOfTheDay(token, todayKey)])
       .then(([loadedNotes, loadedQuote]) => {
         if (cancelled) return;
+        setError(null);
         setCached('personal:notes', loadedNotes);
         setCached(`personal:quote:${todayKey}`, loadedQuote);
         setNotes(loadedNotes);
@@ -164,12 +161,12 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
       ) : (
         <>
           {quote && (
-            <section className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-5 shadow-xs dark:border-indigo-900/70 dark:bg-indigo-950/40">
+            <section className="rounded-xl border border-rose-200 bg-rose-50/70 p-5 shadow-xs dark:border-rose-900/70 dark:bg-rose-950/40">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                <span className="text-xs font-semibold tracking-wide text-rose-700 dark:text-rose-300">
                   Frase do Dia • {formatLocalDatePtBR(quote.date)}
                 </span>
-                <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-slate-900/80 dark:text-indigo-300">
+                <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-slate-900/80 dark:text-rose-300">
                   {quote.source === 'user' ? 'Das suas notas' : 'Sugestão do dia'}
                 </span>
               </div>

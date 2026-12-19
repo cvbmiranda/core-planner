@@ -114,10 +114,7 @@ export async function updatePersonalNote(
   return updated;
 }
 
-export async function deletePersonalNote(
-  noteId: string,
-  userId: string
-): Promise<void> {
+export async function deletePersonalNote(noteId: string, userId: string): Promise<void> {
   const deleted = await deletePersonalNoteForUser(noteId, userId);
   if (!deleted) {
     throw new PersonalError(404, 'Personal note not found.');
@@ -149,7 +146,8 @@ export async function getQuoteOfTheDay(
     };
   }
 
-  const fallback = FALLBACK_QUOTES[deterministicDateIndex(dateStr, FALLBACK_QUOTES.length)];
+  const fallback =
+    FALLBACK_QUOTES[deterministicDateIndex(dateStr, FALLBACK_QUOTES.length)];
   return {
     date: dateStr,
     title: fallback.title,

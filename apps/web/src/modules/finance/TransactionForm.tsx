@@ -117,7 +117,9 @@ export function TransactionForm({ onSubmit }: TransactionFormProps) {
               maxLength={160}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder={type === 'income' ? 'Ex.: Salário mensal' : 'Ex.: Supermercado'}
+              placeholder={
+                type === 'income' ? 'Ex.: Salário mensal' : 'Ex.: Supermercado'
+              }
               className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
             />
           </div>

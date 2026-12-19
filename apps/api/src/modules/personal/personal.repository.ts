@@ -48,9 +48,7 @@ export async function findPersonalNotesByUser(
   return result.rows.map(toPersonalNote);
 }
 
-export async function findQuoteCandidatesByUser(
-  userId: string
-): Promise<PersonalNote[]> {
+export async function findQuoteCandidatesByUser(userId: string): Promise<PersonalNote[]> {
   const result = await pool.query<PersonalNoteRow>(
     `SELECT id, user_id, kind, title, content, created_at, updated_at
      FROM personal_notes

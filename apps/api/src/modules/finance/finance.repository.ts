@@ -2,6 +2,7 @@ import type {
   CreateTransactionRequest,
   Transaction,
   TransactionType,
+  UpdateTransactionRequest,
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
 
@@ -110,6 +111,63 @@ export async function createTransactionForUser(
   );
 
   return toTransaction(result.rows[0]);
+}
+
+export async function updateTransactionForUser(
+  transactionId: string,
+  userId: string,
+  input: UpdateTransactionRequest
+): Promise<Transaction | null> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+
+  if (input.type !== undefined) {
+    values.push(input.type);
+    sets.push(`type = $${values.length}`);
+  }
+  if (input.category !== undefined) {
+    values.push(input.category);
+    sets.push(`category = $${values.length}`);
+  }
+  if (input.description !== undefined) {
+    values.push(input.description);
+    sets.push(`description = $${values.length}`);
+  }
+  if (input.amount_cents !== undefined) {
+    values.push(input.amount_cents);
+    sets.push(`amount_cents = $${values.length}`);
+  }
+  if (input.occurred_at !== undefined) {
+    values.push(input.occurred_at);
+    sets.push(`occurred_at = $${values.length}::date`);
+  }
+
+  if (sets.length === 0) {
+    const existing = await pool.query<TransactionRow>(
+      `SELECT id, user_id, type, category, description, amount_cents,
+              TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+              created_at, updated_at
+       FROM transactions
+       WHERE id = $1 AND user_id = $2`,
+      [transactionId, userId]
+    );
+    return existing.rows[0] ? toTransaction(existing.rows[0]) : null;
+  }
+
+  sets.push('updated_at = NOW()');
+  values.push(transactionId, userId);
+
+  const result = await pool.query<TransactionRow>(
+    `UPDATE transactions
+     SET ${sets.join(', ')}
+     WHERE id = $${values.length - 1} AND user_id = $${values.length}
+     RETURNING id, user_id, type, category, description, amount_cents,
+               TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+               created_at, updated_at`,
+    values
+  );
+
+  return result.rows[0] ? toTransaction(result.rows[0]) : null;
 }
 
 export async function deleteTransactionForUser(

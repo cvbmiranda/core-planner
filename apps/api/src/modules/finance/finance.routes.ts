@@ -7,6 +7,7 @@ import {
   FinanceError,
   getFinanceSummary,
   listTransactions,
+  updateTransaction,
 } from './finance.service.js';
 
 const uuidSchema = z.string().uuid('Invalid transaction ID');
@@ -23,14 +24,32 @@ const listTransactionsQuerySchema = z.object({
 
 const createTransactionSchema = z.object({
   type: transactionTypeSchema,
-  category: z.string().trim().min(1, 'Category is required').max(60),
-  description: z.string().trim().min(1, 'Description is required').max(160),
+  category: z.string().trim().min(1, 'Categoria é obrigatória.').max(60),
+  description: z.string().trim().min(1, 'Descrição é obrigatória.').max(160),
   amount_cents: z
     .number()
-    .int('Amount must be an integer in cents')
-    .positive('Amount must be greater than zero')
-    .max(Number.MAX_SAFE_INTEGER, 'Amount exceeds maximum safe value'),
-  occurred_at: z.string().trim().min(1, 'Date is required'),
+    .int('Valor deve ser um inteiro em centavos.')
+    .positive('Valor deve ser maior que zero.')
+    .max(Number.MAX_SAFE_INTEGER, 'Valor excede o limite seguro.'),
+  occurred_at: z.string().trim().min(1, 'Data é obrigatória.'),
+});
+
+const updateTransactionSchema = z.object({
+  type: transactionTypeSchema.optional(),
+  category: z.string().trim().min(1, 'Categoria não pode ser vazia.').max(60).optional(),
+  description: z
+    .string()
+    .trim()
+    .min(1, 'Descrição não pode ser vazia.')
+    .max(160)
+    .optional(),
+  amount_cents: z
+    .number()
+    .int('Valor deve ser um inteiro em centavos.')
+    .positive('Valor deve ser maior que zero.')
+    .max(Number.MAX_SAFE_INTEGER, 'Valor excede o limite seguro.')
+    .optional(),
+  occurred_at: z.string().trim().min(1, 'Data inválida.').optional(),
 });
 
 export async function financeRoutes(app: FastifyInstance): Promise<void> {
@@ -99,6 +118,45 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       try {
         const transaction = await createTransaction(request.userId, parsed.data);
         return reply.code(201).send({ transaction });
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    '/finance/transactions/:id',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const idParsed = uuidSchema.safeParse(request.params.id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: idParsed.error.issues[0]?.message ?? 'ID da transação inválido.',
+        });
+      }
+
+      const parsed = updateTransactionSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de atualização inválidos.',
+        });
+      }
+
+      try {
+        const transaction = await updateTransaction(
+          idParsed.data,
+          request.userId,
+          parsed.data
+        );
+        return reply.code(200).send({ transaction });
       } catch (error: unknown) {
         if (error instanceof FinanceError) {
           return reply.code(error.statusCode).send({
