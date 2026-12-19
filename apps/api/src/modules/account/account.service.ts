@@ -1,16 +1,16 @@
-import type { PlanTier, UserDataExport } from '@core-planner/shared-types';
+import type {
+  OnboardingFocus,
+  PlanTier,
+  UpdateUserPreferencesRequest,
+  UserDataExport,
+  UserPreferences,
+} from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
 import { findTransactionsByUser } from '../finance/finance.repository.js';
-import {
-  findHabitLogsByUser,
-  findHabitsByUser,
-} from '../habits/habits.repository.js';
+import { findHabitLogsByUser, findHabitsByUser } from '../habits/habits.repository.js';
 import { findMealEntriesByUser } from '../meals/meals.repository.js';
 import { findPersonalNotesByUser } from '../personal/personal.repository.js';
-import {
-  findBooksByUser,
-  findQuotesByUser,
-} from '../reading/reading.repository.js';
+import { findBooksByUser, findQuotesByUser } from '../reading/reading.repository.js';
 import {
   findShoppingItemsByUser,
   findShoppingListsByUser,
@@ -21,13 +21,102 @@ interface PublicUserRow {
   email: string;
   name: string;
   plan_tier: PlanTier;
+  timezone: string;
+  onboarding_completed_at: Date | null;
+  onboarding_focus: OnboardingFocus | null;
+  onboarding_goal: string | null;
   created_at: Date;
   updated_at: Date;
 }
 
+interface UserPreferencesRow {
+  timezone: string;
+  onboarding_completed_at: Date | null;
+  onboarding_focus: OnboardingFocus | null;
+  onboarding_goal: string | null;
+}
+
+function toPreferences(row: UserPreferencesRow): UserPreferences {
+  return {
+    timezone: row.timezone,
+    onboarding_completed_at: row.onboarding_completed_at
+      ? row.onboarding_completed_at.toISOString()
+      : null,
+    onboarding_focus: row.onboarding_focus,
+    onboarding_goal: row.onboarding_goal,
+  };
+}
+
+export function isValidIanaTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('pt-BR', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function getUserPreferences(
+  userId: string
+): Promise<UserPreferences | null> {
+  const result = await pool.query<UserPreferencesRow>(
+    `SELECT timezone, onboarding_completed_at, onboarding_focus, onboarding_goal
+     FROM users
+     WHERE id = $1`,
+    [userId]
+  );
+
+  return result.rows[0] ? toPreferences(result.rows[0]) : null;
+}
+
+export async function updateUserPreferences(
+  userId: string,
+  input: UpdateUserPreferencesRequest
+): Promise<UserPreferences | null> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+
+  if (input.timezone !== undefined) {
+    values.push(input.timezone);
+    sets.push(`timezone = $${values.length}`);
+  }
+  if (input.onboarding_focus !== undefined) {
+    values.push(input.onboarding_focus);
+    sets.push(`onboarding_focus = $${values.length}`);
+  }
+  if (input.onboarding_goal !== undefined) {
+    values.push(input.onboarding_goal ? input.onboarding_goal.trim() || null : null);
+    sets.push(`onboarding_goal = $${values.length}`);
+  }
+  if (input.onboarding_completed !== undefined) {
+    sets.push(
+      input.onboarding_completed
+        ? 'onboarding_completed_at = COALESCE(onboarding_completed_at, NOW())'
+        : 'onboarding_completed_at = NULL'
+    );
+  }
+
+  if (sets.length === 0) {
+    return getUserPreferences(userId);
+  }
+
+  values.push(userId);
+  const result = await pool.query<UserPreferencesRow>(
+    `UPDATE users
+     SET ${sets.join(', ')}
+     WHERE id = $${values.length}
+     RETURNING timezone, onboarding_completed_at, onboarding_focus, onboarding_goal`,
+    values
+  );
+
+  return result.rows[0] ? toPreferences(result.rows[0]) : null;
+}
+
 export async function exportUserData(userId: string): Promise<UserDataExport | null> {
   const result = await pool.query<PublicUserRow>(
-    `SELECT id, email, name, plan_tier, created_at, updated_at
+    `SELECT id, email, name, plan_tier, timezone,
+            onboarding_completed_at, onboarding_focus, onboarding_goal,
+            created_at, updated_at
      FROM users
      WHERE id = $1`,
     [userId]
@@ -62,7 +151,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
 
   return {
     exported_at: new Date().toISOString(),
-    schema_version: '1.5',
+    schema_version: '1.6',
     user: {
       id: row.id,
       email: row.email,
@@ -71,6 +160,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       created_at: row.created_at.toISOString(),
       updated_at: row.updated_at.toISOString(),
     },
+    preferences: toPreferences(row),
     data: {
       habits,
       habit_logs: habitLogs,

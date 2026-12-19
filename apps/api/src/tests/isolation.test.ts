@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { pool } from '../db/pool.js';
+import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '../modules/auth/auth.middleware.js';
 
 describe('Multi-tenant user_id isolation across all modules', () => {
   let app: FastifyInstance;
@@ -72,6 +73,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
   it('rejects unauthenticated and invalid-token requests across all protected routes', async () => {
     const routes = [
       { method: 'GET' as const, url: '/me/export' },
+      { method: 'GET' as const, url: '/me/preferences' },
       { method: 'DELETE' as const, url: '/me' },
       { method: 'GET' as const, url: '/habits' },
       { method: 'GET' as const, url: '/habits/logs' },
@@ -92,7 +94,11 @@ describe('Multi-tenant user_id isolation across all modules', () => {
         ...route,
         headers: { authorization: 'Bearer invalid.jwt.token' },
       });
-      assert.equal(badAuth.statusCode, 401, `Expected 401 with bad token on ${route.url}`);
+      assert.equal(
+        badAuth.statusCode,
+        401,
+        `Expected 401 with bad token on ${route.url}`
+      );
     }
   });
 
@@ -199,7 +205,37 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(txB.statusCode, 200);
     assert.equal(txB.json().transactions.length, 0);
 
-    // User B cannot delete User A's transaction
+    // User A can PATCH own transaction; invalid float amount_cents returns 400
+    const badPatchA = await app.inject({
+      method: 'PATCH',
+      url: `/finance/transactions/${transactionIdA}`,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { amount_cents: 12.5 },
+    });
+    assert.equal(badPatchA.statusCode, 400);
+
+    const patchA = await app.inject({
+      method: 'PATCH',
+      url: `/finance/transactions/${transactionIdA}`,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { description: 'Supermercado mensal', amount_cents: 27500 },
+    });
+    assert.equal(patchA.statusCode, 200);
+    assert.equal(patchA.json().transaction.description, 'Supermercado mensal');
+    assert.equal(patchA.json().transaction.amount_cents, 27500);
+
+    // User B cannot update or delete User A's transaction
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/finance/transactions/${transactionIdA}`,
+          headers: { authorization: `Bearer ${tokenB}` },
+          payload: { description: 'Hijacked', amount_cents: 100 },
+        })
+      ).statusCode,
+      404
+    );
     assert.equal(
       (
         await app.inject({
@@ -340,7 +376,11 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       method: 'POST',
       url: '/reading/quotes',
       headers: { authorization: `Bearer ${tokenA}` },
-      payload: { book_id: bookIdA, content: '  Clean code reads like well-written prose.  ', page_number: 42 },
+      payload: {
+        book_id: bookIdA,
+        content: '  Clean code reads like well-written prose.  ',
+        page_number: 42,
+      },
     });
     assert.equal(createdQuote.statusCode, 201);
     quoteIdA = createdQuote.json().quote.id;
@@ -536,6 +576,74 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     );
   });
 
+  it('isolates user preferences (/me/preferences), enforces CSRF and validates timezone/goal', async () => {
+    // Missing CSRF header -> 403
+    const noCsrf = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { timezone: 'America/Manaus' },
+    });
+    assert.equal(noCsrf.statusCode, 403);
+
+    // Invalid timezone -> 400 in pt-BR
+    const badTz = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      },
+      payload: { timezone: 'Mars/Olympus' },
+    });
+    assert.equal(badTz.statusCode, 400);
+    assert.match(badTz.json().message, /Fuso horário/i);
+
+    // Goal > 160 chars -> 400 in pt-BR
+    const longGoal = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      },
+      payload: { onboarding_goal: 'a'.repeat(161) },
+    });
+    assert.equal(longGoal.statusCode, 400);
+
+    // Valid update for User A
+    const updatedA = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      },
+      payload: {
+        timezone: 'America/Manaus',
+        onboarding_focus: 'reading',
+        onboarding_goal: '  Ler 20 páginas por dia  ',
+        onboarding_completed: true,
+      },
+    });
+    assert.equal(updatedA.statusCode, 200);
+    assert.equal(updatedA.json().preferences.timezone, 'America/Manaus');
+    assert.equal(updatedA.json().preferences.onboarding_focus, 'reading');
+    assert.equal(updatedA.json().preferences.onboarding_goal, 'Ler 20 páginas por dia');
+    assert.ok(updatedA.json().preferences.onboarding_completed_at);
+
+    // User B keeps default preferences untouched
+    const prefsB = await app.inject({
+      method: 'GET',
+      url: '/me/preferences',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(prefsB.statusCode, 200);
+    assert.equal(prefsB.json().preferences.timezone, 'America/Sao_Paulo');
+    assert.equal(prefsB.json().preferences.onboarding_focus, null);
+    assert.equal(prefsB.json().preferences.onboarding_completed_at, null);
+  });
+
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
     // Create one record for User B to confirm User A's deletion does not affect User B
     const habitB = await app.inject({
@@ -586,6 +694,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       method: 'DELETE',
       url: '/me',
       headers: { authorization: `Bearer ${tokenA}` },
+      payload: { password: 'password123' },
     });
     assert.equal(delA.statusCode, 204);
 
@@ -599,12 +708,17 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'book_quotes',
       'meal_entries',
       'personal_notes',
+      'refresh_tokens',
     ]) {
       const res = await pool.query<{ c: number }>(
         `SELECT COUNT(*)::int AS c FROM ${table} WHERE user_id = $1`,
         [userIdA]
       );
-      assert.equal(res.rows[0].c, 0, `Expected 0 rows left in ${table} for deleted User A`);
+      assert.equal(
+        res.rows[0].c,
+        0,
+        `Expected 0 rows left in ${table} for deleted User A`
+      );
     }
 
     // User B remains intact

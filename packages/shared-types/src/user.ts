@@ -7,6 +7,23 @@ import type { ShoppingItem, ShoppingList } from './shopping.js';
 
 export type PlanTier = 'free' | 'pro';
 
+export type OnboardingFocus =
+  'habits' | 'finances' | 'shopping' | 'reading' | 'meals' | 'personal';
+
+export interface UserPreferences {
+  timezone: string;
+  onboarding_completed_at: string | null;
+  onboarding_focus: OnboardingFocus | null;
+  onboarding_goal: string | null;
+}
+
+export interface UpdateUserPreferencesRequest {
+  timezone?: string;
+  onboarding_focus?: OnboardingFocus | null;
+  onboarding_goal?: string | null;
+  onboarding_completed?: boolean;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -36,6 +53,7 @@ export interface UserDataExport {
   exported_at: string;
   schema_version: string;
   user: User;
+  preferences?: UserPreferences;
   data: {
     habits: Habit[];
     habit_logs: HabitLog[];

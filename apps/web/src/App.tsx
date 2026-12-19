@@ -1,35 +1,36 @@
-import { useState, type FormEvent } from 'react';
-import type { User } from '@core-planner/shared-types';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import type { User, UserPreferences } from '@core-planner/shared-types';
 import { AppShell, type NavSection } from './shared/components/AppShell';
 import { ThemeToggle } from './shared/components/ThemeToggle';
+import {
+  clearAccessToken,
+  logoutServerSession,
+  refreshSession,
+  setAccessToken,
+  setSessionHandlers,
+} from './shared/api/http';
 import { clearMemoryCache } from './shared/cache/memoryCache';
+import { setActiveTimeZone } from './shared/utils/date';
 import { AccountPage } from './modules/account/AccountPage';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { FinancePage } from './modules/finance/FinancePage';
 import { HabitsPage } from './modules/habits/HabitsPage';
 import { loginAccount, registerAccount } from './modules/habits/habits.api';
 import { MealsPage } from './modules/meals/MealsPage';
+import { OnboardingFlow } from './modules/onboarding/OnboardingFlow';
+import { fetchMyPreferencesApi } from './modules/onboarding/onboarding.api';
 import { PersonalPage } from './modules/personal/PersonalPage';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ShoppingPage } from './modules/shopping/ShoppingPage';
 
-const TOKEN_STORAGE_KEY = 'core-planner-token';
-const USER_STORAGE_KEY = 'core-planner-user';
-
-function readStoredUser(): User | null {
-  try {
-    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as User) : null;
-  } catch {
-    return null;
-  }
-}
-
 export function App() {
-  const [token, setToken] = useState<string | null>(() =>
-    window.localStorage.getItem(TOKEN_STORAGE_KEY)
-  );
-  const [user, setUser] = useState<User | null>(readStoredUser);
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [preferences, setPreferences] = useState<UserPreferences | null>(null);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const [onboardingSkipped, setOnboardingSkipped] = useState(false);
+  const [onboardingReopened, setOnboardingReopened] = useState(false);
+  const [bootstrapping, setBootstrapping] = useState(true);
   const [section, setSection] = useState<NavSection>('home');
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -39,24 +40,95 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
-  const handleAuthSuccess = (nextToken: string, nextUser: User) => {
+  const clearClientSession = useCallback(() => {
+    clearAccessToken();
     clearMemoryCache();
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
-    window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
-    setToken(nextToken);
-    setUser(nextUser);
-    setSection('home');
-    setAuthError(null);
-  };
-
-  const handleLogout = () => {
-    clearMemoryCache();
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-    window.localStorage.removeItem(USER_STORAGE_KEY);
+    setActiveTimeZone(null);
     setToken(null);
     setUser(null);
+    setPreferences(null);
+    setPreferencesLoaded(false);
+    setOnboardingSkipped(false);
+    setOnboardingReopened(false);
     setSection('home');
-  };
+  }, []);
+
+  const handleAuthSuccess = useCallback((nextToken: string, nextUser: User) => {
+    clearMemoryCache();
+    setAccessToken(nextToken);
+    setToken(nextToken);
+    setUser(nextUser);
+    setPreferences(null);
+    setPreferencesLoaded(false);
+    setOnboardingSkipped(false);
+    setOnboardingReopened(false);
+    setSection('home');
+    setAuthError(null);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    void logoutServerSession().finally(() => {
+      clearClientSession();
+    });
+  }, [clearClientSession]);
+
+  useEffect(() => {
+    setSessionHandlers({
+      onExpired: clearClientSession,
+      onRefreshed: (session) => {
+        setToken(session.token);
+        setUser(session.user);
+      },
+    });
+  }, [clearClientSession]);
+
+  // Silent session restore on page load via httpOnly refresh cookie (StrictMode-safe)
+  useEffect(() => {
+    let cancelled = false;
+
+    refreshSession()
+      .then((session) => {
+        if (cancelled) return;
+        if (session) {
+          setAccessToken(session.token);
+          setToken(session.token);
+          setUser(session.user);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setBootstrapping(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load user preferences (timezone + onboarding state) whenever authenticated
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    let cancelled = false;
+    fetchMyPreferencesApi(token)
+      .then((loaded) => {
+        if (cancelled) return;
+        setPreferences(loaded);
+        setPreferencesLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreferencesLoaded(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const handleAuthSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -69,12 +141,21 @@ export function App() {
           ? await registerAccount({ name, email, password })
           : await loginAccount({ email, password });
       handleAuthSuccess(response.token, response.user);
+      setPassword('');
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : 'Falha na autenticação.');
     } finally {
       setAuthLoading(false);
     }
   };
+
+  if (bootstrapping) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+        Verificando sessão...
+      </div>
+    );
+  }
 
   if (!token) {
     return (
@@ -116,6 +197,7 @@ export function App() {
               <input
                 type="email"
                 required
+                maxLength={254}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="voce@exemplo.com"
@@ -149,11 +231,7 @@ export function App() {
               disabled={authLoading}
               className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
             >
-              {authLoading
-                ? 'Aguarde...'
-                : authMode === 'login'
-                  ? 'Entrar'
-                  : 'Cadastrar'}
+              {authLoading ? 'Aguarde...' : authMode === 'login' ? 'Entrar' : 'Cadastrar'}
             </button>
           </form>
 
@@ -174,32 +252,63 @@ export function App() {
     );
   }
 
+  const shouldShowOnboarding =
+    onboardingReopened ||
+    (preferencesLoaded &&
+      !onboardingSkipped &&
+      preferences !== null &&
+      preferences.onboarding_completed_at === null);
+
+  if (shouldShowOnboarding) {
+    return (
+      <OnboardingFlow
+        token={token}
+        initialPreferences={preferences}
+        onSkip={() => {
+          setOnboardingSkipped(true);
+          setOnboardingReopened(false);
+          setSection('home');
+        }}
+        onComplete={(updated) => {
+          setPreferences(updated);
+          setOnboardingReopened(false);
+          setOnboardingSkipped(false);
+          setSection(updated.onboarding_focus ?? 'home');
+        }}
+      />
+    );
+  }
+
   return (
     <AppShell activeSection={section} onSelectSection={setSection}>
       {section === 'home' ? (
         <DashboardPage
           token={token}
           onNavigate={setSection}
-          onUnauthorized={handleLogout}
+          onUnauthorized={clearClientSession}
         />
       ) : section === 'habits' ? (
-        <HabitsPage token={token} onUnauthorized={handleLogout} />
+        <HabitsPage token={token} onUnauthorized={clearClientSession} />
       ) : section === 'finances' ? (
-        <FinancePage token={token} onUnauthorized={handleLogout} />
+        <FinancePage token={token} onUnauthorized={clearClientSession} />
       ) : section === 'shopping' ? (
-        <ShoppingPage token={token} onUnauthorized={handleLogout} />
+        <ShoppingPage token={token} onUnauthorized={clearClientSession} />
       ) : section === 'reading' ? (
-        <ReadingPage token={token} onUnauthorized={handleLogout} />
+        <ReadingPage token={token} onUnauthorized={clearClientSession} />
       ) : section === 'meals' ? (
-        <MealsPage token={token} onUnauthorized={handleLogout} />
+        <MealsPage token={token} onUnauthorized={clearClientSession} />
       ) : section === 'personal' ? (
-        <PersonalPage token={token} onUnauthorized={handleLogout} />
+        <PersonalPage token={token} onUnauthorized={clearClientSession} />
       ) : (
         <AccountPage
           token={token}
           user={user}
+          preferences={preferences}
+          onPreferencesUpdated={(updated) => setPreferences(updated)}
+          onReopenOnboarding={() => setOnboardingReopened(true)}
+          onTokenUpdated={(nextToken) => setToken(nextToken)}
           onLogout={handleLogout}
-          onUnauthorized={handleLogout}
+          onUnauthorized={clearClientSession}
         />
       )}
     </AppShell>
