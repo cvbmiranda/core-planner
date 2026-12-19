@@ -30,7 +30,9 @@ async function applyMigration(filename: string, sql: string): Promise<boolean> {
     }
 
     await client.query(sql);
-    await client.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [filename]);
+    await client.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [
+      filename,
+    ]);
     await client.query('COMMIT');
     return true;
   } catch (error) {
@@ -52,7 +54,7 @@ async function migrate(): Promise<void> {
   );
 
   const migrationsDir = path.join(__dirname, 'migrations');
-  let files: string[] = [];
+  let files: string[];
   try {
     files = (await readdir(migrationsDir))
       .filter((name) => name.endsWith('.sql'))
@@ -73,7 +75,9 @@ async function migrate(): Promise<void> {
     const filePath = path.join(migrationsDir, filename);
     const sql = await readFile(filePath, 'utf-8');
     const applied = await applyMigration(filename, sql);
-    console.log(applied ? `Applied ${filename}` : `Skipped ${filename} (already applied)`);
+    console.log(
+      applied ? `Applied ${filename}` : `Skipped ${filename} (already applied)`
+    );
   }
 
   console.log('Database migrations complete.');

@@ -1,5 +1,8 @@
 import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
 import { env } from './config/env.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { accountRoutes } from './modules/account/account.routes.js';
@@ -11,11 +14,32 @@ import { mealsRoutes } from './modules/meals/meals.routes.js';
 import { personalRoutes } from './modules/personal/personal.routes.js';
 
 export async function buildApp() {
-  const app = Fastify({ logger: true });
+  const app = Fastify({
+    logger: true,
+    trustProxy: env.TRUST_PROXY,
+  });
+
+  app.decorateRequest('userId', '');
+
+  await app.register(cookie);
+
+  await app.register(helmet);
 
   await app.register(cors, {
     origin: env.CORS_ORIGIN,
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  });
+
+  await app.register(rateLimit, {
+    global: true,
+    max: 100,
+    timeWindow: '1 minute',
+    errorResponseBuilder: (_request, context) => ({
+      statusCode: 429,
+      error: 'TooManyRequests',
+      message: `Muitas requisições. Tente novamente em ${context.after}.`,
+    }),
   });
 
   app.get('/health', async () => ({ status: 'ok' }));

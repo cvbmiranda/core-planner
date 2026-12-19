@@ -1,5 +1,10 @@
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import {
+  randomBytes,
+  scrypt as scryptCallback,
+  scryptSync,
+  timingSafeEqual,
+  type ScryptOptions,
+} from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import type {
   AuthResponse,
@@ -10,9 +15,31 @@ import type {
 } from '@core-planner/shared-types';
 import { env } from '../../config/env.js';
 import { pool } from '../../db/pool.js';
+import {
+  createRefreshTokenSession,
+  revokeAllUserRefreshTokens,
+  revokeRefreshTokenByRaw,
+  rotateRefreshToken,
+} from './refresh.repository.js';
 
-const scrypt = promisify(scryptCallback);
 const KEY_LENGTH = 64;
+
+/**
+ * OWASP Password Storage Cheat Sheet (scrypt fallback recommendation):
+ * N = 2^17 (131072), r = 8, p = 1.
+ * Node.js crypto.scrypt requires maxmem > 128 * N * r (default maxmem is 32 MiB).
+ */
+export const CURRENT_SCRYPT_PARAMS = {
+  N: 131072,
+  r: 8,
+  p: 1,
+} as const;
+
+const LEGACY_SCRYPT_PARAMS = {
+  N: 16384,
+  r: 8,
+  p: 1,
+} as const;
 
 interface UserRow {
   id: string;
@@ -20,8 +47,13 @@ interface UserRow {
   name: string;
   password_hash: string;
   plan_tier: PlanTier;
+  token_version: number;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface AuthSessionResult extends AuthResponse {
+  refreshToken: string;
 }
 
 export class AuthError extends Error {
@@ -34,26 +66,131 @@ export class AuthError extends Error {
   }
 }
 
-async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString('hex');
-  const derivedKey = (await scrypt(password, salt, KEY_LENGTH)) as Buffer;
-  return `${salt}:${derivedKey.toString('hex')}`;
+function scryptAsync(
+  password: string,
+  salt: string,
+  keylen: number,
+  options: ScryptOptions
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(password, salt, keylen, options, (err, derivedKey) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(derivedKey);
+    });
+  });
 }
 
-async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+function buildScryptOptions(N: number, r: number, p: number): ScryptOptions {
+  return {
+    N,
+    r,
+    p,
+    maxmem: 256 * N * r,
+  };
+}
+
+function formatScryptHash(
+  N: number,
+  r: number,
+  p: number,
+  saltHex: string,
+  hashHex: string
+): string {
+  return `$scrypt$N=${N},r=${r},p=${p}$${saltHex}$${hashHex}`;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const { N, r, p } = CURRENT_SCRYPT_PARAMS;
+  const salt = randomBytes(16).toString('hex');
+  const derivedKey = await scryptAsync(
+    password,
+    salt,
+    KEY_LENGTH,
+    buildScryptOptions(N, r, p)
+  );
+  return formatScryptHash(N, r, p, salt, derivedKey.toString('hex'));
+}
+
+// Precomputed dummy hash with current OWASP parameters to equalize timing when email does not exist
+const DUMMY_PASSWORD_HASH: string = (() => {
+  const { N, r, p } = CURRENT_SCRYPT_PARAMS;
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(
+    'core-planner-timing-dummy-password',
+    salt,
+    KEY_LENGTH,
+    buildScryptOptions(N, r, p)
+  );
+  return formatScryptHash(N, r, p, salt, derived.toString('hex'));
+})();
+
+const VERSIONED_SCRYPT_REGEX =
+  /^\$scrypt\$N=(\d+),r=(\d+),p=(\d+)\$([0-9a-f]+)\$([0-9a-f]+)$/i;
+
+interface VerifyResult {
+  valid: boolean;
+  needsRehash: boolean;
+}
+
+export async function verifyPassword(
+  password: string,
+  storedHash: string
+): Promise<VerifyResult> {
+  const versionedMatch = VERSIONED_SCRYPT_REGEX.exec(storedHash);
+  if (versionedMatch) {
+    const N = Number(versionedMatch[1]);
+    const r = Number(versionedMatch[2]);
+    const p = Number(versionedMatch[3]);
+    const salt = versionedMatch[4];
+    const keyHex = versionedMatch[5];
+
+    if (!Number.isInteger(N) || !Number.isInteger(r) || !Number.isInteger(p)) {
+      return { valid: false, needsRehash: false };
+    }
+
+    const keyBuffer = Buffer.from(keyHex, 'hex');
+    const derivedKey = await scryptAsync(
+      password,
+      salt,
+      keyBuffer.length,
+      buildScryptOptions(N, r, p)
+    );
+
+    const valid =
+      keyBuffer.length === derivedKey.length && timingSafeEqual(keyBuffer, derivedKey);
+    const needsRehash =
+      valid &&
+      (N !== CURRENT_SCRYPT_PARAMS.N ||
+        r !== CURRENT_SCRYPT_PARAMS.r ||
+        p !== CURRENT_SCRYPT_PARAMS.p);
+
+    return { valid, needsRehash };
+  }
+
+  // Legacy format: "<saltHex>:<hashHex>" with Node default scrypt params (N=16384, r=8, p=1)
   const [salt, keyHex] = storedHash.split(':');
   if (!salt || !keyHex) {
-    return false;
+    return { valid: false, needsRehash: false };
   }
+
   const keyBuffer = Buffer.from(keyHex, 'hex');
-  const derivedKey = (await scrypt(password, salt, KEY_LENGTH)) as Buffer;
-  if (keyBuffer.length !== derivedKey.length) {
-    return false;
-  }
-  return timingSafeEqual(keyBuffer, derivedKey);
+  const { N, r, p } = LEGACY_SCRYPT_PARAMS;
+  const derivedKey = await scryptAsync(
+    password,
+    salt,
+    keyBuffer.length,
+    buildScryptOptions(N, r, p)
+  );
+
+  const valid =
+    keyBuffer.length === derivedKey.length && timingSafeEqual(keyBuffer, derivedKey);
+  return { valid, needsRehash: valid };
 }
 
-function toPublicUser(row: Omit<UserRow, 'password_hash'>): User {
+function toPublicUser(row: Omit<UserRow, 'password_hash' | 'token_version'>): User {
   return {
     id: row.id,
     email: row.email,
@@ -64,13 +201,17 @@ function toPublicUser(row: Omit<UserRow, 'password_hash'>): User {
   };
 }
 
-function signAccessToken(userId: string): string {
-  return jwt.sign({ sub: userId }, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+function signAccessToken(userId: string, tokenVersion: number): string {
+  return jwt.sign({ sub: userId, tv: tokenVersion }, env.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: env.ACCESS_TOKEN_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 
-export async function registerUser(input: RegisterRequest): Promise<AuthResponse> {
+export async function registerUser(
+  input: RegisterRequest,
+  userAgent?: string | null
+): Promise<AuthSessionResult> {
   const normalizedEmail = input.email.trim().toLowerCase();
   const trimmedName = input.name.trim();
   const passwordHash = await hashPassword(input.password);
@@ -79,14 +220,20 @@ export async function registerUser(input: RegisterRequest): Promise<AuthResponse
     const result = await pool.query<Omit<UserRow, 'password_hash'>>(
       `INSERT INTO users (email, name, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING id, email, name, plan_tier, created_at, updated_at`,
+       RETURNING id, email, name, plan_tier, token_version, created_at, updated_at`,
       [normalizedEmail, trimmedName, passwordHash]
     );
 
-    const user = toPublicUser(result.rows[0]);
-    const token = signAccessToken(user.id);
+    const row = result.rows[0];
+    const user = toPublicUser(row);
+    const token = signAccessToken(user.id, Number(row.token_version));
+    const { rawToken: refreshToken } = await createRefreshTokenSession(
+      user.id,
+      env.REFRESH_TOKEN_TTL_DAYS,
+      userAgent
+    );
 
-    return { token, user };
+    return { token, user, refreshToken };
   } catch (error: unknown) {
     if (
       typeof error === 'object' &&
@@ -94,17 +241,20 @@ export async function registerUser(input: RegisterRequest): Promise<AuthResponse
       'code' in error &&
       error.code === '23505'
     ) {
-      throw new AuthError(409, 'An account with this email already exists.');
+      throw new AuthError(409, 'Já existe uma conta cadastrada com este e-mail.');
     }
     throw error;
   }
 }
 
-export async function loginUser(input: LoginRequest): Promise<AuthResponse> {
+export async function loginUser(
+  input: LoginRequest,
+  userAgent?: string | null
+): Promise<AuthSessionResult> {
   const normalizedEmail = input.email.trim().toLowerCase();
 
   const result = await pool.query<UserRow>(
-    `SELECT id, email, name, password_hash, plan_tier, created_at, updated_at
+    `SELECT id, email, name, password_hash, plan_tier, token_version, created_at, updated_at
      FROM users
      WHERE email = $1`,
     [normalizedEmail]
@@ -112,16 +262,146 @@ export async function loginUser(input: LoginRequest): Promise<AuthResponse> {
 
   const row = result.rows[0];
   if (!row) {
-    throw new AuthError(401, 'Invalid email or password.');
+    // Perform dummy verification to prevent user enumeration via response timing
+    await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+    throw new AuthError(401, 'E-mail ou senha inválidos.');
   }
 
-  const valid = await verifyPassword(input.password, row.password_hash);
+  const { valid, needsRehash } = await verifyPassword(input.password, row.password_hash);
   if (!valid) {
-    throw new AuthError(401, 'Invalid email or password.');
+    throw new AuthError(401, 'E-mail ou senha inválidos.');
+  }
+
+  if (needsRehash) {
+    const upgradedHash = await hashPassword(input.password);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      upgradedHash,
+      row.id,
+    ]);
   }
 
   const user = toPublicUser(row);
-  const token = signAccessToken(user.id);
+  const token = signAccessToken(user.id, Number(row.token_version));
+  const { rawToken: refreshToken } = await createRefreshTokenSession(
+    user.id,
+    env.REFRESH_TOKEN_TTL_DAYS,
+    userAgent
+  );
 
-  return { token, user };
+  return { token, user, refreshToken };
+}
+
+export async function refreshUserSession(
+  rawRefreshToken: string,
+  userAgent?: string | null
+): Promise<AuthSessionResult> {
+  const rotated = await rotateRefreshToken(
+    rawRefreshToken,
+    env.REFRESH_TOKEN_TTL_DAYS,
+    userAgent
+  );
+
+  if (rotated.status !== 'ok') {
+    throw new AuthError(401, 'Sessão inválida ou expirada.');
+  }
+
+  const user = toPublicUser(rotated.user);
+  const token = signAccessToken(user.id, rotated.user.token_version);
+
+  return {
+    token,
+    user,
+    refreshToken: rotated.rawToken,
+  };
+}
+
+export async function logoutUserSession(rawRefreshToken?: string): Promise<void> {
+  if (!rawRefreshToken) {
+    return;
+  }
+  await revokeRefreshTokenByRaw(rawRefreshToken);
+}
+
+export async function logoutAllUserSessions(userId: string): Promise<void> {
+  await pool.query('UPDATE users SET token_version = token_version + 1 WHERE id = $1', [
+    userId,
+  ]);
+  await revokeAllUserRefreshTokens(userId);
+}
+
+export async function verifyCurrentPasswordForUser(
+  userId: string,
+  password: string
+): Promise<void> {
+  const result = await pool.query<{ password_hash: string }>(
+    'SELECT password_hash FROM users WHERE id = $1',
+    [userId]
+  );
+
+  const row = result.rows[0];
+  if (!row) {
+    throw new AuthError(401, 'Sessão inválida ou expirada.');
+  }
+
+  const { valid } = await verifyPassword(password, row.password_hash);
+  if (!valid) {
+    throw new AuthError(401, 'Senha atual incorreta.');
+  }
+}
+
+export async function changeUserPassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+  userAgent?: string | null
+): Promise<{ token: string; refreshToken: string }> {
+  await verifyCurrentPasswordForUser(userId, currentPassword);
+
+  const newHash = await hashPassword(newPassword);
+  const client = await pool.connect();
+
+  let newTokenVersion: number;
+  try {
+    await client.query('BEGIN');
+
+    const updated = await client.query<{ token_version: number }>(
+      `UPDATE users
+       SET password_hash = $1, token_version = token_version + 1
+       WHERE id = $2
+       RETURNING token_version`,
+      [newHash, userId]
+    );
+
+    if (!updated.rows[0]) {
+      await client.query('ROLLBACK');
+      throw new AuthError(401, 'Sessão inválida ou expirada.');
+    }
+
+    newTokenVersion = Number(updated.rows[0].token_version);
+
+    // Revoke all previous refresh sessions across devices
+    await client.query(
+      `UPDATE refresh_tokens
+       SET revoked_at = NOW()
+       WHERE user_id = $1 AND revoked_at IS NULL`,
+      [userId]
+    );
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  // Issue a brand new session family for the current caller
+  const { rawToken: refreshToken } = await createRefreshTokenSession(
+    userId,
+    env.REFRESH_TOKEN_TTL_DAYS,
+    userAgent
+  );
+  const token = signAccessToken(userId, newTokenVersion);
+
+  return { token, refreshToken };
 }
