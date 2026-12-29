@@ -1,4 +1,4 @@
-import type { Transaction } from './finance.js';
+import type { FinanceCategoryLimit, FinanceGoal, Transaction } from './finance.js';
 import type { Habit, HabitLog } from './habit.js';
 import type { MealEntry } from './meals.js';
 import type { PersonalNote } from './personal.js';
@@ -59,6 +59,8 @@ export interface UserDataExport {
     habits: Habit[];
     habit_logs: HabitLog[];
     finances: Transaction[];
+    finance_category_limits?: FinanceCategoryLimit[];
+    finance_goals?: FinanceGoal[];
     shopping_lists: ShoppingList[];
     shopping_items: ShoppingItem[];
     books: Book[];

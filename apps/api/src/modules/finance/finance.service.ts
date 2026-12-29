@@ -1,14 +1,31 @@
 import type {
   CategoryBreakdownItem,
+  CreateFinanceGoalRequest,
   CreateTransactionRequest,
   FinanceAlert,
+  FinanceCategoryLimit,
+  FinanceForecast,
+  FinanceGoal,
+  FinanceScore,
   FinanceSummary,
   MonthlyCashflowPoint,
   Transaction,
   TransactionType,
+  UpdateFinanceGoalRequest,
   UpdateTransactionRequest,
+  UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
 import { isValidCalendarDate } from '../habits/habits.service.js';
+import {
+  createFinanceGoalForUser,
+  deleteCategoryLimitForUser,
+  deleteFinanceGoalForUser,
+  findCategoryLimitsByUser,
+  findFinanceGoalsByUser,
+  getUserTimeZone,
+  updateFinanceGoalForUser,
+  upsertCategoryLimitForUser,
+} from './finance-planning.repository.js';
 import {
   createTransactionForUser,
   deleteTransactionForUser,
@@ -120,7 +137,20 @@ function buildAlerts(
   }
 
   for (const item of byCategory) {
-    if (item.percentage >= CATEGORY_CONCENTRATION_THRESHOLD) {
+    if (
+      item.limit_cents !== null &&
+      item.limit_cents !== undefined &&
+      item.limit_cents > 0 &&
+      item.amount_cents > item.limit_cents
+    ) {
+      const overCents = item.amount_cents - item.limit_cents;
+      alerts.push({
+        code: 'CATEGORY_LIMIT_EXCEEDED',
+        severity: 'danger',
+        category: item.category,
+        message: `A categoria "${item.category}" ultrapassou o limite mensal em R$ ${(overCents / 100).toFixed(2).replace('.', ',')}.`,
+      });
+    } else if (item.percentage >= CATEGORY_CONCENTRATION_THRESHOLD) {
       alerts.push({
         code: 'CATEGORY_CONCENTRATION',
         severity: 'warning',
@@ -131,6 +161,141 @@ function buildAlerts(
   }
 
   return alerts;
+}
+
+function getTodayPartsInTimeZone(timeZone: string): {
+  year: number;
+  month: number;
+  day: number;
+} {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const year = Number(parts.find((p) => p.type === 'year')?.value);
+    const month = Number(parts.find((p) => p.type === 'month')?.value);
+    const day = Number(parts.find((p) => p.type === 'day')?.value);
+    if (year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return { year, month, day };
+    }
+  } catch {
+    // Fallback to UTC/server clock
+  }
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+}
+
+function computeFinanceForecast(
+  targetYear: number,
+  targetMonth: number,
+  incomeCents: number,
+  expenseCents: number,
+  timeZone: string
+): FinanceForecast {
+  const daysInMonth = Math.max(1, new Date(targetYear, targetMonth, 0).getDate());
+  const today = getTodayPartsInTimeZone(timeZone);
+  const targetOrd = targetYear * 12 + targetMonth;
+  const todayOrd = today.year * 12 + today.month;
+
+  const isCurrentMonth = targetOrd === todayOrd;
+  let daysElapsed: number;
+  if (targetOrd < todayOrd) {
+    daysElapsed = daysInMonth;
+  } else if (targetOrd > todayOrd) {
+    daysElapsed = 0;
+  } else {
+    daysElapsed = Math.min(daysInMonth, Math.max(1, today.day));
+  }
+
+  const dailyExpenseAvgCents =
+    daysElapsed > 0 ? Math.round(expenseCents / daysElapsed) : 0;
+  const projectedExpenseCents =
+    isCurrentMonth && daysElapsed > 0
+      ? Math.round((expenseCents / daysElapsed) * daysInMonth)
+      : expenseCents;
+  const projectedBalanceCents = incomeCents - projectedExpenseCents;
+
+  return {
+    days_elapsed: daysElapsed,
+    days_in_month: daysInMonth,
+    daily_expense_avg_cents: dailyExpenseAvgCents,
+    projected_expense_cents: projectedExpenseCents,
+    projected_balance_cents: projectedBalanceCents,
+    is_current_month: isCurrentMonth,
+  };
+}
+
+function computeFinanceScore(
+  incomeCents: number,
+  expenseCents: number,
+  limits: FinanceCategoryLimit[],
+  expenseByCategory: Map<string, number>
+): FinanceScore {
+  const limitsTotalCount = limits.length;
+  const limitsWithinCount = limits.filter(
+    (limit) => (expenseByCategory.get(limit.category) ?? 0) <= limit.monthly_limit_cents
+  ).length;
+
+  if (incomeCents === 0 && expenseCents === 0 && limitsTotalCount === 0) {
+    return {
+      value: null,
+      level: 'no_data',
+      savings_rate_pct: null,
+      limits_within_count: 0,
+      limits_total_count: 0,
+    };
+  }
+
+  const savingsRatePct =
+    incomeCents > 0
+      ? Math.round(((incomeCents - expenseCents) / incomeCents) * 100)
+      : null;
+
+  let balancePoints: number;
+  if (incomeCents > 0) {
+    const ratio = (incomeCents - expenseCents) / incomeCents;
+    if (ratio >= 0.3) {
+      balancePoints = 65;
+    } else if (ratio >= 0) {
+      balancePoints = Math.round(35 + (ratio / 0.3) * 30);
+    } else {
+      balancePoints = Math.max(0, Math.round(35 + ratio * 35));
+    }
+  } else if (expenseCents > 0) {
+    balancePoints = 15;
+  } else {
+    balancePoints = 50;
+  }
+
+  const limitsPoints =
+    limitsTotalCount > 0
+      ? Math.round((limitsWithinCount / limitsTotalCount) * 35)
+      : incomeCents > 0 && expenseCents <= incomeCents
+        ? 30
+        : expenseCents === 0
+          ? 35
+          : 15;
+
+  const value = Math.max(0, Math.min(100, balancePoints + limitsPoints));
+  const level =
+    value >= 80
+      ? 'excellent'
+      : value >= 60
+        ? 'healthy'
+        : value >= 40
+          ? 'attention'
+          : 'critical';
+
+  return {
+    value,
+    level,
+    savings_rate_pct: savingsRatePct,
+    limits_within_count: limitsWithinCount,
+    limits_total_count: limitsTotalCount,
+  };
 }
 
 export async function getFinanceSummary(
@@ -146,11 +311,14 @@ export async function getFinanceSummary(
   const seriesStartMonth = shiftMonth(target.year, target.month, -5);
   const seriesStartDate = `${seriesStartMonth.key}-01`;
 
-  const [baseNetWorth, aggregates, rawCategories] = await Promise.all([
-    getCumulativeNetWorthBefore(userId, seriesStartDate),
-    getMonthlyAggregates(userId, seriesStartDate, monthEndExclusive),
-    getCategoryExpenses(userId, monthStart, monthEndExclusive),
-  ]);
+  const [baseNetWorth, aggregates, rawCategories, limits, userTimeZone] =
+    await Promise.all([
+      getCumulativeNetWorthBefore(userId, seriesStartDate),
+      getMonthlyAggregates(userId, seriesStartDate, monthEndExclusive),
+      getCategoryExpenses(userId, monthStart, monthEndExclusive),
+      findCategoryLimitsByUser(userId),
+      getUserTimeZone(userId),
+    ]);
 
   let runningNetWorth = baseNetWorth;
   const monthlySeries: MonthlyCashflowPoint[] = [];
@@ -176,14 +344,41 @@ export async function getFinanceSummary(
   const balanceCents = currentPoint.balance_cents;
   const netWorthCents = currentPoint.net_worth_cents;
 
-  const byCategory: CategoryBreakdownItem[] = rawCategories.map((item) => ({
-    category: item.category,
-    amount_cents: item.amount_cents,
-    percentage:
-      expenseCents > 0 ? Math.round((item.amount_cents / expenseCents) * 100) : 0,
-  }));
+  const limitByCategory = new Map<string, FinanceCategoryLimit>();
+  for (const limit of limits) {
+    limitByCategory.set(limit.category, limit);
+  }
+  const expenseByCategory = new Map<string, number>();
+  for (const item of rawCategories) {
+    expenseByCategory.set(item.category, item.amount_cents);
+  }
+
+  const byCategory: CategoryBreakdownItem[] = rawCategories.map((item) => {
+    const limit = limitByCategory.get(item.category);
+    const limitCents = limit ? limit.monthly_limit_cents : null;
+    const limitUsagePct =
+      limitCents !== null && limitCents > 0
+        ? Math.round((item.amount_cents / limitCents) * 100)
+        : null;
+    return {
+      category: item.category,
+      amount_cents: item.amount_cents,
+      percentage:
+        expenseCents > 0 ? Math.round((item.amount_cents / expenseCents) * 100) : 0,
+      limit_cents: limitCents,
+      limit_usage_pct: limitUsagePct,
+    };
+  });
 
   const alerts = buildAlerts(incomeCents, expenseCents, byCategory);
+  const score = computeFinanceScore(incomeCents, expenseCents, limits, expenseByCategory);
+  const forecast = computeFinanceForecast(
+    target.year,
+    target.month,
+    incomeCents,
+    expenseCents,
+    userTimeZone
+  );
 
   return {
     month: target.key,
@@ -194,6 +389,9 @@ export async function getFinanceSummary(
     by_category: byCategory,
     monthly_series: monthlySeries,
     alerts,
+    limits,
+    score,
+    forecast,
   };
 }
 
@@ -272,5 +470,90 @@ export async function deleteTransaction(
   const deleted = await deleteTransactionForUser(transactionId, userId);
   if (!deleted) {
     throw new FinanceError(404, 'Transaction not found.');
+  }
+}
+
+export async function listCategoryLimits(
+  userId: string
+): Promise<FinanceCategoryLimit[]> {
+  return findCategoryLimitsByUser(userId);
+}
+
+export async function upsertCategoryLimit(
+  userId: string,
+  input: UpsertFinanceCategoryLimitRequest
+): Promise<FinanceCategoryLimit> {
+  return upsertCategoryLimitForUser(userId, {
+    category: input.category.trim(),
+    monthly_limit_cents: input.monthly_limit_cents,
+  });
+}
+
+export async function deleteCategoryLimit(
+  limitId: string,
+  userId: string
+): Promise<void> {
+  const deleted = await deleteCategoryLimitForUser(limitId, userId);
+  if (!deleted) {
+    throw new FinanceError(404, 'Limite de categoria não encontrado.');
+  }
+}
+
+export async function listFinanceGoals(userId: string): Promise<FinanceGoal[]> {
+  return findFinanceGoalsByUser(userId);
+}
+
+export async function createFinanceGoal(
+  userId: string,
+  input: CreateFinanceGoalRequest
+): Promise<FinanceGoal> {
+  if (input.target_date && !isValidCalendarDate(input.target_date)) {
+    throw new FinanceError(400, 'Data alvo inválida. Use o formato YYYY-MM-DD.');
+  }
+
+  return createFinanceGoalForUser(userId, {
+    kind: input.kind,
+    title: input.title.trim(),
+    target_cents: input.target_cents,
+    saved_cents: input.saved_cents ?? 0,
+    target_date: input.target_date ?? null,
+  });
+}
+
+export async function updateFinanceGoal(
+  goalId: string,
+  userId: string,
+  input: UpdateFinanceGoalRequest
+): Promise<FinanceGoal> {
+  if (input.saved_cents !== undefined && input.add_cents !== undefined) {
+    throw new FinanceError(
+      400,
+      'Envie apenas saved_cents ou add_cents na mesma atualização.'
+    );
+  }
+  if (input.target_date && !isValidCalendarDate(input.target_date)) {
+    throw new FinanceError(400, 'Data alvo inválida. Use o formato YYYY-MM-DD.');
+  }
+
+  const normalized: UpdateFinanceGoalRequest = {};
+  if (input.kind !== undefined) normalized.kind = input.kind;
+  if (input.title !== undefined) normalized.title = input.title.trim();
+  if (input.target_cents !== undefined) normalized.target_cents = input.target_cents;
+  if (input.saved_cents !== undefined) normalized.saved_cents = input.saved_cents;
+  if (input.add_cents !== undefined) normalized.add_cents = input.add_cents;
+  if (input.target_date !== undefined) normalized.target_date = input.target_date;
+
+  const updated = await updateFinanceGoalForUser(goalId, userId, normalized);
+  if (!updated) {
+    throw new FinanceError(404, 'Meta financeira não encontrada.');
+  }
+
+  return updated;
+}
+
+export async function deleteFinanceGoal(goalId: string, userId: string): Promise<void> {
+  const deleted = await deleteFinanceGoalForUser(goalId, userId);
+  if (!deleted) {
+    throw new FinanceError(404, 'Meta financeira não encontrada.');
   }
 }

@@ -1,9 +1,14 @@
 import type {
+  CreateFinanceGoalRequest,
   CreateTransactionRequest,
+  FinanceCategoryLimit,
+  FinanceGoal,
   FinanceSummary,
   Transaction,
   TransactionType,
+  UpdateFinanceGoalRequest,
   UpdateTransactionRequest,
+  UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
 import { apiRequest } from '../../shared/api/http';
 
@@ -149,6 +154,76 @@ export async function deleteTransactionApi(
   transactionId: string
 ): Promise<void> {
   await apiRequest<void>(`/finance/transactions/${transactionId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function fetchCategoryLimits(
+  token: string
+): Promise<FinanceCategoryLimit[]> {
+  const data = await apiRequest<{ limits: FinanceCategoryLimit[] }>('/finance/limits', {
+    token,
+  });
+  return data.limits;
+}
+
+export async function upsertCategoryLimitApi(
+  token: string,
+  input: UpsertFinanceCategoryLimitRequest
+): Promise<FinanceCategoryLimit> {
+  const data = await apiRequest<{ limit: FinanceCategoryLimit }>('/finance/limits', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.limit;
+}
+
+export async function deleteCategoryLimitApi(
+  token: string,
+  limitId: string
+): Promise<void> {
+  await apiRequest<void>(`/finance/limits/${limitId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function fetchFinanceGoals(token: string): Promise<FinanceGoal[]> {
+  const data = await apiRequest<{ goals: FinanceGoal[] }>('/finance/goals', {
+    token,
+  });
+  return data.goals;
+}
+
+export async function createFinanceGoalApi(
+  token: string,
+  input: CreateFinanceGoalRequest
+): Promise<FinanceGoal> {
+  const data = await apiRequest<{ goal: FinanceGoal }>('/finance/goals', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.goal;
+}
+
+export async function updateFinanceGoalApi(
+  token: string,
+  goalId: string,
+  input: UpdateFinanceGoalRequest
+): Promise<FinanceGoal> {
+  const data = await apiRequest<{ goal: FinanceGoal }>(`/finance/goals/${goalId}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.goal;
+}
+
+export async function deleteFinanceGoalApi(token: string, goalId: string): Promise<void> {
+  await apiRequest<void>(`/finance/goals/${goalId}`, {
     method: 'DELETE',
     token,
   });

@@ -524,6 +524,16 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                           {formatCentsBRL(snapshot.finances.data.balance_cents)}
                         </dd>
                       </div>
+                      {snapshot.finances.data.score.value !== null && (
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="text-xs text-slate-500 dark:text-slate-400">
+                            Score do mês
+                          </dt>
+                          <dd className="text-xs font-semibold tabular-nums text-sky-600 dark:text-sky-400">
+                            {snapshot.finances.data.score.value}/100
+                          </dd>
+                        </div>
+                      )}
                     </dl>
                     {snapshot.finances.data.alerts.length > 0 && (
                       <p className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">

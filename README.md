@@ -1,13 +1,41 @@
 # Core Planner
 
-Monorepo para gerenciamento pessoal de Hábitos e Rotina, Finanças, Casa e Compras, Leitura, Alimentação e Desenvolvimento Pessoal, com autenticação JWT (HS256), isolamento estrito por `user_id`, tema claro/escuro e portabilidade de dados.
+Monorepo de planejamento pessoal com backend em Fastify + PostgreSQL e frontend em React + Vite + Tailwind CSS v4. Inclui isolamento estrito por `user_id`, sessões com cookies `httpOnly`, proteção CSRF, recuperação de senha, verificação de e-mail, tema claro/escuro e suporte a PWA leve.
 
-## Estrutura do Projeto
+## Estrutura do Monorepo
 
-- `packages/shared-types`: contratos TypeScript compartilhados entre API e Web.
-- `apps/api`: API REST em Fastify + TypeScript + PostgreSQL (`pg` com SQL parametrizado).
-- `apps/web`: SPA mobile-first em React + Vite + TypeScript + Tailwind CSS v4.
-- `docker-compose.yml`: instância local do PostgreSQL 16 publicada apenas em `127.0.0.1`.
+- `packages/shared-types`: contratos e DTOs TypeScript compartilhados entre API e Web.
+- `apps/api`: API REST em Fastify + TypeScript + PostgreSQL (`pg` com SQL parametrizado e migrações SQL em `apps/api/src/db/migrations/`).
+- `apps/web`: SPA mobile-first em React + Vite + TypeScript + Tailwind CSS v4 com iconografia `lucide-react` e tema claro/escuro.
+- `docker-compose.yml`: PostgreSQL 16 local publicado apenas em `127.0.0.1`.
+
+## Módulos da Aplicação
+
+A interface utiliza navegação responsiva (barra lateral no desktop e barra inferior + gaveta "Mais" no mobile), ícones `lucide-react` consistentes, tokens de cor por módulo e tema claro/escuro:
+
+- **Início**: dashboard com resumo dos módulos ativos, estados vazios com CTA e atalhos rápidos.
+- **Hábitos**: CRUD de hábitos por dia da semana, checklist diário, grade semanal e mapa de consistência em 12 semanas alinhado ao fuso horário ativo.
+- **Finanças**: receitas, despesas e patrimônio em centavos inteiros (`BIGINT`), alertas de concentração por categoria, gráficos SVG de fluxo mensal/patrimônio, edição inline e modal acessível para nova transação.
+- **Compras**: listas múltiplas agrupadas por categoria, progresso por grupo, status pendente/no carrinho e adição/edição rápida de itens.
+- **Leitura**: destaque do livro atual, atualização rápida de página, cálculo de ritmo e previsão de término, citações por livro e modal acessível para cadastro de livros.
+- **Alimentação**: cardápio semanal por dia e horário (café da manhã, almoço, lanche e jantar), destaque do dia atual conforme o fuso ativo e resumo semanal.
+- **Desenvolvimento Pessoal**: motivações, afirmações, forças, fraquezas, frase do dia determinística em português e modal acessível para novos registros.
+- **Conta**: perfil, status de verificação de e-mail com reenvio, preferências de fuso horário/onboarding, troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
+
+No primeiro acesso após o cadastro, um onboarding leve (sem paywall) permite escolher foco inicial, meta opcional e fuso horário (padrão `America/Sao_Paulo`), podendo ser pulado ou reaberto posteriormente em **Conta**.
+
+## Segurança e Autenticação
+
+- **Sessões**: access token JWT (`HS256`, duração curta, padrão `15m`) mantido apenas em memória no frontend (sem `localStorage`/`sessionStorage`), combinado com refresh token opaco em cookie `httpOnly` (`SameSite`, `Secure` em produção), armazenado apenas como hash SHA-256 em `refresh_tokens`, com rotação a cada uso e revogação da família em caso de reutilização.
+- **Proteção CSRF e CORS**: rotas mutáveis que dependem de cookie/sessão exigem o cabeçalho customizado `X-Requested-With: CorePlanner`, e `CORS_ORIGIN` exige origem explícita (wildcard `*` é rejeitado na inicialização quando `credentials: true` está ativo).
+- **Senhas (`scrypt`)**: hashes versionados com parâmetros recomendados pela OWASP (`N=131072, r=8, p=1`), rehash automático no login para formatos legados e verificação contra hash falso pré-calculado para evitar enumeração por tempo de resposta.
+- **Isolamento por `user_id`**: todas as consultas e mutações autenticadas utilizam `request.userId` extraído do JWT validado (junto com `token_version`), retornando `401` após revogação/exclusão de conta e removendo dados dependentes via `ON DELETE CASCADE`.
+- **Recuperação de senha e verificação de e-mail (`011_email_actions.sql`)**:
+  - `POST /auth/forgot-password`: resposta sempre `200` genérica (sem enumeração de e-mails), com rate limit e token `password_reset` (TTL de 30 minutos).
+  - `POST /auth/reset-password`: valida `token_hash` (SHA-256 único), expiração e uso único em transação SQL (`FOR UPDATE`), atualiza `password_hash`, marca `used_at`, incrementa `token_version` e revoga todos os `refresh_tokens` ativos na mesma transação.
+  - `POST /auth/verify-email` e `POST /auth/resend-verification` (autenticada, com CSRF e rate limit): geram e validam token `email_verification` (TTL de 24 horas) e atualizam `users.email_verified_at`. O uso da aplicação não é bloqueado enquanto o e-mail estiver pendente.
+  - No frontend, tokens recebidos em `/reset-password?token=...` e `/verify-email?token=...` são mantidos apenas em memória e removidos imediatamente da URL via `history.replaceState`.
+- **Endurecimento de rede e produção**: `@fastify/helmet`, `@fastify/rate-limit` (global e limites rígidos em autenticação/recuperação), configuração documentada de `TRUST_PROXY` e bloqueio de inicialização em `NODE_ENV=production` caso `DATABASE_URL` utilize a senha padrão `coreplanner`.
 
 ## Pré-requisitos
 
@@ -23,7 +51,7 @@ Monorepo para gerenciamento pessoal de Hábitos e Rotina, Finanças, Casa e Comp
 npm install
 ```
 
-2. Crie o arquivo `.env` na raiz a partir do exemplo e defina um `JWT_SECRET` forte (obrigatório; a API não possui fallback hardcoded):
+2. Crie o arquivo `.env` na raiz a partir do exemplo e defina um `JWT_SECRET` forte com pelo menos 32 caracteres (obrigatório; sem fallback hardcoded):
 
 ```bash
 cp .env.example .env
@@ -35,7 +63,7 @@ cp .env.example .env
 docker compose up -d --wait
 ```
 
-4. Aplique as migrações do banco de dados (idempotente via tabela `schema_migrations`):
+4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, incluindo `001` a `011_email_actions.sql`):
 
 ```bash
 npm run db:migrate
@@ -51,55 +79,53 @@ npm run dev:web
 - API padrão: `http://localhost:3001`
 - Web padrão: `http://localhost:5173`
 
-No primeiro acesso após criar uma conta, um fluxo curto de onboarding (sem paywall) permite escolher foco inicial, meta opcional e fuso horário (padrão `America/Sao_Paulo`). O onboarding pode ser pulado a qualquer momento e reaberto depois na aba Conta.
-
-## Segurança e Produção
-
-- **Senha padrão do PostgreSQL**: a senha `coreplanner` em `docker-compose.yml` e `.env.example` é apenas para desenvolvimento local. Quando `NODE_ENV=production`, a API recusa iniciar caso `DATABASE_URL` utilize a senha padrão.
-- **CORS**: `CORS_ORIGIN` deve ser uma origem explícita (wildcard `*` é rejeitado na inicialização porque `credentials: true` está ativo).
-- **Proxy reverso e rate limit (`TRUST_PROXY`)**: por padrão `TRUST_PROXY=false` (ambiente local sem proxy). Em produção atrás de Nginx, Caddy, Cloudflare ou load balancer, configure `TRUST_PROXY` com o número exato de hops confiáveis (ex.: `TRUST_PROXY=1`) ou com o IP/CIDR do proxy para que `request.ip` reflita o cliente real no rate limit sem permitir spoofing de `X-Forwarded-For`.
-
 ## Scripts Disponíveis
 
 - `npm run dev:api`: inicia a API em modo watch.
 - `npm run dev:web`: inicia o servidor de desenvolvimento do Vite.
 - `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/`.
 - `npm run build`: compila `shared-types`, `api` e `web`.
-- `npm run typecheck`: valida tipagem TypeScript nos 3 workspaces.
+- `npm run typecheck`: compila `shared-types` e valida a tipagem TypeScript nos 3 workspaces.
 - `npm run lint`: executa o ESLint em todo o monorepo.
 - `npm run lint:fix`: corrige automaticamente problemas suportados pelo ESLint.
 - `npm run format:check`: verifica a formatação com Prettier.
 - `npm run format`: aplica formatação com Prettier.
-- `npm run test:isolation`: executa a suíte de testes de isolamento por `user_id` contra o PostgreSQL local.
-- `npm run test:security`: executa os testes de rate limit, proteção contra timing attack, algoritmo JWT e rehash automático de senhas.
-- `npm run test:session`: executa os testes de refresh token com rotação, detecção de reutilização, CSRF, logout, troca de senha e exclusão de conta.
+- `npm run test:isolation`: executa a suíte de isolamento por `user_id` em todos os módulos e cascata de `DELETE /me`.
+- `npm run test:security`: executa os testes de rate limit, proteção contra timing attack, algoritmo JWT (`HS256`) e rehash automático de senhas.
+- `npm run test:session`: executa os testes de refresh token com rotação, detecção de reutilização, CSRF, logout, troca de senha, exclusão de conta, recuperação de senha e verificação de e-mail.
 
 ## Integração Contínua (GitHub Actions)
 
 O workflow `.github/workflows/ci.yml` é executado em todo `push` e `pull_request` para `main` com dois jobs:
 
 - `quality`: executa `npm run lint`, `npm run format:check`, `npm run typecheck` e `npm run build`.
-- `integration-tests`: sobe um serviço temporário `postgres:16-alpine` com credenciais exclusivas de teste, compila `shared-types` e `api`, aplica `npm run db:migrate` duas vezes (validando idempotência) e executa `test:isolation`, `test:security` e `test:session`.
+- `integration-tests`: sobe um serviço temporário `postgres:16-alpine` com credenciais exclusivas de teste, compila `shared-types` e `api`, executa `npm run db:migrate` duas vezes (validando idempotência) e roda `test:isolation`, `test:security` e `test:session`.
 
 ## Variáveis de Ambiente
 
-Consulte `.env.example` para a lista completa:
+Todas as variáveis abaixo estão documentadas em `.env.example`:
 
 - `NODE_ENV`: ambiente de execução (`development`, `production`, `test`).
-- `DATABASE_URL`: string de conexão do PostgreSQL.
+- `DATABASE_URL`: string de conexão do PostgreSQL (em `production`, a senha padrão `coreplanner` é recusada).
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`: parâmetros do container PostgreSQL em `docker-compose.yml`.
+- `PORT`, `HOST`: porta e endereço de escuta da API (padrão `3001` e `0.0.0.0`).
+- `CORS_ORIGIN`: origem explícita permitida para CORS com credenciais (padrão `http://localhost:5173`; `*` não é aceito).
+- `TRUST_PROXY`: configuração de proxy reverso para resolução de IP no rate limit (`false` por padrão; em produção, usar número de hops como `1`, `true` ou IP/CIDR confiável).
 - `JWT_SECRET`: segredo obrigatório para assinatura e validação dos tokens JWT (`HS256`).
 - `ACCESS_TOKEN_EXPIRES_IN`: duração do access token em memória (padrão `15m`).
-- `REFRESH_TOKEN_TTL_DAYS`: duração do refresh token em cookie `httpOnly` em dias (padrão `7`).
-- `COOKIE_SECURE`: define flag `Secure` do cookie (`true` por padrão em `NODE_ENV=production`, `false` em dev HTTP local).
-- `COOKIE_SAME_SITE`: política `SameSite` do cookie de refresh (`lax`, `strict` ou `none`; padrão `lax`).
-- `PORT`, `HOST`, `CORS_ORIGIN`, `TRUST_PROXY`: configurações do servidor Fastify.
-- `APP_BASE_URL`, `MAIL_PROVIDER` (`console` ou `resend`), `MAIL_FROM`, `RESEND_API_KEY`: envio de links de recuperação de senha e verificação de e-mail (em dev/testes usa `console`, sem expor tokens em respostas HTTP).
-- `VITE_API_URL` (opcional no `apps/web`): URL base da API (padrão `http://localhost:3001`).
+- `REFRESH_TOKEN_TTL_DAYS`: duração do refresh token em cookie `httpOnly`, em dias (padrão `7`).
+- `COOKIE_SECURE`: define a flag `Secure` do cookie (`true` por padrão em `NODE_ENV=production`, `false` em dev HTTP local).
+- `COOKIE_SAME_SITE`: política `SameSite` do cookie de refresh (`lax`, `strict` ou `none`; `none` exige `COOKIE_SECURE=true`).
+- `APP_BASE_URL`: URL base do frontend usada nos links enviados por e-mail (padrão `CORS_ORIGIN`).
+- `MAIL_PROVIDER`: provedor de e-mail (`console` em dev/testes ou `resend` em produção).
+- `MAIL_FROM`: remetente usado no envio de e-mails.
+- `RESEND_API_KEY`: chave de API obrigatória apenas quando `MAIL_PROVIDER=resend`.
+- `VITE_API_URL` (opcional no `apps/web`): URL base da API consumida pelo frontend (padrão `http://localhost:3001`).
 
 ## Instalação como PWA
 
-O `apps/web` inclui `manifest.webmanifest`, ícones (`192x192`, `512x512` e SVG) e um service worker mínimo (`public/sw.js`) registrado apenas em builds de produção (`npm run build` / `npm run preview`).
+O `apps/web` inclui `public/manifest.webmanifest`, ícones (`192x192`, `512x512` e SVG) e um service worker mínimo (`public/sw.js`) registrado apenas em builds de produção (`npm run build` / `npm run preview`).
 
-- Para instalar no celular ou desktop, acesse o build de produção servido via HTTPS (ou `localhost`) e use a opção "Instalar aplicativo" / "Adicionar à tela inicial" do navegador.
-- O service worker armazena em cache apenas assets estáticos públicos (`/assets/*`, `/icons/*`, `/manifest.webmanifest`) e usa _network-first_ para navegações HTML.
-- Nenhuma chamada de API, resposta JSON, token de acesso, cookie de sessão ou dado autenticado do usuário é armazenada em cache offline.
+- Para instalar no celular ou desktop, acesse o build de produção servido via HTTPS (ou `localhost`) e utilize a opção de instalação do navegador.
+- O service worker armazena em cache apenas assets estáticos públicos (`/assets/*`, `/icons/*`, `/manifest.webmanifest`) com versionamento (`core-planner-static-v1`), limpa caches antigos no `activate` e usa _network-first_ para navegações HTML (`request.mode === 'navigate'`).
+- Requisições não-`GET`, cross-origin, com cabeçalho `Authorization`, `Accept: application/json` ou rotas `/api/*`, `/auth/*`, `/me` e `/health` passam em bypass total e nunca são armazenadas em cache offline.

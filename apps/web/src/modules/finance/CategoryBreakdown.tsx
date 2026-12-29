@@ -94,7 +94,14 @@ export function CategoryBreakdown({ items, totalExpenseCents }: CategoryBreakdow
       ) : (
         <div className="space-y-3.5">
           {items.map((item) => {
+            const hasLimit =
+              item.limit_cents !== null &&
+              item.limit_cents !== undefined &&
+              item.limit_cents > 0;
+            const limitExceeded = hasLimit && item.amount_cents > (item.limit_cents ?? 0);
             const style = getCategoryStyle(item.category, item.percentage);
+            const barClass = limitExceeded ? 'bg-rose-600 dark:bg-rose-500' : style.bar;
+
             return (
               <div key={item.category} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs font-medium">
@@ -106,21 +113,28 @@ export function CategoryBreakdown({ items, totalExpenseCents }: CategoryBreakdow
                     <span className="truncate text-slate-700 dark:text-slate-200">
                       {item.category}
                     </span>
-                    {style.exceedsLimit && (
-                      <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                        Acima de {CONCENTRATION_ALERT_PCT}%
+                    {limitExceeded ? (
+                      <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                        Acima do limite
                       </span>
+                    ) : (
+                      style.exceedsLimit && (
+                        <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          Acima de {CONCENTRATION_ALERT_PCT}%
+                        </span>
+                      )
                     )}
                   </div>
                   <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-400">
                     {formatCentsBRL(item.amount_cents)}
+                    {hasLimit ? ` / ${formatCentsBRL(item.limit_cents ?? 0)}` : ''}
                   </span>
                 </div>
                 <ProgressBar
                   completed={item.percentage}
                   total={100}
                   label={`Participação de ${item.category}`}
-                  barClassName={style.bar}
+                  barClassName={barClass}
                 />
               </div>
             );

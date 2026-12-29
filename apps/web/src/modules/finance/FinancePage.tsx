@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Receipt } from 'lucide-react';
 import type {
+  CreateFinanceGoalRequest,
   CreateTransactionRequest,
+  FinanceGoal,
   FinanceSummary as FinanceSummaryData,
   Transaction,
   TransactionType,
+  UpdateFinanceGoalRequest,
+  UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
 import { EditableCard } from '../../shared/components/EditableCard';
 import {
@@ -16,6 +20,7 @@ import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
   formatLocalDatePtBR,
   formatMonthPtBR,
+  getActiveTimeZone,
   getLocalTodayKey,
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
@@ -23,15 +28,24 @@ import { AlertsBanner } from './AlertsBanner';
 import { CashflowChart } from './CashflowChart';
 import { CategoryBreakdown } from './CategoryBreakdown';
 import {
+  createFinanceGoalApi,
   createTransactionApi,
+  deleteCategoryLimitApi,
+  deleteFinanceGoalApi,
   deleteTransactionApi,
+  fetchFinanceGoals,
   fetchFinanceSummary,
   fetchTransactions,
   formatCentsBRL,
   formatCentsForInput,
   parseCurrencyToCents,
+  updateFinanceGoalApi,
   updateTransactionApi,
+  upsertCategoryLimitApi,
 } from './finance.api';
+import { FinanceGoalsSection } from './FinanceGoalsSection';
+import { FinanceLimitsCard } from './FinanceLimitsCard';
+import { FinanceScoreCard } from './FinanceScoreCard';
 import { FinanceSummary } from './FinanceSummary';
 import { TransactionForm } from './TransactionForm';
 
@@ -59,17 +73,20 @@ interface FinancePageProps {
 }
 
 export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
+  const activeTimeZone = getActiveTimeZone();
   const [selectedMonth, setSelectedMonth] = useState<string>(getLocalCurrentMonth);
   const initialCache = getCached<{
     summary: FinanceSummaryData;
     transactions: Transaction[];
-  }>(`finance:${selectedMonth}`);
+    goals: FinanceGoal[];
+  }>(`finance:${selectedMonth}:${activeTimeZone}`);
   const [summary, setSummary] = useState<FinanceSummaryData | null>(
     () => initialCache?.summary ?? null
   );
   const [transactions, setTransactions] = useState<Transaction[]>(
     () => initialCache?.transactions ?? []
   );
+  const [goals, setGoals] = useState<FinanceGoal[]>(() => initialCache?.goals ?? []);
   const [loading, setLoading] = useState<boolean>(() => initialCache === null);
   const [error, setError] = useState<string | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
@@ -111,42 +128,48 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   );
 
   const loadData = useCallback(async () => {
-    const cacheKey = `finance:${selectedMonth}`;
+    const cacheKey = `finance:${selectedMonth}:${activeTimeZone}`;
     try {
-      const [fetchedSummary, fetchedTransactions] = await Promise.all([
+      const [fetchedSummary, fetchedTransactions, fetchedGoals] = await Promise.all([
         fetchFinanceSummary(token, selectedMonth),
         fetchTransactions(token, selectedMonth),
+        fetchFinanceGoals(token),
       ]);
       setError(null);
       setSummary(fetchedSummary);
       setTransactions(fetchedTransactions);
+      setGoals(fetchedGoals);
       setCached(cacheKey, {
         summary: fetchedSummary,
         transactions: fetchedTransactions,
+        goals: fetchedGoals,
       });
     } catch (err: unknown) {
       handleApiError(err, 'Não foi possível carregar os dados financeiros.');
     } finally {
       setLoading(false);
     }
-  }, [token, selectedMonth, handleApiError]);
+  }, [token, selectedMonth, activeTimeZone, handleApiError]);
 
   useEffect(() => {
     let cancelled = false;
-    const cacheKey = `finance:${selectedMonth}`;
+    const cacheKey = `finance:${selectedMonth}:${activeTimeZone}`;
 
     Promise.all([
       fetchFinanceSummary(token, selectedMonth),
       fetchTransactions(token, selectedMonth),
+      fetchFinanceGoals(token),
     ])
-      .then(([fetchedSummary, fetchedTransactions]) => {
+      .then(([fetchedSummary, fetchedTransactions, fetchedGoals]) => {
         if (cancelled) return;
         setError(null);
         setSummary(fetchedSummary);
         setTransactions(fetchedTransactions);
+        setGoals(fetchedGoals);
         setCached(cacheKey, {
           summary: fetchedSummary,
           transactions: fetchedTransactions,
+          goals: fetchedGoals,
         });
       })
       .catch((err: unknown) => {
@@ -163,7 +186,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     return () => {
       cancelled = true;
     };
-  }, [token, selectedMonth, handleApiError]);
+  }, [token, selectedMonth, activeTimeZone, handleApiError]);
 
   const handleCreateTransaction = async (payload: CreateTransactionRequest) => {
     await createTransactionApi(token, payload);
@@ -241,6 +264,41 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     }
   };
 
+  const handleSaveLimit = async (payload: UpsertFinanceCategoryLimitRequest) => {
+    await upsertCategoryLimitApi(token, payload);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadData();
+  };
+
+  const handleDeleteLimit = async (limitId: string) => {
+    await deleteCategoryLimitApi(token, limitId);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadData();
+  };
+
+  const handleCreateGoal = async (payload: CreateFinanceGoalRequest) => {
+    await createFinanceGoalApi(token, payload);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadData();
+  };
+
+  const handleUpdateGoal = async (goalId: string, payload: UpdateFinanceGoalRequest) => {
+    await updateFinanceGoalApi(token, goalId, payload);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadData();
+  };
+
+  const handleDeleteGoal = async (goalId: string) => {
+    await deleteFinanceGoalApi(token, goalId);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadData();
+  };
+
   const FinanceIcon = MODULE_THEMES.finances.icon;
 
   return (
@@ -311,6 +369,9 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
         <>
           {summary && <AlertsBanner alerts={summary.alerts} />}
           {summary && <FinanceSummary summary={summary} />}
+          {summary && (
+            <FinanceScoreCard score={summary.score} forecast={summary.forecast} />
+          )}
           {summary && <CashflowChart series={summary.monthly_series} />}
           {summary && (
             <CategoryBreakdown
@@ -318,6 +379,20 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
               totalExpenseCents={summary.expense_cents}
             />
           )}
+          {summary && (
+            <FinanceLimitsCard
+              limits={summary.limits}
+              byCategory={summary.by_category}
+              onSaveLimit={handleSaveLimit}
+              onDeleteLimit={handleDeleteLimit}
+            />
+          )}
+          <FinanceGoalsSection
+            goals={goals}
+            onCreateGoal={handleCreateGoal}
+            onUpdateGoal={handleUpdateGoal}
+            onDeleteGoal={handleDeleteGoal}
+          />
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -7,6 +7,10 @@ import type {
   UserPreferences,
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
+import {
+  findCategoryLimitsByUser,
+  findFinanceGoalsByUser,
+} from '../finance/finance-planning.repository.js';
 import { findTransactionsByUser } from '../finance/finance.repository.js';
 import { findHabitLogsByUser, findHabitsByUser } from '../habits/habits.repository.js';
 import { findMealEntriesByUser } from '../meals/meals.repository.js';
@@ -168,6 +172,8 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     habits,
     habitLogs,
     transactions,
+    financeCategoryLimits,
+    financeGoals,
     shoppingLists,
     shoppingItems,
     books,
@@ -178,6 +184,8 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     findHabitsByUser(userId, true),
     findHabitLogsByUser(userId),
     findTransactionsByUser(userId),
+    findCategoryLimitsByUser(userId),
+    findFinanceGoalsByUser(userId),
     findShoppingListsByUser(userId),
     findShoppingItemsByUser(userId),
     findBooksByUser(userId),
@@ -188,7 +196,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
 
   return {
     exported_at: new Date().toISOString(),
-    schema_version: '1.6',
+    schema_version: '1.7',
     user: {
       id: row.id,
       email: row.email,
@@ -203,6 +211,8 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       habits,
       habit_logs: habitLogs,
       finances: transactions,
+      finance_category_limits: financeCategoryLimits,
+      finance_goals: financeGoals,
       shopping_lists: shoppingLists,
       shopping_items: shoppingItems,
       books,

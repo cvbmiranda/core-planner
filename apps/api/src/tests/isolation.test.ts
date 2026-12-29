@@ -246,6 +246,185 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       ).statusCode,
       404
     );
+
+    // Finance limits: CSRF required, isolated by user_id, reflected in summary/score/forecast
+    const limitNoCsrf = await app.inject({
+      method: 'PUT',
+      url: '/finance/limits',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { category: 'Alimentação', monthly_limit_cents: 20000 },
+    });
+    assert.equal(limitNoCsrf.statusCode, 403);
+
+    const limitA = await app.inject({
+      method: 'PUT',
+      url: '/finance/limits',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { category: 'Alimentação', monthly_limit_cents: 20000 },
+    });
+    assert.equal(limitA.statusCode, 200);
+    const limitIdA = limitA.json().limit.id as string;
+
+    const limitsB = await app.inject({
+      method: 'GET',
+      url: '/finance/limits',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(limitsB.statusCode, 200);
+    assert.equal(limitsB.json().limits.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/finance/limits/${limitIdA}`,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+        })
+      ).statusCode,
+      404
+    );
+
+    // Summary for User A: score, forecast, and CATEGORY_LIMIT_EXCEEDED alert
+    const summaryA = await app.inject({
+      method: 'GET',
+      url: '/finance/summary?month=2026-12',
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(summaryA.statusCode, 200);
+    const sA = summaryA.json().summary;
+    assert.equal(sA.limits.length, 1);
+    assert.equal(typeof sA.score.value, 'number');
+    assert.ok(sA.score.value >= 0 && sA.score.value <= 100);
+    assert.ok(Number.isFinite(sA.forecast.daily_expense_avg_cents));
+    assert.ok(
+      sA.alerts.some((a: { code: string }) => a.code === 'CATEGORY_LIMIT_EXCEEDED')
+    );
+
+    // Summary for User B (no data): zero-division safe
+    const summaryBZero = await app.inject({
+      method: 'GET',
+      url: '/finance/summary?month=2026-12',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(summaryBZero.statusCode, 200);
+    assert.equal(summaryBZero.json().summary.score.level, 'no_data');
+    assert.equal(summaryBZero.json().summary.score.value, null);
+    assert.equal(summaryBZero.json().summary.forecast.daily_expense_avg_cents, 0);
+
+    // Finance goals: CSRF required, contribution validation, and user_id isolation
+    const goalNoCsrf = await app.inject({
+      method: 'POST',
+      url: '/finance/goals',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { kind: 'goal', title: 'Reserva', target_cents: 100000 },
+    });
+    assert.equal(goalNoCsrf.statusCode, 403);
+
+    const goalA = await app.inject({
+      method: 'POST',
+      url: '/finance/goals',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: {
+        kind: 'goal',
+        title: 'Reserva de emergência',
+        target_cents: 100000,
+        saved_cents: 25000,
+        target_date: '2027-06-01',
+      },
+    });
+    assert.equal(goalA.statusCode, 201);
+    const goalIdA = goalA.json().goal.id as string;
+    assert.equal(goalA.json().goal.completed_at, null);
+
+    // Rejects invalid contribution and conflicting saved_cents + add_cents
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/finance/goals/${goalIdA}`,
+          headers: {
+            authorization: `Bearer ${tokenA}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { add_cents: 0 },
+        })
+      ).statusCode,
+      400
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/finance/goals/${goalIdA}`,
+          headers: {
+            authorization: `Bearer ${tokenA}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { saved_cents: 50000, add_cents: 10000 },
+        })
+      ).statusCode,
+      400
+    );
+
+    // Valid contribution completes the goal
+    const contribA = await app.inject({
+      method: 'PATCH',
+      url: `/finance/goals/${goalIdA}`,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { add_cents: 75000 },
+    });
+    assert.equal(contribA.statusCode, 200);
+    assert.equal(contribA.json().goal.saved_cents, 100000);
+    assert.ok(contribA.json().goal.completed_at);
+
+    // User B cannot list, patch, or delete User A's goal
+    const goalsB = await app.inject({
+      method: 'GET',
+      url: '/finance/goals',
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(goalsB.statusCode, 200);
+    assert.equal(goalsB.json().goals.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/finance/goals/${goalIdA}`,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { add_cents: 500 },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/finance/goals/${goalIdA}`,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+        })
+      ).statusCode,
+      404
+    );
   });
 
   it('isolates Shopping lists and items strictly by user_id', async () => {
@@ -665,6 +844,8 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.habits.length, 1);
     assert.equal(dataA.habit_logs.length, 1);
     assert.equal(dataA.finances.length, 1);
+    assert.equal(dataA.finance_category_limits.length, 1);
+    assert.equal(dataA.finance_goals.length, 1);
     assert.equal(dataA.shopping_lists.length, 1);
     assert.equal(dataA.shopping_items.length, 1);
     assert.equal(dataA.books.length, 1);
@@ -683,6 +864,8 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataB.habits.length, 1);
     assert.equal(dataB.habits[0].title, 'Meditar');
     assert.equal(dataB.finances.length, 0);
+    assert.equal(dataB.finance_category_limits.length, 0);
+    assert.equal(dataB.finance_goals.length, 0);
     assert.equal(dataB.shopping_lists.length, 0);
     assert.equal(dataB.books.length, 0);
     assert.equal(dataB.book_quotes.length, 0);
@@ -702,6 +885,8 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'habits',
       'habit_logs',
       'transactions',
+      'finance_category_limits',
+      'finance_goals',
       'shopping_lists',
       'shopping_items',
       'books',
