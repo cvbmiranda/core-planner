@@ -10,6 +10,9 @@ export interface Transaction {
   amount_cents: number;
   /** Calendar date in YYYY-MM-DD format */
   occurred_at: string;
+  installment_group_id?: string | null;
+  installment_number?: number | null;
+  installment_total?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -20,6 +23,8 @@ export interface CreateTransactionRequest {
   description: string;
   amount_cents: number;
   occurred_at: string;
+  /** Optional number of monthly installments (2..36); splits amount_cents with exact cent sum */
+  installments?: number;
 }
 
 export interface UpdateTransactionRequest {
@@ -59,6 +64,18 @@ export interface FinanceGoal {
   updated_at: string;
 }
 
+export type FinanceGoalEntryKind = 'deposit' | 'withdraw';
+
+export interface FinanceGoalEntry {
+  id: string;
+  user_id: string;
+  goal_id: string;
+  kind: FinanceGoalEntryKind;
+  amount_cents: number;
+  note: string | null;
+  created_at: string;
+}
+
 export interface CreateFinanceGoalRequest {
   kind: FinanceGoalKind;
   title: string;
@@ -74,7 +91,64 @@ export interface UpdateFinanceGoalRequest {
   saved_cents?: number;
   /** Positive integer increment added atomically to saved_cents */
   add_cents?: number;
+  /** Positive integer withdrawal subtracted atomically from saved_cents */
+  withdraw_cents?: number;
+  /** Optional note recorded in finance_goal_entries when adding/withdrawing */
+  entry_note?: string | null;
   target_date?: string | null;
+}
+
+export interface FinanceBill {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string;
+  amount_cents: number;
+  /** Calendar date in YYYY-MM-DD format */
+  due_date: string;
+  paid_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateFinanceBillRequest {
+  title: string;
+  category: string;
+  amount_cents: number;
+  due_date: string;
+}
+
+export interface UpdateFinanceBillRequest {
+  title?: string;
+  category?: string;
+  amount_cents?: number;
+  due_date?: string;
+  paid?: boolean;
+}
+
+export interface FinanceInvestment {
+  id: string;
+  user_id: string;
+  name: string;
+  category: string;
+  invested_cents: number;
+  current_cents: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateFinanceInvestmentRequest {
+  name: string;
+  category: string;
+  invested_cents: number;
+  current_cents: number;
+}
+
+export interface UpdateFinanceInvestmentRequest {
+  name?: string;
+  category?: string;
+  invested_cents?: number;
+  current_cents?: number;
 }
 
 export interface CategoryBreakdownItem {
@@ -120,9 +194,11 @@ export interface FinanceScore {
 export interface FinanceForecast {
   days_elapsed: number;
   days_in_month: number;
+  remaining_days_in_month: number;
   daily_expense_avg_cents: number;
   projected_expense_cents: number;
   projected_balance_cents: number;
+  safe_to_spend_daily_cents: number;
   is_current_month: boolean;
 }
 
@@ -138,4 +214,20 @@ export interface FinanceSummary {
   limits: FinanceCategoryLimit[];
   score: FinanceScore;
   forecast: FinanceForecast;
+}
+
+export interface FinanceAnnualMonthPoint {
+  month: string;
+  income_cents: number;
+  expense_cents: number;
+  balance_cents: number;
+}
+
+export interface FinanceAnnualSummary {
+  year: number;
+  income_cents: number;
+  expense_cents: number;
+  balance_cents: number;
+  months: FinanceAnnualMonthPoint[];
+  by_category: CategoryBreakdownItem[];
 }

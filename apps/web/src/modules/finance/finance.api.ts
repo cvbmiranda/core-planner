@@ -1,12 +1,20 @@
 import type {
+  CreateFinanceBillRequest,
   CreateFinanceGoalRequest,
+  CreateFinanceInvestmentRequest,
   CreateTransactionRequest,
+  FinanceAnnualSummary,
+  FinanceBill,
   FinanceCategoryLimit,
   FinanceGoal,
+  FinanceGoalEntry,
+  FinanceInvestment,
   FinanceSummary,
   Transaction,
   TransactionType,
+  UpdateFinanceBillRequest,
   UpdateFinanceGoalRequest,
+  UpdateFinanceInvestmentRequest,
   UpdateTransactionRequest,
   UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
@@ -224,6 +232,123 @@ export async function updateFinanceGoalApi(
 
 export async function deleteFinanceGoalApi(token: string, goalId: string): Promise<void> {
   await apiRequest<void>(`/finance/goals/${goalId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function fetchGoalEntries(
+  token: string,
+  goalId: string
+): Promise<FinanceGoalEntry[]> {
+  const data = await apiRequest<{ entries: FinanceGoalEntry[] }>(
+    `/finance/goals/${goalId}/entries`,
+    { token }
+  );
+  return data.entries;
+}
+
+export async function fetchFinanceAnnual(
+  token: string,
+  year: number
+): Promise<FinanceAnnualSummary> {
+  const params = new URLSearchParams({ year: String(year) });
+  const data = await apiRequest<{ annual: FinanceAnnualSummary }>(
+    `/finance/annual?${params.toString()}`,
+    { token }
+  );
+  return data.annual;
+}
+
+export async function fetchFinanceBills(
+  token: string,
+  month?: string
+): Promise<FinanceBill[]> {
+  const query = month ? `?${new URLSearchParams({ month }).toString()}` : '';
+  const data = await apiRequest<{ bills: FinanceBill[] }>(`/finance/bills${query}`, {
+    token,
+  });
+  return data.bills;
+}
+
+export async function createFinanceBillApi(
+  token: string,
+  input: CreateFinanceBillRequest
+): Promise<FinanceBill> {
+  const data = await apiRequest<{ bill: FinanceBill }>('/finance/bills', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.bill;
+}
+
+export async function updateFinanceBillApi(
+  token: string,
+  billId: string,
+  input: UpdateFinanceBillRequest
+): Promise<FinanceBill> {
+  const data = await apiRequest<{ bill: FinanceBill }>(`/finance/bills/${billId}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.bill;
+}
+
+export async function deleteFinanceBillApi(token: string, billId: string): Promise<void> {
+  await apiRequest<void>(`/finance/bills/${billId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function fetchFinanceInvestments(
+  token: string
+): Promise<FinanceInvestment[]> {
+  const data = await apiRequest<{ investments: FinanceInvestment[] }>(
+    '/finance/investments',
+    { token }
+  );
+  return data.investments;
+}
+
+export async function createFinanceInvestmentApi(
+  token: string,
+  input: CreateFinanceInvestmentRequest
+): Promise<FinanceInvestment> {
+  const data = await apiRequest<{ investment: FinanceInvestment }>(
+    '/finance/investments',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.investment;
+}
+
+export async function updateFinanceInvestmentApi(
+  token: string,
+  investmentId: string,
+  input: UpdateFinanceInvestmentRequest
+): Promise<FinanceInvestment> {
+  const data = await apiRequest<{ investment: FinanceInvestment }>(
+    `/finance/investments/${investmentId}`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.investment;
+}
+
+export async function deleteFinanceInvestmentApi(
+  token: string,
+  investmentId: string
+): Promise<void> {
+  await apiRequest<void>(`/finance/investments/${investmentId}`, {
     method: 'DELETE',
     token,
   });

@@ -42,6 +42,11 @@ const updatePreferencesSchema = z.object({
       message: 'Fuso horário IANA inválido.',
     })
     .optional(),
+  accent_color: z
+    .enum(['indigo', 'emerald', 'sky', 'amber', 'violet', 'rose', 'slate'], {
+      errorMap: () => ({ message: 'Paleta de destaque inválida.' }),
+    })
+    .optional(),
   onboarding_focus: z
     .enum(['habits', 'finances', 'shopping', 'reading', 'meals', 'personal'], {
       errorMap: () => ({ message: 'Foco inicial inválido.' }),

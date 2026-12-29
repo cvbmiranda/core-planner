@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,18 +10,28 @@ import {
   MailCheck,
   MailWarning,
   MonitorOff,
+  Palette,
+  Plus,
+  Quote,
   RotateCcw,
   Send,
   SlidersHorizontal,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
-import type { User, UserPreferences } from '@core-planner/shared-types';
+import type {
+  AccentColor,
+  PersonalNote,
+  User,
+  UserPreferences,
+} from '@core-planner/shared-types';
+import { invalidateCachePrefix } from '../../shared/cache/memoryCache';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { COMMON_TIMEZONES, getLocalTodayKey } from '../../shared/utils/date';
 import { resendVerificationApi } from '../auth/auth.api';
 import { ApiError } from '../habits/habits.api';
 import { updateMyPreferencesApi } from '../onboarding/onboarding.api';
+import { createPersonalNoteApi, fetchPersonalNotes } from '../personal/personal.api';
 import {
   changeMyPasswordApi,
   deleteMyAccountApi,
@@ -29,6 +39,16 @@ import {
   logoutAllSessionsApi,
 } from './account.api';
 import { AccountConfirmModal, type AccountConfirmModalMode } from './AccountConfirmModal';
+
+const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; dotClass: string }> = [
+  { value: 'indigo', label: 'Índigo', dotClass: 'bg-indigo-600' },
+  { value: 'emerald', label: 'Esmeralda', dotClass: 'bg-emerald-600' },
+  { value: 'sky', label: 'Azul', dotClass: 'bg-sky-600' },
+  { value: 'amber', label: 'Âmbar', dotClass: 'bg-amber-500' },
+  { value: 'violet', label: 'Violeta', dotClass: 'bg-violet-600' },
+  { value: 'rose', label: 'Rosa', dotClass: 'bg-rose-600' },
+  { value: 'slate', label: 'Neutro', dotClass: 'bg-slate-600' },
+];
 
 interface AccountPageProps {
   token: string;
@@ -63,6 +83,32 @@ export function AccountPage({
     preferences?.timezone ?? 'America/Sao_Paulo'
   );
   const [savingTimezone, setSavingTimezone] = useState(false);
+  const [savingAccent, setSavingAccent] = useState(false);
+
+  // Own phrases state (reuses /personal/notes motivation & affirmation)
+  const [phrases, setPhrases] = useState<PersonalNote[]>([]);
+  const [phraseKind, setPhraseKind] = useState<'motivation' | 'affirmation'>(
+    'motivation'
+  );
+  const [phraseText, setPhraseText] = useState('');
+  const [savingPhrase, setSavingPhrase] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPersonalNotes(token)
+      .then((notes) => {
+        if (cancelled) return;
+        setPhrases(
+          notes.filter((n) => n.kind === 'motivation' || n.kind === 'affirmation')
+        );
+      })
+      .catch(() => {
+        // Non-blocking in Account
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   // Change password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -107,6 +153,60 @@ export function AccountPage({
       setError(err instanceof Error ? err.message : 'Erro ao salvar fuso horário.');
     } finally {
       setSavingTimezone(false);
+    }
+  };
+
+  const handleSaveAccent = async (nextAccent: AccentColor) => {
+    if (savingAccent || preferences?.accent_color === nextAccent) return;
+    setSavingAccent(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const updated = await updateMyPreferencesApi(token, { accent_color: nextAccent });
+      onPreferencesUpdated(updated);
+      setStatusMessage('Paleta de destaque atualizada.');
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao salvar paleta.');
+    } finally {
+      setSavingAccent(false);
+    }
+  };
+
+  const handleAddPhrase = async (event: FormEvent) => {
+    event.preventDefault();
+    if (savingPhrase) return;
+    const trimmed = phraseText.trim();
+    if (!trimmed) {
+      setError('Digite uma frase antes de adicionar.');
+      return;
+    }
+
+    setSavingPhrase(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const created = await createPersonalNoteApi(token, {
+        kind: phraseKind,
+        title: phraseKind === 'motivation' ? 'Motivação' : 'Afirmação',
+        content: trimmed,
+      });
+      invalidateCachePrefix('personal:');
+      invalidateCachePrefix('dashboard:');
+      setPhrases((prev) => [created, ...prev]);
+      setPhraseText('');
+      setStatusMessage('Frase adicionada à sua rotação diária.');
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'Erro ao salvar frase.');
+    } finally {
+      setSavingPhrase(false);
     }
   };
 
@@ -442,6 +542,98 @@ export function AccountPage({
             {savingTimezone ? 'Salvando...' : 'Salvar fuso'}
           </button>
         </form>
+
+        {/* Paleta de destaque */}
+        <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+            <Palette className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
+            Paleta de destaque
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {ACCENT_OPTIONS.map((opt) => {
+              const active = (preferences?.accent_color ?? 'indigo') === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={savingAccent}
+                  onClick={() => void handleSaveAccent(opt.value)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-slate-800 bg-slate-900 text-white dark:border-slate-200 dark:bg-slate-100 dark:text-slate-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 rounded-full ${opt.dotClass}`}
+                  />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Frases próprias */}
+        <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+            <Quote className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
+            Frases próprias ({phrases.length})
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            Suas motivações e afirmações entram automaticamente na Frase do Dia.
+          </p>
+
+          <form
+            onSubmit={handleAddPhrase}
+            className="mt-3 flex flex-wrap items-center gap-2"
+          >
+            <select
+              value={phraseKind}
+              onChange={(event) =>
+                setPhraseKind(event.target.value as 'motivation' | 'affirmation')
+              }
+              aria-label="Tipo de frase"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            >
+              <option value="motivation">Motivação</option>
+              <option value="affirmation">Afirmação</option>
+            </select>
+            <input
+              type="text"
+              required
+              maxLength={240}
+              value={phraseText}
+              onChange={(event) => setPhraseText(event.target.value)}
+              placeholder="Escreva uma frase para sua rotina..."
+              aria-label="Nova frase própria"
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+            <button
+              type="submit"
+              disabled={savingPhrase}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-900 disabled:opacity-50 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              {savingPhrase ? 'Salvando...' : 'Adicionar'}
+            </button>
+          </form>
+
+          {phrases.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {phrases.slice(0, 4).map((note) => (
+                <li
+                  key={note.id}
+                  className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-200"
+                >
+                  “{note.content}”
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       {/* 3. Segurança / Alterar Senha */}

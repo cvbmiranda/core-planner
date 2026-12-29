@@ -32,6 +32,7 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
   const [description, setDescription] = useState('');
   const [amountInput, setAmountInput] = useState('');
   const [occurredAt, setOccurredAt] = useState<string>(getLocalTodayKey);
+  const [installmentsInput, setInstallmentsInput] = useState<string>('1');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const descriptionInputRef = useRef<HTMLInputElement | null>(null);
@@ -77,6 +78,16 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
       return;
     }
 
+    const parsedInstallments = Number(installmentsInput);
+    if (
+      !Number.isInteger(parsedInstallments) ||
+      parsedInstallments < 1 ||
+      parsedInstallments > 36
+    ) {
+      setError('O número de parcelas deve ser um inteiro entre 1 e 36.');
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
     try {
@@ -86,6 +97,7 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
         description: trimmedDescription,
         amount_cents: amountCents,
         occurred_at: occurredAt,
+        ...(parsedInstallments > 1 ? { installments: parsedInstallments } : {}),
       });
       onClose();
     } catch (err: unknown) {
@@ -210,7 +222,7 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label
                 htmlFor="tx-category"
@@ -250,6 +262,24 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
                   }
                 }}
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="tx-installments"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Parcelas
+              </label>
+              <input
+                id="tx-installments"
+                type="number"
+                min={1}
+                max={36}
+                value={installmentsInput}
+                onChange={(event) => setInstallmentsInput(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm tabular-nums focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
           </div>

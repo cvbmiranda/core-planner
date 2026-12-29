@@ -135,7 +135,26 @@ export function FinanceScoreCard({ score, forecast }: FinanceScoreCardProps) {
           </div>
         </div>
 
-        <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800/80 dark:bg-slate-950/40">
+            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Livre para gastar/dia
+              {forecast.remaining_days_in_month > 0
+                ? ` (${forecast.remaining_days_in_month}d)`
+                : ''}
+            </dt>
+            <dd
+              className={`mt-1 text-sm font-semibold tabular-nums ${
+                forecast.safe_to_spend_daily_cents > 0
+                  ? 'text-sky-600 dark:text-sky-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {forecast.remaining_days_in_month > 0
+                ? formatCentsBRL(forecast.safe_to_spend_daily_cents)
+                : '—'}
+            </dd>
+          </div>
           <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800/80 dark:bg-slate-950/40">
             <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Gasto médio/dia

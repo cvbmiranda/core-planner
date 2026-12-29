@@ -1,24 +1,47 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Gift, Plus, Target, Trash2 } from 'lucide-react';
+import { CheckCircle2, Gift, History, Minus, Plus, Target, Trash2 } from 'lucide-react';
 import type {
   CreateFinanceGoalRequest,
   FinanceGoal,
+  FinanceGoalEntry,
   FinanceGoalKind,
   UpdateFinanceGoalRequest,
 } from '@core-planner/shared-types';
+import { getCached, setCached } from '../../shared/cache/memoryCache';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
-import { formatLocalDatePtBR } from '../../shared/utils/date';
-import { formatCentsBRL, parseCurrencyToCents } from './finance.api';
+import {
+  formatLocalDatePtBR,
+  getLocalTodayKey,
+  parseLocalDateKey,
+} from '../../shared/utils/date';
+import { fetchGoalEntries, formatCentsBRL, parseCurrencyToCents } from './finance.api';
 
 interface FinanceGoalsSectionProps {
+  token: string;
   goals: FinanceGoal[];
   onCreateGoal: (payload: CreateFinanceGoalRequest) => Promise<void>;
   onUpdateGoal: (goalId: string, payload: UpdateFinanceGoalRequest) => Promise<void>;
   onDeleteGoal: (goalId: string) => Promise<void>;
 }
 
+function computeGoalPace(
+  remainingCents: number,
+  targetDate: string | null
+): { dailyCents: number; weeklyCents: number; monthlyCents: number } | null {
+  if (remainingCents <= 0 || !targetDate) return null;
+  const today = parseLocalDateKey(getLocalTodayKey());
+  const target = parseLocalDateKey(targetDate);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86_400_000);
+  if (diffDays <= 0) return null;
+  const dailyCents = Math.ceil(remainingCents / diffDays);
+  const weeklyCents = Math.ceil(remainingCents / Math.max(1, diffDays / 7));
+  const monthlyCents = Math.ceil(remainingCents / Math.max(1, diffDays / 30));
+  return { dailyCents, weeklyCents, monthlyCents };
+}
+
 export function FinanceGoalsSection({
+  token,
   goals,
   onCreateGoal,
   onUpdateGoal,
@@ -31,15 +54,54 @@ export function FinanceGoalsSection({
   const [targetDate, setTargetDate] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const [contributingId, setContributingId] = useState<string | null>(null);
-  const [contributionInput, setContributionInput] = useState('');
-  const [contributing, setContributing] = useState(false);
+  const [actionGoalId, setActionGoalId] = useState<string | null>(null);
+  const [actionMode, setActionMode] = useState<'deposit' | 'withdraw'>('deposit');
+  const [actionAmountInput, setActionAmountInput] = useState('');
+  const [actionNoteInput, setActionNoteInput] = useState('');
+  const [submittingAction, setSubmittingAction] = useState(false);
+
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [entriesByGoal, setEntriesByGoal] = useState<Record<string, FinanceGoalEntry[]>>(
+    {}
+  );
+  const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
+
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
 
   const filtered = goals.filter((g) => g.kind === activeKind);
   const goalCount = goals.filter((g) => g.kind === 'goal').length;
   const wishlistCount = goals.filter((g) => g.kind === 'wishlist').length;
+
+  const loadGoalHistory = async (goalId: string, force = false) => {
+    const cacheKey = `finance:goal-entries:${goalId}`;
+    if (!force) {
+      const cached = getCached<FinanceGoalEntry[]>(cacheKey);
+      if (cached) {
+        setEntriesByGoal((prev) => ({ ...prev, [goalId]: cached }));
+        return;
+      }
+    }
+    setLoadingHistoryId(goalId);
+    try {
+      const entries = await fetchGoalEntries(token, goalId);
+      setCached(cacheKey, entries);
+      setEntriesByGoal((prev) => ({ ...prev, [goalId]: entries }));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar histórico.');
+    } finally {
+      setLoadingHistoryId((prev) => (prev === goalId ? null : prev));
+    }
+  };
+
+  const handleToggleHistory = (goalId: string) => {
+    if (expandedHistoryId === goalId) {
+      setExpandedHistoryId(null);
+      return;
+    }
+    setExpandedHistoryId(goalId);
+    void loadGoalHistory(goalId);
+  };
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -87,26 +149,46 @@ export function FinanceGoalsSection({
     }
   };
 
-  const handleContribute = async (event: FormEvent, goalId: string) => {
+  const handleSubmitAction = async (event: FormEvent, goalId: string) => {
     event.preventDefault();
-    if (contributing) return;
+    if (submittingAction) return;
 
-    const addCents = parseCurrencyToCents(contributionInput);
-    if (addCents === null) {
-      setError('Informe um valor de aporte válido maior que zero (ex.: 150,00).');
+    const cents = parseCurrencyToCents(actionAmountInput);
+    if (cents === null) {
+      setError(
+        actionMode === 'deposit'
+          ? 'Informe um valor de aporte válido maior que zero (ex.: 150,00).'
+          : 'Informe um valor de retirada válido maior que zero (ex.: 100,00).'
+      );
       return;
     }
 
-    setContributing(true);
+    setSubmittingAction(true);
     setError(null);
     try {
-      await onUpdateGoal(goalId, { add_cents: addCents });
-      setContributingId(null);
-      setContributionInput('');
+      const note = actionNoteInput.trim() || null;
+      await onUpdateGoal(
+        goalId,
+        actionMode === 'deposit'
+          ? { add_cents: cents, entry_note: note }
+          : { withdraw_cents: cents, entry_note: note }
+      );
+      setActionGoalId(null);
+      setActionAmountInput('');
+      setActionNoteInput('');
+      if (expandedHistoryId === goalId) {
+        await loadGoalHistory(goalId, true);
+      }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erro ao registrar aporte.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : actionMode === 'deposit'
+            ? 'Erro ao registrar aporte.'
+            : 'Erro ao registrar retirada.'
+      );
     } finally {
-      setContributing(false);
+      setSubmittingAction(false);
     }
   };
 
@@ -115,6 +197,9 @@ export function FinanceGoalsSection({
     setError(null);
     try {
       await onDeleteGoal(goalId);
+      if (expandedHistoryId === goalId) {
+        setExpandedHistoryId(null);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Erro ao excluir item.');
     } finally {
@@ -141,7 +226,7 @@ export function FinanceGoalsSection({
               Metas e Lista de Desejos
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Acompanhe reservas financeiras e compras planejadas com aportes parciais.
+              Acompanhe reservas com aportes, retiradas, histórico e ritmo necessário.
             </p>
           </div>
         </div>
@@ -153,7 +238,7 @@ export function FinanceGoalsSection({
             aria-selected={activeKind === 'goal'}
             onClick={() => {
               setActiveKind('goal');
-              setContributingId(null);
+              setActionGoalId(null);
               setError(null);
             }}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
@@ -171,7 +256,7 @@ export function FinanceGoalsSection({
             aria-selected={activeKind === 'wishlist'}
             onClick={() => {
               setActiveKind('wishlist');
-              setContributingId(null);
+              setActionGoalId(null);
               setError(null);
             }}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
@@ -264,7 +349,10 @@ export function FinanceGoalsSection({
           {filtered.map((goal) => {
             const completed = goal.saved_cents >= goal.target_cents;
             const remainingCents = Math.max(0, goal.target_cents - goal.saved_cents);
-            const isContributing = contributingId === goal.id;
+            const pace = computeGoalPace(remainingCents, goal.target_date);
+            const isActionOpen = actionGoalId === goal.id;
+            const isHistoryOpen = expandedHistoryId === goal.id;
+            const historyEntries = entriesByGoal[goal.id] ?? [];
 
             return (
               <div
@@ -294,16 +382,29 @@ export function FinanceGoalsSection({
                         ? ` • Alvo: ${formatLocalDatePtBR(goal.target_date)}`
                         : ''}
                     </p>
+                    {pace && (
+                      <p className="mt-0.5 text-[11px] tabular-nums text-sky-700 dark:text-sky-300">
+                        Ritmo necessário: {formatCentsBRL(pace.dailyCents)}/dia •{' '}
+                        {formatCentsBRL(pace.weeklyCents)}/sem •{' '}
+                        {formatCentsBRL(pace.monthlyCents)}/mês
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {!completed && (
                       <button
                         type="button"
                         onClick={() => {
-                          setContributingId(isContributing ? null : goal.id);
-                          setContributionInput('');
-                          setError(null);
+                          if (isActionOpen && actionMode === 'deposit') {
+                            setActionGoalId(null);
+                          } else {
+                            setActionGoalId(goal.id);
+                            setActionMode('deposit');
+                            setActionAmountInput('');
+                            setActionNoteInput('');
+                            setError(null);
+                          }
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950"
                       >
@@ -311,6 +412,36 @@ export function FinanceGoalsSection({
                         Aportar
                       </button>
                     )}
+                    {goal.saved_cents > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isActionOpen && actionMode === 'withdraw') {
+                            setActionGoalId(null);
+                          } else {
+                            setActionGoalId(goal.id);
+                            setActionMode('withdraw');
+                            setActionAmountInput('');
+                            setActionNoteInput('');
+                            setError(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <Minus className="h-3 w-3" strokeWidth={2} />
+                        Retirar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleHistory(goal.id)}
+                      aria-expanded={isHistoryOpen}
+                      aria-label={`Ver histórico de ${goal.title}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <History className="h-3 w-3" strokeWidth={1.75} />
+                      Histórico
+                    </button>
                     <button
                       type="button"
                       disabled={deletingIds.has(goal.id)}
@@ -334,37 +465,106 @@ export function FinanceGoalsSection({
                   }
                 />
 
-                {isContributing && (
+                {isActionOpen && (
                   <form
-                    onSubmit={(event) => void handleContribute(event, goal.id)}
+                    onSubmit={(event) => void handleSubmitAction(event, goal.id)}
                     className="flex flex-wrap items-center gap-2 pt-1"
                   >
                     <input
                       type="text"
                       inputMode="decimal"
                       required
-                      value={contributionInput}
-                      onChange={(event) => setContributionInput(event.target.value)}
-                      placeholder="Valor do aporte (ex.: 200,00)"
-                      aria-label={`Valor do aporte para ${goal.title}`}
-                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs tabular-nums focus:border-sky-500 focus:outline-none sm:max-w-xs dark:border-slate-700 dark:bg-slate-900"
+                      value={actionAmountInput}
+                      onChange={(event) => setActionAmountInput(event.target.value)}
+                      placeholder={
+                        actionMode === 'deposit'
+                          ? 'Valor do aporte (ex.: 200,00)'
+                          : 'Valor da retirada (ex.: 100,00)'
+                      }
+                      aria-label={
+                        actionMode === 'deposit'
+                          ? `Valor do aporte para ${goal.title}`
+                          : `Valor da retirada de ${goal.title}`
+                      }
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs tabular-nums focus:border-sky-500 focus:outline-none sm:max-w-[180px] dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={actionNoteInput}
+                      onChange={(event) => setActionNoteInput(event.target.value)}
+                      placeholder="Nota opcional"
+                      aria-label="Observação da movimentação"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-sky-500 focus:outline-none sm:max-w-xs dark:border-slate-700 dark:bg-slate-900"
                     />
                     <button
                       type="submit"
-                      disabled={contributing}
-                      className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50 dark:bg-sky-500"
+                      disabled={submittingAction}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${
+                        actionMode === 'deposit'
+                          ? 'bg-sky-600 hover:bg-sky-700 dark:bg-sky-500'
+                          : 'bg-rose-600 hover:bg-rose-700 dark:bg-rose-500'
+                      }`}
                     >
-                      {contributing ? 'Salvando...' : 'Confirmar'}
+                      {submittingAction
+                        ? 'Salvando...'
+                        : actionMode === 'deposit'
+                          ? 'Confirmar aporte'
+                          : 'Confirmar retirada'}
                     </button>
                     <button
                       type="button"
-                      disabled={contributing}
-                      onClick={() => setContributingId(null)}
+                      disabled={submittingAction}
+                      onClick={() => setActionGoalId(null)}
                       className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       Cancelar
                     </button>
                   </form>
+                )}
+
+                {isHistoryOpen && (
+                  <div className="rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                    {loadingHistoryId === goal.id ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Carregando movimentações...
+                      </p>
+                    ) : historyEntries.length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Nenhuma movimentação registrada ainda.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
+                        {historyEntries.map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="flex flex-wrap items-center justify-between gap-2 py-1.5"
+                          >
+                            <div className="min-w-0">
+                              <span
+                                className={`font-semibold tabular-nums ${
+                                  entry.kind === 'deposit'
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {entry.kind === 'deposit' ? '+' : '-'}
+                                {formatCentsBRL(entry.amount_cents)}
+                              </span>
+                              {entry.note && (
+                                <span className="ml-2 text-slate-600 dark:text-slate-300">
+                                  {entry.note}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                              {formatLocalDatePtBR(entry.created_at.slice(0, 10))}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
             );

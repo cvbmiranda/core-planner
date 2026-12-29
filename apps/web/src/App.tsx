@@ -21,7 +21,10 @@ import { HabitsPage } from './modules/habits/HabitsPage';
 import { loginAccount, registerAccount } from './modules/habits/habits.api';
 import { MealsPage } from './modules/meals/MealsPage';
 import { OnboardingFlow } from './modules/onboarding/OnboardingFlow';
-import { fetchMyPreferencesApi } from './modules/onboarding/onboarding.api';
+import {
+  applyAccentColor,
+  fetchMyPreferencesApi,
+} from './modules/onboarding/onboarding.api';
 import { PersonalPage } from './modules/personal/PersonalPage';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ShoppingPage } from './modules/shopping/ShoppingPage';
@@ -83,6 +86,7 @@ export function App() {
     clearAccessToken();
     clearMemoryCache();
     setActiveTimeZone(null);
+    applyAccentColor('indigo');
     setToken(null);
     setUser(null);
     setPreferences(null);

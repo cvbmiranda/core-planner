@@ -1,4 +1,5 @@
 import type {
+  AccentColor,
   OnboardingFocus,
   PlanTier,
   UpdateUserPreferencesRequest,
@@ -8,8 +9,11 @@ import type {
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
 import {
+  findAllGoalEntriesByUser,
   findCategoryLimitsByUser,
+  findFinanceBillsByUser,
   findFinanceGoalsByUser,
+  findFinanceInvestmentsByUser,
 } from '../finance/finance-planning.repository.js';
 import { findTransactionsByUser } from '../finance/finance.repository.js';
 import {
@@ -40,6 +44,7 @@ interface PublicUserRow {
   plan_tier: PlanTier;
   email_verified_at: Date | null;
   timezone: string;
+  accent_color: AccentColor;
   onboarding_completed_at: Date | null;
   onboarding_focus: OnboardingFocus | null;
   onboarding_goal: string | null;
@@ -49,6 +54,7 @@ interface PublicUserRow {
 
 interface UserPreferencesRow {
   timezone: string;
+  accent_color: AccentColor;
   onboarding_completed_at: Date | null;
   onboarding_focus: OnboardingFocus | null;
   onboarding_goal: string | null;
@@ -57,6 +63,7 @@ interface UserPreferencesRow {
 function toPreferences(row: UserPreferencesRow): UserPreferences {
   return {
     timezone: row.timezone,
+    accent_color: row.accent_color,
     onboarding_completed_at: row.onboarding_completed_at
       ? row.onboarding_completed_at.toISOString()
       : null,
@@ -78,7 +85,7 @@ export async function getUserPreferences(
   userId: string
 ): Promise<UserPreferences | null> {
   const result = await pool.query<UserPreferencesRow>(
-    `SELECT timezone, onboarding_completed_at, onboarding_focus, onboarding_goal
+    `SELECT timezone, accent_color, onboarding_completed_at, onboarding_focus, onboarding_goal
      FROM users
      WHERE id = $1`,
     [userId]
@@ -97,6 +104,10 @@ export async function updateUserPreferences(
   if (input.timezone !== undefined) {
     values.push(input.timezone);
     sets.push(`timezone = $${values.length}`);
+  }
+  if (input.accent_color !== undefined) {
+    values.push(input.accent_color);
+    sets.push(`accent_color = $${values.length}`);
   }
   if (input.onboarding_focus !== undefined) {
     values.push(input.onboarding_focus);
@@ -123,7 +134,7 @@ export async function updateUserPreferences(
     `UPDATE users
      SET ${sets.join(', ')}
      WHERE id = $${values.length}
-     RETURNING timezone, onboarding_completed_at, onboarding_focus, onboarding_goal`,
+     RETURNING timezone, accent_color, onboarding_completed_at, onboarding_focus, onboarding_goal`,
     values
   );
 
@@ -167,7 +178,7 @@ export async function getUserProfile(userId: string): Promise<User | null> {
 
 export async function exportUserData(userId: string): Promise<UserDataExport | null> {
   const result = await pool.query<PublicUserRow>(
-    `SELECT id, email, name, plan_tier, email_verified_at, timezone,
+    `SELECT id, email, name, plan_tier, email_verified_at, timezone, accent_color,
             onboarding_completed_at, onboarding_focus, onboarding_goal,
             created_at, updated_at
      FROM users
@@ -189,6 +200,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     transactions,
     financeCategoryLimits,
     financeGoals,
+    financeGoalEntries,
+    financeBills,
+    financeInvestments,
     shoppingLists,
     shoppingItems,
     books,
@@ -209,6 +223,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     findTransactionsByUser(userId),
     findCategoryLimitsByUser(userId),
     findFinanceGoalsByUser(userId),
+    findAllGoalEntriesByUser(userId),
+    findFinanceBillsByUser(userId),
+    findFinanceInvestmentsByUser(userId),
     findShoppingListsByUser(userId),
     findShoppingItemsByUser(userId),
     findBooksByUser(userId),
@@ -224,7 +241,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
 
   return {
     exported_at: new Date().toISOString(),
-    schema_version: '1.9',
+    schema_version: '2.0',
     user: {
       id: row.id,
       email: row.email,
@@ -244,6 +261,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       finances: transactions,
       finance_category_limits: financeCategoryLimits,
       finance_goals: financeGoals,
+      finance_goal_entries: financeGoalEntries,
+      finance_bills: financeBills,
+      finance_investments: financeInvestments,
       shopping_lists: shoppingLists,
       shopping_items: shoppingItems,
       books,

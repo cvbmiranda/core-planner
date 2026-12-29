@@ -2,17 +2,27 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, requireCsrfHeader } from '../auth/auth.middleware.js';
 import {
+  createFinanceBill,
   createFinanceGoal,
+  createFinanceInvestment,
   createTransaction,
   deleteCategoryLimit,
+  deleteFinanceBill,
   deleteFinanceGoal,
+  deleteFinanceInvestment,
   deleteTransaction,
   FinanceError,
+  getFinanceAnnualSummary,
   getFinanceSummary,
   listCategoryLimits,
+  listFinanceBills,
   listFinanceGoals,
+  listFinanceInvestments,
+  listGoalEntries,
   listTransactions,
+  updateFinanceBill,
   updateFinanceGoal,
+  updateFinanceInvestment,
   updateTransaction,
   upsertCategoryLimit,
 } from './finance.service.js';
@@ -39,6 +49,12 @@ const createTransactionSchema = z.object({
     .positive('Valor deve ser maior que zero.')
     .max(Number.MAX_SAFE_INTEGER, 'Valor excede o limite seguro.'),
   occurred_at: z.string().trim().min(1, 'Data é obrigatória.'),
+  installments: z
+    .number()
+    .int('Parcelas deve ser um número inteiro.')
+    .min(2, 'Mínimo de 2 parcelas.')
+    .max(36, 'Máximo de 36 parcelas.')
+    .optional(),
 });
 
 const updateTransactionSchema = z.object({
@@ -123,7 +139,92 @@ const updateFinanceGoalSchema = z.object({
     .positive('Aporte deve ser maior que zero.')
     .max(Number.MAX_SAFE_INTEGER, 'Aporte excede o limite seguro.')
     .optional(),
+  withdraw_cents: z
+    .number()
+    .int('Retirada deve ser um inteiro em centavos.')
+    .positive('Retirada deve ser maior que zero.')
+    .max(Number.MAX_SAFE_INTEGER, 'Retirada excede o limite seguro.')
+    .optional(),
+  entry_note: z
+    .string()
+    .trim()
+    .max(160, 'Nota deve ter no máximo 160 caracteres.')
+    .nullable()
+    .optional(),
   target_date: z.string().trim().min(1).nullable().optional(),
+});
+
+const annualQuerySchema = z.object({
+  year: z
+    .string()
+    .regex(/^\d{4}$/, 'Ano inválido. Use o formato YYYY.')
+    .transform((v) => Number(v))
+    .optional(),
+});
+
+const createBillSchema = z.object({
+  title: z
+    .string({ required_error: 'Título da conta é obrigatório.' })
+    .trim()
+    .min(1, 'Título da conta é obrigatório.')
+    .max(120, 'Título deve ter no máximo 120 caracteres.'),
+  category: z
+    .string({ required_error: 'Categoria é obrigatória.' })
+    .trim()
+    .min(1, 'Categoria é obrigatória.')
+    .max(60),
+  amount_cents: z
+    .number({ required_error: 'Valor é obrigatório.' })
+    .int('Valor deve ser um inteiro em centavos.')
+    .positive('Valor deve ser maior que zero.')
+    .max(Number.MAX_SAFE_INTEGER, 'Valor excede o limite seguro.'),
+  due_date: z
+    .string({ required_error: 'Data de vencimento é obrigatória.' })
+    .trim()
+    .min(1, 'Data de vencimento é obrigatória.'),
+});
+
+const updateBillSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  amount_cents: z
+    .number()
+    .int('Valor deve ser um inteiro em centavos.')
+    .positive('Valor deve ser maior que zero.')
+    .max(Number.MAX_SAFE_INTEGER)
+    .optional(),
+  due_date: z.string().trim().min(1).optional(),
+  paid: z.boolean().optional(),
+});
+
+const createInvestmentSchema = z.object({
+  name: z
+    .string({ required_error: 'Nome do investimento é obrigatório.' })
+    .trim()
+    .min(1, 'Nome do investimento é obrigatório.')
+    .max(120),
+  category: z
+    .string({ required_error: 'Categoria é obrigatória.' })
+    .trim()
+    .min(1, 'Categoria é obrigatória.')
+    .max(60),
+  invested_cents: z
+    .number({ required_error: 'Valor aplicado é obrigatório.' })
+    .int('Valor aplicado deve ser um inteiro em centavos.')
+    .min(0, 'Valor aplicado não pode ser negativo.')
+    .max(Number.MAX_SAFE_INTEGER),
+  current_cents: z
+    .number({ required_error: 'Valor atual é obrigatório.' })
+    .int('Valor atual deve ser um inteiro em centavos.')
+    .min(0, 'Valor atual não pode ser negativo.')
+    .max(Number.MAX_SAFE_INTEGER),
+});
+
+const updateInvestmentSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
+  invested_cents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  current_cents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
 });
 
 export async function financeRoutes(app: FastifyInstance): Promise<void> {
@@ -190,8 +291,8 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       }
 
       try {
-        const transaction = await createTransaction(request.userId, parsed.data);
-        return reply.code(201).send({ transaction });
+        const result = await createTransaction(request.userId, parsed.data);
+        return reply.code(201).send(result);
       } catch (error: unknown) {
         if (error instanceof FinanceError) {
           return reply.code(error.statusCode).send({
@@ -405,6 +506,251 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
       try {
         await deleteFinanceGoal(idParsed.data, request.userId);
+        return reply.code(204).send();
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Goal history entries
+  app.get(
+    '/finance/goals/:id/entries',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de meta inválido.',
+        });
+      }
+
+      try {
+        const entries = await listGoalEntries(idParsed.data, request.userId);
+        return reply.code(200).send({ entries });
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Annual summary
+  app.get('/finance/annual', { preHandler: [authenticate] }, async (request, reply) => {
+    const query = annualQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply.code(400).send({
+        error: 'ValidationError',
+        message: query.error.issues[0]?.message ?? 'Ano inválido.',
+      });
+    }
+
+    try {
+      const annual = await getFinanceAnnualSummary(request.userId, query.data.year);
+      return reply.code(200).send({ annual });
+    } catch (error: unknown) {
+      if (error instanceof FinanceError) {
+        return reply.code(error.statusCode).send({
+          error: error.name,
+          message: error.message,
+        });
+      }
+      throw error;
+    }
+  });
+
+  // Bills calendar
+  app.get('/finance/bills', { preHandler: [authenticate] }, async (request, reply) => {
+    const bills = await listFinanceBills(request.userId);
+    return reply.code(200).send({ bills });
+  });
+
+  app.post(
+    '/finance/bills',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = createBillSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de conta inválidos.',
+        });
+      }
+
+      try {
+        const bill = await createFinanceBill(request.userId, parsed.data);
+        return reply.code(201).send({ bill });
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.patch(
+    '/finance/bills/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de conta inválido.',
+        });
+      }
+
+      const parsed = updateBillSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos.',
+        });
+      }
+
+      try {
+        const bill = await updateFinanceBill(idParsed.data, request.userId, parsed.data);
+        return reply.code(200).send({ bill });
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/finance/bills/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de conta inválido.',
+        });
+      }
+
+      try {
+        await deleteFinanceBill(idParsed.data, request.userId);
+        return reply.code(204).send();
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Investments
+  app.get(
+    '/finance/investments',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const investments = await listFinanceInvestments(request.userId);
+      return reply.code(200).send({ investments });
+    }
+  );
+
+  app.post(
+    '/finance/investments',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = createInvestmentSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de investimento inválidos.',
+        });
+      }
+
+      const investment = await createFinanceInvestment(request.userId, parsed.data);
+      return reply.code(201).send({ investment });
+    }
+  );
+
+  app.patch(
+    '/finance/investments/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de investimento inválido.',
+        });
+      }
+
+      const parsed = updateInvestmentSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos.',
+        });
+      }
+
+      try {
+        const investment = await updateFinanceInvestment(
+          idParsed.data,
+          request.userId,
+          parsed.data
+        );
+        return reply.code(200).send({ investment });
+      } catch (error: unknown) {
+        if (error instanceof FinanceError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/finance/investments/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de investimento inválido.',
+        });
+      }
+
+      try {
+        await deleteFinanceInvestment(idParsed.data, request.userId);
         return reply.code(204).send();
       } catch (error: unknown) {
         if (error instanceof FinanceError) {

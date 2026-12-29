@@ -1,4 +1,11 @@
-import type { FinanceCategoryLimit, FinanceGoal, Transaction } from './finance.js';
+import type {
+  FinanceBill,
+  FinanceCategoryLimit,
+  FinanceGoal,
+  FinanceGoalEntry,
+  FinanceInvestment,
+  Transaction,
+} from './finance.js';
 import type { DailyCheckin, FocusSession, UrgentTask } from './focus.js';
 import type { Habit, HabitLog } from './habit.js';
 import type { MealEntry } from './meals.js';
@@ -18,8 +25,12 @@ export type PlanTier = 'free' | 'pro';
 export type OnboardingFocus =
   'habits' | 'finances' | 'shopping' | 'reading' | 'meals' | 'personal';
 
+export type AccentColor =
+  'indigo' | 'emerald' | 'sky' | 'amber' | 'violet' | 'rose' | 'slate';
+
 export interface UserPreferences {
   timezone: string;
+  accent_color?: AccentColor;
   onboarding_completed_at: string | null;
   onboarding_focus: OnboardingFocus | null;
   onboarding_goal: string | null;
@@ -27,6 +38,7 @@ export interface UserPreferences {
 
 export interface UpdateUserPreferencesRequest {
   timezone?: string;
+  accent_color?: AccentColor;
   onboarding_focus?: OnboardingFocus | null;
   onboarding_goal?: string | null;
   onboarding_completed?: boolean;
@@ -72,6 +84,9 @@ export interface UserDataExport {
     finances: Transaction[];
     finance_category_limits?: FinanceCategoryLimit[];
     finance_goals?: FinanceGoal[];
+    finance_goal_entries?: FinanceGoalEntry[];
+    finance_bills?: FinanceBill[];
+    finance_investments?: FinanceInvestment[];
     shopping_lists: ShoppingList[];
     shopping_items: ShoppingItem[];
     books: Book[];

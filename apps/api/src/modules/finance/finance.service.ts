@@ -1,32 +1,52 @@
 import type {
   CategoryBreakdownItem,
+  CreateFinanceBillRequest,
   CreateFinanceGoalRequest,
+  CreateFinanceInvestmentRequest,
   CreateTransactionRequest,
   FinanceAlert,
+  FinanceAnnualMonthPoint,
+  FinanceAnnualSummary,
+  FinanceBill,
   FinanceCategoryLimit,
   FinanceForecast,
   FinanceGoal,
+  FinanceGoalEntry,
+  FinanceInvestment,
   FinanceScore,
   FinanceSummary,
   MonthlyCashflowPoint,
   Transaction,
   TransactionType,
+  UpdateFinanceBillRequest,
   UpdateFinanceGoalRequest,
+  UpdateFinanceInvestmentRequest,
   UpdateTransactionRequest,
   UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
+  createFinanceBillForUser,
   createFinanceGoalForUser,
+  createFinanceInvestmentForUser,
   deleteCategoryLimitForUser,
+  deleteFinanceBillForUser,
   deleteFinanceGoalForUser,
+  deleteFinanceInvestmentForUser,
   findCategoryLimitsByUser,
+  findFinanceBillsByUser,
   findFinanceGoalsByUser,
+  findFinanceInvestmentsByUser,
+  findGoalEntriesByGoalForUser,
   getUserTimeZone,
+  InsufficientGoalBalanceError,
+  updateFinanceBillForUser,
   updateFinanceGoalForUser,
+  updateFinanceInvestmentForUser,
   upsertCategoryLimitForUser,
 } from './finance-planning.repository.js';
 import {
+  createInstallmentTransactionsForUser,
   createTransactionForUser,
   deleteTransactionForUser,
   findTransactionsByUser,
@@ -218,12 +238,25 @@ function computeFinanceForecast(
       : expenseCents;
   const projectedBalanceCents = incomeCents - projectedExpenseCents;
 
+  const remainingDaysInMonth = isCurrentMonth
+    ? Math.max(1, daysInMonth - daysElapsed + 1)
+    : targetOrd > todayOrd
+      ? daysInMonth
+      : 0;
+  const balanceCents = incomeCents - expenseCents;
+  const safeToSpendDailyCents =
+    remainingDaysInMonth > 0
+      ? Math.floor(Math.max(0, balanceCents) / remainingDaysInMonth)
+      : 0;
+
   return {
     days_elapsed: daysElapsed,
     days_in_month: daysInMonth,
+    remaining_days_in_month: remainingDaysInMonth,
     daily_expense_avg_cents: dailyExpenseAvgCents,
     projected_expense_cents: projectedExpenseCents,
     projected_balance_cents: projectedBalanceCents,
+    safe_to_spend_daily_cents: safeToSpendDailyCents,
     is_current_month: isCurrentMonth,
   };
 }
@@ -415,18 +448,30 @@ export async function listTransactions(
 export async function createTransaction(
   userId: string,
   input: CreateTransactionRequest
-): Promise<Transaction> {
+): Promise<{ transaction: Transaction; transactions: Transaction[] }> {
   if (!isValidCalendarDate(input.occurred_at)) {
     throw new FinanceError(400, 'Invalid "occurred_at" date. Expected YYYY-MM-DD.');
   }
 
-  return createTransactionForUser(userId, {
+  const normalized: CreateTransactionRequest = {
     type: input.type,
     category: input.category.trim(),
     description: input.description.trim(),
     amount_cents: input.amount_cents,
     occurred_at: input.occurred_at,
-  });
+  };
+
+  if (input.installments !== undefined && input.installments >= 2) {
+    const created = await createInstallmentTransactionsForUser(
+      userId,
+      normalized,
+      input.installments
+    );
+    return { transaction: created[0], transactions: created };
+  }
+
+  const created = await createTransactionForUser(userId, normalized);
+  return { transaction: created, transactions: [created] };
 }
 
 export async function updateTransaction(
@@ -525,10 +570,16 @@ export async function updateFinanceGoal(
   userId: string,
   input: UpdateFinanceGoalRequest
 ): Promise<FinanceGoal> {
-  if (input.saved_cents !== undefined && input.add_cents !== undefined) {
+  const balanceMutators = [
+    input.saved_cents !== undefined,
+    input.add_cents !== undefined,
+    input.withdraw_cents !== undefined,
+  ].filter(Boolean).length;
+
+  if (balanceMutators > 1) {
     throw new FinanceError(
       400,
-      'Envie apenas saved_cents ou add_cents na mesma atualização.'
+      'Envie apenas um entre saved_cents, add_cents ou withdraw_cents na mesma atualização.'
     );
   }
   if (input.target_date && !isValidCalendarDate(input.target_date)) {
@@ -541,19 +592,192 @@ export async function updateFinanceGoal(
   if (input.target_cents !== undefined) normalized.target_cents = input.target_cents;
   if (input.saved_cents !== undefined) normalized.saved_cents = input.saved_cents;
   if (input.add_cents !== undefined) normalized.add_cents = input.add_cents;
+  if (input.withdraw_cents !== undefined)
+    normalized.withdraw_cents = input.withdraw_cents;
+  if (input.entry_note !== undefined) {
+    normalized.entry_note = input.entry_note ? input.entry_note.trim() || null : null;
+  }
   if (input.target_date !== undefined) normalized.target_date = input.target_date;
 
-  const updated = await updateFinanceGoalForUser(goalId, userId, normalized);
-  if (!updated) {
+  try {
+    const updated = await updateFinanceGoalForUser(goalId, userId, normalized);
+    if (!updated) {
+      throw new FinanceError(404, 'Meta financeira não encontrada.');
+    }
+    return updated;
+  } catch (error: unknown) {
+    if (error instanceof InsufficientGoalBalanceError) {
+      throw new FinanceError(400, error.message);
+    }
+    throw error;
+  }
+}
+
+export async function listGoalEntries(
+  goalId: string,
+  userId: string
+): Promise<FinanceGoalEntry[]> {
+  const entries = await findGoalEntriesByGoalForUser(goalId, userId);
+  if (!entries) {
     throw new FinanceError(404, 'Meta financeira não encontrada.');
   }
-
-  return updated;
+  return entries;
 }
 
 export async function deleteFinanceGoal(goalId: string, userId: string): Promise<void> {
   const deleted = await deleteFinanceGoalForUser(goalId, userId);
   if (!deleted) {
     throw new FinanceError(404, 'Meta financeira não encontrada.');
+  }
+}
+
+export async function getFinanceAnnualSummary(
+  userId: string,
+  yearParam?: number
+): Promise<FinanceAnnualSummary> {
+  const userTimeZone = await getUserTimeZone(userId);
+  const year = yearParam ?? getTodayPartsInTimeZone(userTimeZone).year;
+
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new FinanceError(400, 'Ano inválido. Informe um ano entre 2000 e 2100.');
+  }
+
+  const startDate = `${year}-01-01`;
+  const endExclusive = `${year + 1}-01-01`;
+
+  const [aggregates, rawCategories] = await Promise.all([
+    getMonthlyAggregates(userId, startDate, endExclusive),
+    getCategoryExpenses(userId, startDate, endExclusive),
+  ]);
+
+  let totalIncome = 0;
+  let totalExpense = 0;
+  const months: FinanceAnnualMonthPoint[] = [];
+
+  for (let m = 1; m <= 12; m += 1) {
+    const key = `${year}-${String(m).padStart(2, '0')}`;
+    const agg = aggregates.get(key) ?? { income_cents: 0, expense_cents: 0 };
+    totalIncome += agg.income_cents;
+    totalExpense += agg.expense_cents;
+    months.push({
+      month: key,
+      income_cents: agg.income_cents,
+      expense_cents: agg.expense_cents,
+      balance_cents: agg.income_cents - agg.expense_cents,
+    });
+  }
+
+  const byCategory: CategoryBreakdownItem[] = rawCategories.map((item) => ({
+    category: item.category,
+    amount_cents: item.amount_cents,
+    percentage:
+      totalExpense > 0 ? Math.round((item.amount_cents / totalExpense) * 100) : 0,
+  }));
+
+  return {
+    year,
+    income_cents: totalIncome,
+    expense_cents: totalExpense,
+    balance_cents: totalIncome - totalExpense,
+    months,
+    by_category: byCategory,
+  };
+}
+
+// Bills
+export async function listFinanceBills(userId: string): Promise<FinanceBill[]> {
+  return findFinanceBillsByUser(userId);
+}
+
+export async function createFinanceBill(
+  userId: string,
+  input: CreateFinanceBillRequest
+): Promise<FinanceBill> {
+  if (!isValidCalendarDate(input.due_date)) {
+    throw new FinanceError(400, 'Data de vencimento inválida. Use YYYY-MM-DD.');
+  }
+  return createFinanceBillForUser(userId, {
+    title: input.title.trim(),
+    category: input.category.trim(),
+    amount_cents: input.amount_cents,
+    due_date: input.due_date,
+  });
+}
+
+export async function updateFinanceBill(
+  billId: string,
+  userId: string,
+  input: UpdateFinanceBillRequest
+): Promise<FinanceBill> {
+  if (input.due_date !== undefined && !isValidCalendarDate(input.due_date)) {
+    throw new FinanceError(400, 'Data de vencimento inválida. Use YYYY-MM-DD.');
+  }
+
+  const normalized: UpdateFinanceBillRequest = {};
+  if (input.title !== undefined) normalized.title = input.title.trim();
+  if (input.category !== undefined) normalized.category = input.category.trim();
+  if (input.amount_cents !== undefined) normalized.amount_cents = input.amount_cents;
+  if (input.due_date !== undefined) normalized.due_date = input.due_date;
+  if (input.paid !== undefined) normalized.paid = input.paid;
+
+  const updated = await updateFinanceBillForUser(billId, userId, normalized);
+  if (!updated) {
+    throw new FinanceError(404, 'Conta não encontrada.');
+  }
+  return updated;
+}
+
+export async function deleteFinanceBill(billId: string, userId: string): Promise<void> {
+  const deleted = await deleteFinanceBillForUser(billId, userId);
+  if (!deleted) {
+    throw new FinanceError(404, 'Conta não encontrada.');
+  }
+}
+
+// Investments
+export async function listFinanceInvestments(
+  userId: string
+): Promise<FinanceInvestment[]> {
+  return findFinanceInvestmentsByUser(userId);
+}
+
+export async function createFinanceInvestment(
+  userId: string,
+  input: CreateFinanceInvestmentRequest
+): Promise<FinanceInvestment> {
+  return createFinanceInvestmentForUser(userId, {
+    name: input.name.trim(),
+    category: input.category.trim(),
+    invested_cents: input.invested_cents,
+    current_cents: input.current_cents,
+  });
+}
+
+export async function updateFinanceInvestment(
+  investmentId: string,
+  userId: string,
+  input: UpdateFinanceInvestmentRequest
+): Promise<FinanceInvestment> {
+  const normalized: UpdateFinanceInvestmentRequest = {};
+  if (input.name !== undefined) normalized.name = input.name.trim();
+  if (input.category !== undefined) normalized.category = input.category.trim();
+  if (input.invested_cents !== undefined)
+    normalized.invested_cents = input.invested_cents;
+  if (input.current_cents !== undefined) normalized.current_cents = input.current_cents;
+
+  const updated = await updateFinanceInvestmentForUser(investmentId, userId, normalized);
+  if (!updated) {
+    throw new FinanceError(404, 'Investimento não encontrado.');
+  }
+  return updated;
+}
+
+export async function deleteFinanceInvestment(
+  investmentId: string,
+  userId: string
+): Promise<void> {
+  const deleted = await deleteFinanceInvestmentForUser(investmentId, userId);
+  if (!deleted) {
+    throw new FinanceError(404, 'Investimento não encontrado.');
   }
 }

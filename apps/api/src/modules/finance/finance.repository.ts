@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   CreateTransactionRequest,
   Transaction,
@@ -14,6 +15,9 @@ interface TransactionRow {
   description: string;
   amount_cents: string | number;
   occurred_at: string;
+  installment_group_id: string | null;
+  installment_number: number | null;
+  installment_total: number | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -46,9 +50,24 @@ function toTransaction(row: TransactionRow): Transaction {
     description: row.description,
     amount_cents: toSafeCents(row.amount_cents),
     occurred_at: row.occurred_at,
+    installment_group_id: row.installment_group_id,
+    installment_number:
+      row.installment_number === null ? null : Number(row.installment_number),
+    installment_total:
+      row.installment_total === null ? null : Number(row.installment_total),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
+}
+
+function addMonthsClamped(dateKey: string, deltaMonths: number): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const totalMonths = year * 12 + (month - 1) + deltaMonths;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const maxDay = new Date(targetYear, targetMonth, 0).getDate();
+  const clampedDay = Math.min(day, maxDay);
+  return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 }
 
 export interface FindTransactionsFilter {
@@ -80,6 +99,7 @@ export async function findTransactionsByUser(
   const result = await pool.query<TransactionRow>(
     `SELECT id, user_id, type, category, description, amount_cents,
             TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+            installment_group_id, installment_number, installment_total,
             created_at, updated_at
      FROM transactions
      WHERE ${conditions.join(' AND ')}
@@ -99,6 +119,7 @@ export async function createTransactionForUser(
      VALUES ($1, $2, $3, $4, $5, $6::date)
      RETURNING id, user_id, type, category, description, amount_cents,
                TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+               installment_group_id, installment_number, installment_total,
                created_at, updated_at`,
     [
       userId,
@@ -111,6 +132,60 @@ export async function createTransactionForUser(
   );
 
   return toTransaction(result.rows[0]);
+}
+
+export async function createInstallmentTransactionsForUser(
+  userId: string,
+  input: CreateTransactionRequest,
+  installments: number
+): Promise<Transaction[]> {
+  const groupId = randomUUID();
+  const baseCents = Math.floor(input.amount_cents / installments);
+  const remainderCents = input.amount_cents - baseCents * installments;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const created: Transaction[] = [];
+
+    for (let i = 1; i <= installments; i += 1) {
+      const partCents = i === 1 ? baseCents + remainderCents : baseCents;
+      const occurredAt = addMonthsClamped(input.occurred_at, i - 1);
+      const description = `${input.description} (${i}/${installments})`.slice(0, 160);
+
+      const res = await client.query<TransactionRow>(
+        `INSERT INTO transactions (
+           user_id, type, category, description, amount_cents, occurred_at,
+           installment_group_id, installment_number, installment_total
+         )
+         VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9)
+         RETURNING id, user_id, type, category, description, amount_cents,
+                   TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+                   installment_group_id, installment_number, installment_total,
+                   created_at, updated_at`,
+        [
+          userId,
+          input.type,
+          input.category,
+          description,
+          partCents,
+          occurredAt,
+          groupId,
+          i,
+          installments,
+        ]
+      );
+      created.push(toTransaction(res.rows[0]));
+    }
+
+    await client.query('COMMIT');
+    return created;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateTransactionForUser(
@@ -146,6 +221,7 @@ export async function updateTransactionForUser(
     const existing = await pool.query<TransactionRow>(
       `SELECT id, user_id, type, category, description, amount_cents,
               TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+              installment_group_id, installment_number, installment_total,
               created_at, updated_at
        FROM transactions
        WHERE id = $1 AND user_id = $2`,
@@ -163,6 +239,7 @@ export async function updateTransactionForUser(
      WHERE id = $${values.length - 1} AND user_id = $${values.length}
      RETURNING id, user_id, type, category, description, amount_cents,
                TO_CHAR(occurred_at, 'YYYY-MM-DD') AS occurred_at,
+               installment_group_id, installment_number, installment_total,
                created_at, updated_at`,
     values
   );

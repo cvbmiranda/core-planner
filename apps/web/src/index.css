@@ -14,6 +14,7 @@
   --accent-meals: #ea580c;
   --accent-personal: #e11d48;
   --accent-account: #475569;
+  --cp-accent: #4f46e5;
 }
 
 .dark {
@@ -29,6 +30,51 @@
   --accent-meals: #fb923c;
   --accent-personal: #fb7185;
   --accent-account: #94a3b8;
+  --cp-accent: #818cf8;
+}
+
+[data-accent='indigo'] {
+  --cp-accent: #4f46e5;
+}
+[data-accent='emerald'] {
+  --cp-accent: #059669;
+}
+[data-accent='sky'] {
+  --cp-accent: #0284c7;
+}
+[data-accent='amber'] {
+  --cp-accent: #d97706;
+}
+[data-accent='violet'] {
+  --cp-accent: #7c3aed;
+}
+[data-accent='rose'] {
+  --cp-accent: #e11d48;
+}
+[data-accent='slate'] {
+  --cp-accent: #475569;
+}
+
+.dark[data-accent='indigo'] {
+  --cp-accent: #818cf8;
+}
+.dark[data-accent='emerald'] {
+  --cp-accent: #34d399;
+}
+.dark[data-accent='sky'] {
+  --cp-accent: #38bdf8;
+}
+.dark[data-accent='amber'] {
+  --cp-accent: #fbbf24;
+}
+.dark[data-accent='violet'] {
+  --cp-accent: #a78bfa;
+}
+.dark[data-accent='rose'] {
+  --cp-accent: #fb7185;
+}
+.dark[data-accent='slate'] {
+  --cp-accent: #94a3b8;
 }
 
 html,

@@ -1271,6 +1271,247 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(prefsB.json().preferences.timezone, 'America/Sao_Paulo');
     assert.equal(prefsB.json().preferences.onboarding_focus, null);
     assert.equal(prefsB.json().preferences.onboarding_completed_at, null);
+    assert.equal(prefsB.json().preferences.accent_color, 'indigo');
+  });
+
+  it('isolates Finance installments, goal withdraw/history, annual view, bills, investments and accent_color', async () => {
+    const ip = '127.0.0.14';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // 1. Installments: exact cent sum (10000 / 3 => 3334 + 3333 + 3333 = 10000)
+    const instRes = await app.inject({
+      method: 'POST',
+      url: '/finance/transactions',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        type: 'expense',
+        category: 'Outros',
+        description: 'Fone Bluetooth',
+        amount_cents: 10000,
+        occurred_at: '2026-01-31',
+        installments: 3,
+      },
+    });
+    assert.equal(instRes.statusCode, 201);
+    const instList = instRes.json().transactions as Array<{
+      amount_cents: number;
+      occurred_at: string;
+      installment_number: number;
+      installment_total: number;
+      installment_group_id: string;
+    }>;
+    assert.equal(instList.length, 3);
+    assert.equal(instList[0].amount_cents, 3334);
+    assert.equal(instList[1].amount_cents, 3333);
+    assert.equal(instList[2].amount_cents, 3333);
+    assert.equal(
+      instList.reduce((acc, t) => acc + t.amount_cents, 0),
+      10000
+    );
+    assert.equal(instList[0].occurred_at, '2026-01-31');
+    assert.equal(instList[1].occurred_at, '2026-02-28');
+    assert.equal(instList[2].occurred_at, '2026-03-31');
+    assert.equal(instList[0].installment_number, 1);
+    assert.equal(instList[2].installment_total, 3);
+
+    // 2. Goal withdraw + atomic history + cross-user 404
+    const goalRes = await app.inject({
+      method: 'POST',
+      url: '/finance/goals',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        kind: 'goal',
+        title: 'Viagem 2026',
+        target_cents: 50000,
+        saved_cents: 10000,
+        target_date: '2026-12-31',
+      },
+    });
+    assert.equal(goalRes.statusCode, 201);
+    const goalId = goalRes.json().goal.id as string;
+
+    // Over-withdraw -> 400
+    const overWithdraw = await app.inject({
+      method: 'PATCH',
+      url: `/finance/goals/${goalId}`,
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { withdraw_cents: 15000 },
+    });
+    assert.equal(overWithdraw.statusCode, 400);
+
+    // Valid withdraw -> 200 and saved_cents = 7500
+    const validWithdraw = await app.inject({
+      method: 'PATCH',
+      url: `/finance/goals/${goalId}`,
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { withdraw_cents: 2500, entry_note: 'Emergência' },
+    });
+    assert.equal(validWithdraw.statusCode, 200);
+    assert.equal(validWithdraw.json().goal.saved_cents, 7500);
+
+    // Goal entries history for User A -> 2 entries (+10000 initial, -2500 withdraw)
+    const entriesA = await app.inject({
+      method: 'GET',
+      url: `/finance/goals/${goalId}/entries`,
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(entriesA.statusCode, 200);
+    assert.equal(entriesA.json().entries.length, 2);
+
+    // Cross-user GET entries -> 404
+    const entriesB = await app.inject({
+      method: 'GET',
+      url: `/finance/goals/${goalId}/entries`,
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(entriesB.statusCode, 404);
+
+    // 3. Annual summary (12 months + strict isolation)
+    const annualA = await app.inject({
+      method: 'GET',
+      url: '/finance/annual?year=2026',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(annualA.statusCode, 200);
+    assert.equal(annualA.json().annual.months.length, 12);
+    assert.ok(annualA.json().annual.expense_cents >= 10000);
+
+    const annualB = await app.inject({
+      method: 'GET',
+      url: '/finance/annual?year=2026',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(annualB.statusCode, 200);
+    assert.equal(annualB.json().annual.expense_cents, 0);
+
+    // 4. Bills: CSRF 403, CRUD, cross-user 404
+    const billNoCsrf = await app.inject({
+      method: 'POST',
+      url: '/finance/bills',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        title: 'Internet',
+        category: 'Contas',
+        amount_cents: 12000,
+        due_date: '2026-06-15',
+      },
+    });
+    assert.equal(billNoCsrf.statusCode, 403);
+
+    const billCreated = await app.inject({
+      method: 'POST',
+      url: '/finance/bills',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        title: 'Internet',
+        category: 'Contas',
+        amount_cents: 12000,
+        due_date: '2026-06-15',
+      },
+    });
+    assert.equal(billCreated.statusCode, 201);
+    const billId = billCreated.json().bill.id as string;
+
+    const billPatchB = await app.inject({
+      method: 'PATCH',
+      url: `/finance/bills/${billId}`,
+      remoteAddress: ip,
+      headers: headersB,
+      payload: { paid: true },
+    });
+    assert.equal(billPatchB.statusCode, 404);
+
+    const billDelB = await app.inject({
+      method: 'DELETE',
+      url: `/finance/bills/${billId}`,
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(billDelB.statusCode, 404);
+
+    // 5. Investments: CSRF 403, CRUD, cross-user 404
+    const invNoCsrf = await app.inject({
+      method: 'POST',
+      url: '/finance/investments',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        name: 'Tesouro Selic',
+        category: 'Tesouro Direto',
+        invested_cents: 100000,
+        current_cents: 105000,
+      },
+    });
+    assert.equal(invNoCsrf.statusCode, 403);
+
+    const invCreated = await app.inject({
+      method: 'POST',
+      url: '/finance/investments',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        name: 'Tesouro Selic',
+        category: 'Tesouro Direto',
+        invested_cents: 100000,
+        current_cents: 105000,
+      },
+    });
+    assert.equal(invCreated.statusCode, 201);
+    const invId = invCreated.json().investment.id as string;
+
+    const invPatchB = await app.inject({
+      method: 'PATCH',
+      url: `/finance/investments/${invId}`,
+      remoteAddress: ip,
+      headers: headersB,
+      payload: { current_cents: 110000 },
+    });
+    assert.equal(invPatchB.statusCode, 404);
+
+    const invDelB = await app.inject({
+      method: 'DELETE',
+      url: `/finance/investments/${invId}`,
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(invDelB.statusCode, 404);
+
+    // 6. Accent color validation & persistence
+    const badAccent = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { accent_color: 'neon-pink' },
+    });
+    assert.equal(badAccent.statusCode, 400);
+
+    const goodAccent = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { accent_color: 'emerald' },
+    });
+    assert.equal(goodAccent.statusCode, 200);
+    assert.equal(goodAccent.json().preferences.accent_color, 'emerald');
   });
 
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
@@ -1297,9 +1538,12 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.focus_sessions.length, 1);
     assert.equal(dataA.urgent_tasks.length, 1);
     assert.equal(dataA.daily_checkins.length, 1);
-    assert.equal(dataA.finances.length, 1);
+    assert.equal(dataA.finances.length, 4);
     assert.equal(dataA.finance_category_limits.length, 1);
-    assert.equal(dataA.finance_goals.length, 1);
+    assert.equal(dataA.finance_goals.length, 2);
+    assert.ok(dataA.finance_goal_entries.length >= 2);
+    assert.equal(dataA.finance_bills.length, 1);
+    assert.equal(dataA.finance_investments.length, 1);
     assert.equal(dataA.shopping_lists.length, 1);
     assert.equal(dataA.shopping_items.length, 1);
     assert.equal(dataA.books.length, 1);
@@ -1329,6 +1573,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataB.finances.length, 0);
     assert.equal(dataB.finance_category_limits.length, 0);
     assert.equal(dataB.finance_goals.length, 0);
+    assert.equal(dataB.finance_goal_entries.length, 0);
+    assert.equal(dataB.finance_bills.length, 0);
+    assert.equal(dataB.finance_investments.length, 0);
     assert.equal(dataB.shopping_lists.length, 0);
     assert.equal(dataB.books.length, 0);
     assert.equal(dataB.book_quotes.length, 0);
@@ -1359,6 +1606,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'transactions',
       'finance_category_limits',
       'finance_goals',
+      'finance_goal_entries',
+      'finance_bills',
+      'finance_investments',
       'shopping_lists',
       'shopping_items',
       'books',

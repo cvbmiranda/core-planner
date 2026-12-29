@@ -1,4 +1,5 @@
 import type {
+  AccentColor,
   UpdateUserPreferencesRequest,
   UserPreferences,
 } from '@core-planner/shared-types';
@@ -7,6 +8,11 @@ import { invalidateCachePrefix, setCached } from '../../shared/cache/memoryCache
 import { setActiveTimeZone } from '../../shared/utils/date';
 
 export const PREFERENCES_CACHE_KEY = 'preferences:me';
+
+export function applyAccentColor(accent: AccentColor | null | undefined): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.accent = accent ?? 'indigo';
+}
 
 export function invalidatePreferenceAndDateCaches(): void {
   invalidateCachePrefix('preferences:');
@@ -26,6 +32,7 @@ export async function fetchMyPreferencesApi(token: string): Promise<UserPreferen
     token,
   });
   setActiveTimeZone(data.preferences.timezone);
+  applyAccentColor(data.preferences.accent_color);
   setCached(PREFERENCES_CACHE_KEY, data.preferences);
   return data.preferences;
 }
@@ -41,6 +48,7 @@ export async function updateMyPreferencesApi(
   });
   invalidatePreferenceAndDateCaches();
   setActiveTimeZone(data.preferences.timezone);
+  applyAccentColor(data.preferences.accent_color);
   setCached(PREFERENCES_CACHE_KEY, data.preferences);
   return data.preferences;
 }

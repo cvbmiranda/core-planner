@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Plus, Receipt } from 'lucide-react';
+import { BarChart3, CalendarCheck2, Plus, Receipt, Sparkles, Wallet } from 'lucide-react';
 import type {
+  CreateFinanceBillRequest,
   CreateFinanceGoalRequest,
+  CreateFinanceInvestmentRequest,
   CreateTransactionRequest,
+  FinanceAnnualSummary,
+  FinanceBill,
   FinanceGoal,
+  FinanceInvestment,
   FinanceSummary as FinanceSummaryData,
   Transaction,
   TransactionType,
   UpdateFinanceGoalRequest,
+  UpdateFinanceInvestmentRequest,
   UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
 import { EditableCard } from '../../shared/components/EditableCard';
@@ -28,25 +34,38 @@ import { AlertsBanner } from './AlertsBanner';
 import { CashflowChart } from './CashflowChart';
 import { CategoryBreakdown } from './CategoryBreakdown';
 import {
+  createFinanceBillApi,
   createFinanceGoalApi,
+  createFinanceInvestmentApi,
   createTransactionApi,
   deleteCategoryLimitApi,
+  deleteFinanceBillApi,
   deleteFinanceGoalApi,
+  deleteFinanceInvestmentApi,
   deleteTransactionApi,
+  fetchFinanceAnnual,
+  fetchFinanceBills,
   fetchFinanceGoals,
+  fetchFinanceInvestments,
   fetchFinanceSummary,
   fetchTransactions,
   formatCentsBRL,
   formatCentsForInput,
   parseCurrencyToCents,
+  updateFinanceBillApi,
   updateFinanceGoalApi,
+  updateFinanceInvestmentApi,
   updateTransactionApi,
   upsertCategoryLimitApi,
 } from './finance.api';
+import { FinanceAnnualView } from './FinanceAnnualView';
+import { FinanceBillsCard } from './FinanceBillsCard';
 import { FinanceGoalsSection } from './FinanceGoalsSection';
+import { FinanceInvestmentsCard } from './FinanceInvestmentsCard';
 import { FinanceLimitsCard } from './FinanceLimitsCard';
 import { FinanceScoreCard } from './FinanceScoreCard';
 import { FinanceSummary } from './FinanceSummary';
+import { parseQuickTransactionPhrase } from './quickParse';
 import { TransactionForm } from './TransactionForm';
 
 const ALL_CATEGORIES = [
@@ -63,6 +82,8 @@ const ALL_CATEGORIES = [
   'Outros',
 ];
 
+type FinanceTab = 'monthly' | 'annual' | 'planning';
+
 function getLocalCurrentMonth(): string {
   return getLocalTodayKey().slice(0, 7);
 }
@@ -74,12 +95,18 @@ interface FinancePageProps {
 
 export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   const activeTimeZone = getActiveTimeZone();
+  const [activeTab, setActiveTab] = useState<FinanceTab>('monthly');
   const [selectedMonth, setSelectedMonth] = useState<string>(getLocalCurrentMonth);
+  const [selectedYear, setSelectedYear] = useState<number>(() =>
+    Number(getLocalTodayKey().slice(0, 4))
+  );
+
   const initialCache = getCached<{
     summary: FinanceSummaryData;
     transactions: Transaction[];
     goals: FinanceGoal[];
   }>(`finance:${selectedMonth}:${activeTimeZone}`);
+
   const [summary, setSummary] = useState<FinanceSummaryData | null>(
     () => initialCache?.summary ?? null
   );
@@ -90,6 +117,27 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   const [loading, setLoading] = useState<boolean>(() => initialCache === null);
   const [error, setError] = useState<string | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+
+  // Annual & planning tab states
+  const [annual, setAnnual] = useState<FinanceAnnualSummary | null>(
+    () =>
+      getCached<FinanceAnnualSummary>(
+        `finance:annual:${selectedYear}:${activeTimeZone}`
+      ) ?? null
+  );
+  const [loadingAnnual, setLoadingAnnual] = useState(false);
+
+  const [bills, setBills] = useState<FinanceBill[]>(
+    () => getCached<FinanceBill[]>(`finance:bills:${activeTimeZone}`) ?? []
+  );
+  const [investments, setInvestments] = useState<FinanceInvestment[]>(
+    () => getCached<FinanceInvestment[]>('finance:investments') ?? []
+  );
+
+  // Quick phrase entry state
+  const [quickPhrase, setQuickPhrase] = useState('');
+  const [quickSubmitting, setQuickSubmitting] = useState(false);
+  const parsedQuick = parseQuickTransactionPhrase(quickPhrase);
 
   // Accessible transaction composer modal state + focus restoration
   const [composerOpen, setComposerOpen] = useState(false);
@@ -151,6 +199,35 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     }
   }, [token, selectedMonth, activeTimeZone, handleApiError]);
 
+  const loadAnnualData = useCallback(async () => {
+    const cacheKey = `finance:annual:${selectedYear}:${activeTimeZone}`;
+    setLoadingAnnual(true);
+    try {
+      const data = await fetchFinanceAnnual(token, selectedYear);
+      setAnnual(data);
+      setCached(cacheKey, data);
+    } catch (err: unknown) {
+      handleApiError(err, 'Não foi possível carregar a visão anual.');
+    } finally {
+      setLoadingAnnual(false);
+    }
+  }, [token, selectedYear, activeTimeZone, handleApiError]);
+
+  const loadPlanningData = useCallback(async () => {
+    try {
+      const [fetchedBills, fetchedInvestments] = await Promise.all([
+        fetchFinanceBills(token),
+        fetchFinanceInvestments(token),
+      ]);
+      setBills(fetchedBills);
+      setInvestments(fetchedInvestments);
+      setCached(`finance:bills:${activeTimeZone}`, fetchedBills);
+      setCached('finance:investments', fetchedInvestments);
+    } catch (err: unknown) {
+      handleApiError(err, 'Não foi possível carregar contas e investimentos.');
+    }
+  }, [token, activeTimeZone, handleApiError]);
+
   useEffect(() => {
     let cancelled = false;
     const cacheKey = `finance:${selectedMonth}:${activeTimeZone}`;
@@ -188,6 +265,51 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     };
   }, [token, selectedMonth, activeTimeZone, handleApiError]);
 
+  useEffect(() => {
+    if (activeTab !== 'annual') return;
+    let cancelled = false;
+    const cacheKey = `finance:annual:${selectedYear}:${activeTimeZone}`;
+
+    fetchFinanceAnnual(token, selectedYear)
+      .then((data) => {
+        if (cancelled) return;
+        setAnnual(data);
+        setCached(cacheKey, data);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          handleApiError(err, 'Não foi possível carregar a visão anual.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, token, selectedYear, activeTimeZone, handleApiError]);
+
+  useEffect(() => {
+    if (activeTab !== 'planning') return;
+    let cancelled = false;
+
+    Promise.all([fetchFinanceBills(token), fetchFinanceInvestments(token)])
+      .then(([fetchedBills, fetchedInvestments]) => {
+        if (cancelled) return;
+        setBills(fetchedBills);
+        setInvestments(fetchedInvestments);
+        setCached(`finance:bills:${activeTimeZone}`, fetchedBills);
+        setCached('finance:investments', fetchedInvestments);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          handleApiError(err, 'Não foi possível carregar contas e investimentos.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, token, activeTimeZone, handleApiError]);
+
   const handleCreateTransaction = async (payload: CreateTransactionRequest) => {
     await createTransactionApi(token, payload);
     invalidateCachePrefix('finance:');
@@ -197,6 +319,32 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
       setSelectedMonth(txMonth);
     } else {
       await loadData();
+    }
+    if (activeTab === 'annual') {
+      await loadAnnualData();
+    }
+  };
+
+  const handleQuickPhraseSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (quickSubmitting) return;
+    const parsed = parseQuickTransactionPhrase(quickPhrase);
+    if (!parsed) {
+      setError(
+        'Não consegui interpretar a frase. Ex.: "Mercado 85,50", "+Freela 1200" ou "Tênis 300 3x".'
+      );
+      return;
+    }
+
+    setQuickSubmitting(true);
+    setError(null);
+    try {
+      await handleCreateTransaction(parsed);
+      setQuickPhrase('');
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao lançar transação rápida.');
+    } finally {
+      setQuickSubmitting(false);
     }
   };
 
@@ -299,6 +447,51 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     await loadData();
   };
 
+  const handleCreateBill = async (payload: CreateFinanceBillRequest) => {
+    await createFinanceBillApi(token, payload);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadPlanningData();
+  };
+
+  const handleToggleBillPaid = async (bill: FinanceBill) => {
+    await updateFinanceBillApi(token, bill.id, { paid: bill.paid_at === null });
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadPlanningData();
+  };
+
+  const handleDeleteBill = async (billId: string) => {
+    await deleteFinanceBillApi(token, billId);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadPlanningData();
+  };
+
+  const handleCreateInvestment = async (payload: CreateFinanceInvestmentRequest) => {
+    await createFinanceInvestmentApi(token, payload);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadPlanningData();
+  };
+
+  const handleUpdateInvestment = async (
+    investmentId: string,
+    payload: UpdateFinanceInvestmentRequest
+  ) => {
+    await updateFinanceInvestmentApi(token, investmentId, payload);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadPlanningData();
+  };
+
+  const handleDeleteInvestment = async (investmentId: string) => {
+    await deleteFinanceInvestmentApi(token, investmentId);
+    invalidateCachePrefix('finance:');
+    invalidateCachePrefix('dashboard:');
+    await loadPlanningData();
+  };
+
   const FinanceIcon = MODULE_THEMES.finances.icon;
 
   return (
@@ -321,25 +514,27 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
               </span>
             </div>
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              Receitas, despesas, categorias e evolução do patrimônio.
+              Receitas, despesas, categorias, metas, visão anual e contas.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-            <span>Mês:</span>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(event) => {
-                if (event.target.value) {
-                  setSelectedMonth(event.target.value);
-                }
-              }}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
-          </label>
+          {activeTab === 'monthly' && (
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>Mês:</span>
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(event) => {
+                  if (event.target.value) {
+                    setSelectedMonth(event.target.value);
+                  }
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </label>
+          )}
 
           <button
             type="button"
@@ -352,6 +547,106 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
         </div>
       </div>
 
+      {/* Sub-tabs */}
+      <div
+        role="tablist"
+        aria-label="Visões de Finanças"
+        className="flex flex-wrap gap-1.5"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'monthly'}
+          onClick={() => setActiveTab('monthly')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'monthly'
+              ? 'bg-sky-600 text-white dark:bg-sky-500'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Mensal
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'annual'}
+          onClick={() => setActiveTab('annual')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'annual'
+              ? 'bg-sky-600 text-white dark:bg-sky-500'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          <BarChart3 className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Anual
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'planning'}
+          onClick={() => setActiveTab('planning')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'planning'
+              ? 'bg-sky-600 text-white dark:bg-sky-500'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          <CalendarCheck2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Contas &amp; Investimentos
+        </button>
+      </div>
+
+      {/* Entrada rápida por frase */}
+      <form
+        onSubmit={handleQuickPhraseSubmit}
+        className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Sparkles
+              className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400"
+              strokeWidth={1.75}
+            />
+            <input
+              type="text"
+              value={quickPhrase}
+              onChange={(event) => setQuickPhrase(event.target.value)}
+              placeholder='Lançamento rápido: "Mercado 85,50", "+Freela 1200" ou "Tênis 300 3x"'
+              aria-label="Lançamento rápido por frase"
+              className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={quickSubmitting || !parsedQuick}
+            className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-sky-700 disabled:opacity-40 dark:bg-sky-500 dark:hover:bg-sky-400"
+          >
+            {quickSubmitting ? 'Lançando...' : 'Lançar'}
+          </button>
+        </div>
+        {parsedQuick && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <span
+              className={`font-semibold ${
+                parsedQuick.type === 'income'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {parsedQuick.type === 'income' ? 'Receita' : 'Despesa'}
+            </span>
+            <span>• {parsedQuick.description}</span>
+            <span>• {parsedQuick.category}</span>
+            <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+              • {formatCentsBRL(parsedQuick.amount_cents)}
+            </span>
+            {parsedQuick.installments && <span>• {parsedQuick.installments}x</span>}
+            <span>• {formatLocalDatePtBR(parsedQuick.occurred_at)}</span>
+          </p>
+        )}
+      </form>
+
       {error && (
         <div
           role="alert"
@@ -361,7 +656,29 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
         </div>
       )}
 
-      {loading && !summary ? (
+      {activeTab === 'annual' ? (
+        <FinanceAnnualView
+          year={selectedYear}
+          annual={annual}
+          loading={loadingAnnual}
+          onChangeYear={setSelectedYear}
+        />
+      ) : activeTab === 'planning' ? (
+        <div className="space-y-4">
+          <FinanceBillsCard
+            bills={bills}
+            onCreateBill={handleCreateBill}
+            onTogglePaid={handleToggleBillPaid}
+            onDeleteBill={handleDeleteBill}
+          />
+          <FinanceInvestmentsCard
+            investments={investments}
+            onCreateInvestment={handleCreateInvestment}
+            onUpdateInvestment={handleUpdateInvestment}
+            onDeleteInvestment={handleDeleteInvestment}
+          />
+        </div>
+      ) : loading && !summary ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
           Carregando painel financeiro...
         </div>
@@ -388,6 +705,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
             />
           )}
           <FinanceGoalsSection
+            token={token}
             goals={goals}
             onCreateGoal={handleCreateGoal}
             onUpdateGoal={handleUpdateGoal}
@@ -518,7 +836,11 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                     <EditableCard
                       key={tx.id}
                       title={tx.description}
-                      subtitle={formatLocalDatePtBR(tx.occurred_at)}
+                      subtitle={
+                        tx.installment_number && tx.installment_total
+                          ? `${formatLocalDatePtBR(tx.occurred_at)} • Parcela ${tx.installment_number}/${tx.installment_total}`
+                          : formatLocalDatePtBR(tx.occurred_at)
+                      }
                       badge={tx.category}
                       value={`${tx.type === 'income' ? '+' : '-'} ${formatCentsBRL(tx.amount_cents)}`}
                       valueClassName={
