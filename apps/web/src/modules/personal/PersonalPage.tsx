@@ -22,6 +22,7 @@ import {
   fetchQuoteOfTheDay,
   updatePersonalNoteApi,
 } from './personal.api';
+import { BreathingCard } from './BreathingCard';
 import { PERSONAL_KINDS, PersonalNoteForm } from './PersonalNoteForm';
 
 interface PersonalPageProps {
@@ -174,7 +175,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
               Desenvolvimento Pessoal
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Motivações, afirmações, forças, fraquezas e frase do dia.
+              Motivações, afirmações, forças, fraquezas, gratidão e respiração guiada.
             </p>
           </div>
         </div>
@@ -401,6 +402,8 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
               </div>
             )}
           </section>
+
+          <BreathingCard />
         </>
       )}
 

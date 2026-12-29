@@ -1,4 +1,5 @@
-export type PersonalNoteKind = 'motivation' | 'affirmation' | 'strength' | 'weakness';
+export type PersonalNoteKind =
+  'motivation' | 'affirmation' | 'strength' | 'weakness' | 'gratitude';
 
 export interface PersonalNote {
   id: string;

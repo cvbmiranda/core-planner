@@ -12,6 +12,7 @@ import { financeRoutes } from './modules/finance/finance.routes.js';
 import { shoppingRoutes } from './modules/shopping/shopping.routes.js';
 import { readingRoutes } from './modules/reading/reading.routes.js';
 import { mealsRoutes } from './modules/meals/meals.routes.js';
+import { wellnessRoutes } from './modules/wellness/wellness.routes.js';
 import { personalRoutes } from './modules/personal/personal.routes.js';
 
 export async function buildApp() {
@@ -53,6 +54,7 @@ export async function buildApp() {
   await app.register(shoppingRoutes);
   await app.register(readingRoutes);
   await app.register(mealsRoutes);
+  await app.register(wellnessRoutes);
   await app.register(personalRoutes);
 
   return app;

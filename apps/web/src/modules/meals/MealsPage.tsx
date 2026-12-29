@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, Circle, Plus } from 'lucide-react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Dumbbell,
+  Plus,
+  UtensilsCrossed,
+} from 'lucide-react';
 import type {
   MealEntry,
   MealSlot,
@@ -15,6 +23,8 @@ import {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getDayOfWeekFromKey, getLocalTodayKey, WEEKDAYS } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { FastingHydrationPanel } from '../wellness/FastingHydrationPanel';
+import { WorkoutMedsPanel } from '../wellness/WorkoutMedsPanel';
 import { deleteMealApi, fetchMeals, upsertMealApi } from './meals.api';
 import { MEAL_SLOTS, MealSlotForm } from './MealSlotForm';
 
@@ -26,6 +36,9 @@ interface MealsPageProps {
 const TOTAL_WEEKLY_SLOTS = WEEKDAYS.length * MEAL_SLOTS.length;
 
 export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
+  const [activeSubTab, setActiveSubTab] = useState<'menu' | 'fasting' | 'workout'>(
+    'menu'
+  );
   const todayDayIndex = getDayOfWeekFromKey(getLocalTodayKey());
   const initialMeals = getCached<MealEntry[]>('meals:weekly');
   const [meals, setMeals] = useState<MealEntry[]>(() => initialMeals ?? []);
@@ -225,118 +238,158 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
             <MealsIcon className="h-5 w-5" strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Alimentação</h1>
+            <h1 className="text-xl font-semibold tracking-tight">
+              Alimentação &amp; Saúde
+            </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Cardápio semanal organizado por dia e horário das refeições.
+              Cardápio semanal, jejum, hidratação, treinos e medicamentos.
             </p>
           </div>
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
-        >
-          {error}
-        </div>
-      )}
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Seções de Alimentação e Saúde"
+      >
+        {(
+          [
+            ['menu', 'Cardápio', UtensilsCrossed],
+            ['fasting', 'Jejum & Hidratação', Clock],
+            ['workout', 'Treino & Remédios', Dumbbell],
+          ] as const
+        ).map(([key, label, TabIcon]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === key}
+            onClick={() => setActiveSubTab(key)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
+              activeSubTab === key
+                ? 'bg-orange-600 text-white shadow-xs dark:bg-orange-500'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <TabIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {label}
+          </button>
+        ))}
+      </div>
 
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          Carregando cardápio semanal...
-        </div>
+      {activeSubTab === 'fasting' ? (
+        <FastingHydrationPanel token={token} onUnauthorized={onUnauthorized} />
+      ) : activeSubTab === 'workout' ? (
+        <WorkoutMedsPanel token={token} onUnauthorized={onUnauthorized} />
       ) : (
         <>
-          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.meals.iconPill}`}
-                >
-                  <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
-                </span>
-                <h2 className="text-sm font-semibold tracking-tight">
-                  Planejamento da Semana
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
-                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {filledCount} {filledCount === 1 ? 'preenchida' : 'preenchidas'}
-                </span>
-                <span className="inline-flex items-center gap-1 text-orange-700 dark:text-orange-300">
-                  <Circle className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {pendingCount} {pendingCount === 1 ? 'pendente' : 'pendentes'}
-                </span>
-              </div>
-            </div>
-
-            {filledCount > 0 ? (
-              <ProgressBar
-                completed={filledCount}
-                total={TOTAL_WEEKLY_SLOTS}
-                label="Refeições planejadas na semana"
-                barClassName={MODULE_THEMES.meals.progressBar}
-              />
-            ) : (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Nenhuma refeição definida ainda. Escolha um dia e toque em &ldquo;+
-                Definir&rdquo; para montar seu cardápio semanal.
-              </p>
-            )}
-          </section>
-
-          {/* Mobile-first day selector */}
-          <div className="space-y-4 lg:hidden">
+          {error && (
             <div
-              className="grid grid-cols-7 gap-1"
-              role="tablist"
-              aria-label="Dias da semana"
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
             >
-              {WEEKDAYS.map((day) => {
-                const active = day.index === selectedDay;
-                const isToday = day.index === todayDayIndex;
-                return (
-                  <button
-                    key={day.index}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    aria-label={isToday ? `${day.label} (hoje)` : day.label}
-                    onClick={() => setSelectedDay(day.index)}
-                    className={`flex min-w-0 flex-col items-center justify-center rounded-lg py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
-                      active
-                        ? 'bg-orange-600 text-white shadow-xs dark:bg-orange-500'
-                        : isToday
-                          ? 'border border-orange-300 bg-orange-50/70 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200'
-                          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span>{day.short}</span>
+              {error}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+              Carregando cardápio semanal...
+            </div>
+          ) : (
+            <>
+              <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className={`mt-0.5 h-1 w-1 rounded-full ${
-                        isToday
-                          ? active
-                            ? 'bg-white'
-                            : 'bg-orange-500 dark:bg-orange-400'
-                          : 'bg-transparent'
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-            {renderDayColumn(selectedDayMeta.index, selectedDayMeta.label)}
-          </div>
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.meals.iconPill}`}
+                    >
+                      <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
+                    </span>
+                    <h2 className="text-sm font-semibold tracking-tight">
+                      Planejamento da Semana
+                    </h2>
+                  </div>
 
-          {/* Desktop weekly columns */}
-          <div className="hidden gap-4 lg:grid lg:grid-cols-2 xl:grid-cols-3">
-            {WEEKDAYS.map((day) => renderDayColumn(day.index, day.label))}
-          </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
+                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      {filledCount} {filledCount === 1 ? 'preenchida' : 'preenchidas'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-orange-700 dark:text-orange-300">
+                      <Circle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      {pendingCount} {pendingCount === 1 ? 'pendente' : 'pendentes'}
+                    </span>
+                  </div>
+                </div>
+
+                {filledCount > 0 ? (
+                  <ProgressBar
+                    completed={filledCount}
+                    total={TOTAL_WEEKLY_SLOTS}
+                    label="Refeições planejadas na semana"
+                    barClassName={MODULE_THEMES.meals.progressBar}
+                  />
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Nenhuma refeição definida ainda. Escolha um dia e toque em &ldquo;+
+                    Definir&rdquo; para montar seu cardápio semanal.
+                  </p>
+                )}
+              </section>
+
+              {/* Mobile-first day selector */}
+              <div className="space-y-4 lg:hidden">
+                <div
+                  className="grid grid-cols-7 gap-1"
+                  role="tablist"
+                  aria-label="Dias da semana"
+                >
+                  {WEEKDAYS.map((day) => {
+                    const active = day.index === selectedDay;
+                    const isToday = day.index === todayDayIndex;
+                    return (
+                      <button
+                        key={day.index}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-label={isToday ? `${day.label} (hoje)` : day.label}
+                        onClick={() => setSelectedDay(day.index)}
+                        className={`flex min-w-0 flex-col items-center justify-center rounded-lg py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
+                          active
+                            ? 'bg-orange-600 text-white shadow-xs dark:bg-orange-500'
+                            : isToday
+                              ? 'border border-orange-300 bg-orange-50/70 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200'
+                              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span>{day.short}</span>
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 h-1 w-1 rounded-full ${
+                            isToday
+                              ? active
+                                ? 'bg-white'
+                                : 'bg-orange-500 dark:bg-orange-400'
+                              : 'bg-transparent'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                {renderDayColumn(selectedDayMeta.index, selectedDayMeta.label)}
+              </div>
+
+              {/* Desktop weekly columns */}
+              <div className="hidden gap-4 lg:grid lg:grid-cols-2 xl:grid-cols-3">
+                {WEEKDAYS.map((day) => renderDayColumn(day.index, day.label))}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

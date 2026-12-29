@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Flame, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
+import {
+  Flame,
+  Heart,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import type {
   CreatePersonalNoteRequest,
   PersonalNoteKind,
@@ -35,6 +43,12 @@ export const PERSONAL_KINDS: {
     label: 'Fraquezas',
     placeholder: 'Ex.: Tendência a procrastinar tarefas sem prazo definido',
     Icon: Target,
+  },
+  {
+    kind: 'gratitude',
+    label: 'Gratidão',
+    placeholder: 'Ex.: Sou grato pela saúde e pela conversa de hoje',
+    Icon: Heart,
   },
 ];
 

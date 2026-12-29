@@ -1,0 +1,462 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { authenticate, requireCsrfHeader } from '../auth/auth.middleware.js';
+import {
+  createMedication,
+  createWorkout,
+  deleteMedication,
+  deleteWorkout,
+  endFastingSession,
+  getWaterLog,
+  listFastingSessions,
+  listMedicationsWithLogs,
+  listWorkouts,
+  startFastingSession,
+  updateMedication,
+  upsertMedicationLog,
+  upsertWaterLog,
+  WellnessError,
+} from './wellness.service.js';
+
+const uuidSchema = z.string().uuid('ID inválido.');
+
+const createWorkoutSchema = z.object({
+  performed_date: z
+    .string({ required_error: 'Data do treino é obrigatória.' })
+    .trim()
+    .min(1, 'Data do treino é obrigatória.'),
+  exercise: z
+    .string({ required_error: 'Exercício é obrigatório.' })
+    .trim()
+    .min(1, 'Exercício é obrigatório.')
+    .max(120, 'Exercício deve ter no máximo 120 caracteres.'),
+  sets: z
+    .number({ required_error: 'Séries é obrigatório.' })
+    .int('Séries deve ser um número inteiro.')
+    .min(1, 'Informe pelo menos 1 série.')
+    .max(100, 'Máximo de 100 séries.'),
+  reps: z
+    .number({ required_error: 'Repetições é obrigatório.' })
+    .int('Repetições deve ser um número inteiro.')
+    .min(1, 'Informe pelo menos 1 repetição.')
+    .max(1000, 'Máximo de 1000 repetições.'),
+  load_kg: z
+    .number()
+    .min(0, 'Carga não pode ser negativa.')
+    .max(9999, 'Carga excede o limite permitido.')
+    .nullable()
+    .optional(),
+  notes: z
+    .string()
+    .trim()
+    .max(300, 'Observações devem ter no máximo 300 caracteres.')
+    .nullable()
+    .optional(),
+});
+
+const startFastingSchema = z.object({
+  target_hours: z
+    .number({ required_error: 'Meta em horas é obrigatória.' })
+    .int('Meta deve ser um número inteiro de horas.')
+    .min(1, 'Meta mínima é de 1 hora.')
+    .max(72, 'Meta máxima é de 72 horas.'),
+  started_at: z.string().trim().min(1).optional(),
+});
+
+const endFastingSchema = z
+  .object({
+    ended_at: z.string().trim().min(1).optional(),
+  })
+  .optional();
+
+const upsertWaterSchema = z.object({
+  water_ml: z
+    .number({ required_error: 'Quantidade de água é obrigatória.' })
+    .int('Quantidade de água deve ser um número inteiro em ml.')
+    .min(0, 'Quantidade de água não pode ser negativa.')
+    .max(20000, 'Quantidade de água excede o limite diário.'),
+  water_goal_ml: z
+    .number()
+    .int('Meta diária deve ser um número inteiro em ml.')
+    .min(250, 'Meta mínima é de 250 ml.')
+    .max(20000, 'Meta máxima é de 20000 ml.')
+    .optional(),
+});
+
+const createMedicationSchema = z.object({
+  name: z
+    .string({ required_error: 'Nome do medicamento é obrigatório.' })
+    .trim()
+    .min(1, 'Nome do medicamento é obrigatório.')
+    .max(120, 'Nome deve ter no máximo 120 caracteres.'),
+  dosage: z
+    .string()
+    .trim()
+    .max(80, 'Dosagem deve ter no máximo 80 caracteres.')
+    .nullable()
+    .optional(),
+  schedule_time: z
+    .string()
+    .trim()
+    .max(40, 'Horário deve ter no máximo 40 caracteres.')
+    .nullable()
+    .optional(),
+});
+
+const updateMedicationSchema = z.object({
+  name: z.string().trim().min(1, 'Nome não pode ser vazio.').max(120).optional(),
+  dosage: z.string().trim().max(80).nullable().optional(),
+  schedule_time: z.string().trim().max(40).nullable().optional(),
+  active: z.boolean().optional(),
+});
+
+const upsertMedicationLogSchema = z.object({
+  taken: z.boolean({ required_error: 'Status "taken" é obrigatório.' }),
+});
+
+const listMedsQuerySchema = z.object({
+  date: z.string().optional(),
+});
+
+export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
+  // Workouts
+  app.get(
+    '/wellness/workouts',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const workouts = await listWorkouts(request.userId);
+      return reply.code(200).send({ workouts });
+    }
+  );
+
+  app.post(
+    '/wellness/workouts',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = createWorkoutSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de treino inválidos.',
+        });
+      }
+
+      try {
+        const workout = await createWorkout(request.userId, parsed.data);
+        return reply.code(201).send({ workout });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/wellness/workouts/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de treino inválido.',
+        });
+      }
+
+      try {
+        await deleteWorkout(idParsed.data, request.userId);
+        return reply.code(204).send();
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Fasting
+  app.get('/wellness/fasting', { preHandler: [authenticate] }, async (request, reply) => {
+    const sessions = await listFastingSessions(request.userId);
+    return reply.code(200).send({ sessions });
+  });
+
+  app.post(
+    '/wellness/fasting',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = startFastingSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de jejum inválidos.',
+        });
+      }
+
+      try {
+        const session = await startFastingSession(request.userId, parsed.data);
+        return reply.code(201).send({ session });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.patch(
+    '/wellness/fasting/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de jejum inválido.',
+        });
+      }
+
+      const parsed = endFastingSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de encerramento inválidos.',
+        });
+      }
+
+      try {
+        const session = await endFastingSession(
+          idParsed.data,
+          request.userId,
+          parsed.data ?? {}
+        );
+        return reply.code(200).send({ session });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Hydration
+  app.get(
+    '/wellness/water/:date',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const { date } = request.params as { date: string };
+      try {
+        const log = await getWaterLog(request.userId, date);
+        return reply.code(200).send({ log });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.put(
+    '/wellness/water/:date',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { date } = request.params as { date: string };
+      const parsed = upsertWaterSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de hidratação inválidos.',
+        });
+      }
+
+      try {
+        const log = await upsertWaterLog(request.userId, date, parsed.data);
+        return reply.code(200).send({ log });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Medications
+  app.get(
+    '/wellness/medications',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const query = listMedsQuerySchema.safeParse(request.query);
+      if (!query.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'Parâmetros inválidos.',
+        });
+      }
+
+      try {
+        const data = await listMedicationsWithLogs(request.userId, query.data.date);
+        return reply.code(200).send(data);
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.post(
+    '/wellness/medications',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = createMedicationSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados do medicamento inválidos.',
+        });
+      }
+
+      const medication = await createMedication(request.userId, parsed.data);
+      return reply.code(201).send({ medication });
+    }
+  );
+
+  app.patch(
+    '/wellness/medications/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de medicamento inválido.',
+        });
+      }
+
+      const parsed = updateMedicationSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos.',
+        });
+      }
+
+      try {
+        const medication = await updateMedication(
+          idParsed.data,
+          request.userId,
+          parsed.data
+        );
+        return reply.code(200).send({ medication });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/wellness/medications/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de medicamento inválido.',
+        });
+      }
+
+      try {
+        await deleteMedication(idParsed.data, request.userId);
+        return reply.code(204).send();
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.put(
+    '/wellness/medications/:id/logs/:date',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id, date } = request.params as { id: string; date: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de medicamento inválido.',
+        });
+      }
+
+      const parsed = upsertMedicationLogSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos.',
+        });
+      }
+
+      try {
+        const log = await upsertMedicationLog(
+          idParsed.data,
+          request.userId,
+          date,
+          parsed.data.taken
+        );
+        return reply.code(200).send({ log });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+}

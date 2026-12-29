@@ -5,6 +5,13 @@ import type { MealEntry } from './meals.js';
 import type { PersonalNote } from './personal.js';
 import type { Book, BookQuote } from './reading.js';
 import type { ShoppingItem, ShoppingList } from './shopping.js';
+import type {
+  DailyHealthLog,
+  FastingSession,
+  MedicationItem,
+  MedicationLog,
+  WorkoutLog,
+} from './wellness.js';
 
 export type PlanTier = 'free' | 'pro';
 
@@ -70,6 +77,11 @@ export interface UserDataExport {
     books: Book[];
     book_quotes: BookQuote[];
     meal_entries: MealEntry[];
+    workout_logs?: WorkoutLog[];
+    fasting_sessions?: FastingSession[];
+    daily_health_logs?: DailyHealthLog[];
+    medication_items?: MedicationItem[];
+    medication_logs?: MedicationLog[];
     personal_notes: PersonalNote[];
   };
 }

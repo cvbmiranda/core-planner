@@ -1,0 +1,151 @@
+import type {
+  CreateMedicationItemRequest,
+  CreateWorkoutLogRequest,
+  DailyHealthLog,
+  EndFastingSessionRequest,
+  FastingSession,
+  MedicationItem,
+  MedicationLog,
+  StartFastingSessionRequest,
+  UpsertWaterLogRequest,
+  WorkoutLog,
+} from '@core-planner/shared-types';
+import { apiRequest } from '../../shared/api/http';
+
+export async function fetchWorkouts(token: string): Promise<WorkoutLog[]> {
+  const data = await apiRequest<{ workouts: WorkoutLog[] }>('/wellness/workouts', {
+    token,
+  });
+  return data.workouts;
+}
+
+export async function createWorkoutApi(
+  token: string,
+  input: CreateWorkoutLogRequest
+): Promise<WorkoutLog> {
+  const data = await apiRequest<{ workout: WorkoutLog }>('/wellness/workouts', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.workout;
+}
+
+export async function deleteWorkoutApi(token: string, workoutId: string): Promise<void> {
+  await apiRequest<void>(`/wellness/workouts/${workoutId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function fetchFastingSessions(token: string): Promise<FastingSession[]> {
+  const data = await apiRequest<{ sessions: FastingSession[] }>('/wellness/fasting', {
+    token,
+  });
+  return data.sessions;
+}
+
+export async function startFastingApi(
+  token: string,
+  input: StartFastingSessionRequest
+): Promise<FastingSession> {
+  const data = await apiRequest<{ session: FastingSession }>('/wellness/fasting', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.session;
+}
+
+export async function endFastingApi(
+  token: string,
+  sessionId: string,
+  input: EndFastingSessionRequest = {}
+): Promise<FastingSession> {
+  const data = await apiRequest<{ session: FastingSession }>(
+    `/wellness/fasting/${sessionId}`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.session;
+}
+
+export async function fetchWaterLog(
+  token: string,
+  date: string
+): Promise<DailyHealthLog | null> {
+  const data = await apiRequest<{ log: DailyHealthLog | null }>(
+    `/wellness/water/${encodeURIComponent(date)}`,
+    { token }
+  );
+  return data.log;
+}
+
+export async function upsertWaterLogApi(
+  token: string,
+  date: string,
+  input: UpsertWaterLogRequest
+): Promise<DailyHealthLog> {
+  const data = await apiRequest<{ log: DailyHealthLog }>(
+    `/wellness/water/${encodeURIComponent(date)}`,
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.log;
+}
+
+export async function fetchMedicationsWithLogs(
+  token: string,
+  date: string
+): Promise<{ medications: MedicationItem[]; logs: MedicationLog[] }> {
+  const query = new URLSearchParams({ date }).toString();
+  return apiRequest<{ medications: MedicationItem[]; logs: MedicationLog[] }>(
+    `/wellness/medications?${query}`,
+    { token }
+  );
+}
+
+export async function createMedicationApi(
+  token: string,
+  input: CreateMedicationItemRequest
+): Promise<MedicationItem> {
+  const data = await apiRequest<{ medication: MedicationItem }>('/wellness/medications', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.medication;
+}
+
+export async function deleteMedicationApi(
+  token: string,
+  medicationId: string
+): Promise<void> {
+  await apiRequest<void>(`/wellness/medications/${medicationId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export async function upsertMedicationLogApi(
+  token: string,
+  medicationId: string,
+  date: string,
+  taken: boolean
+): Promise<MedicationLog> {
+  const data = await apiRequest<{ log: MedicationLog }>(
+    `/wellness/medications/${medicationId}/logs/${encodeURIComponent(date)}`,
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify({ taken }),
+    }
+  );
+  return data.log;
+}

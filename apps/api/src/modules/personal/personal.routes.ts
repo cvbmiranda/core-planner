@@ -11,7 +11,13 @@ import {
 } from './personal.service.js';
 
 const uuidSchema = z.string().uuid('Invalid note ID');
-const kindSchema = z.enum(['motivation', 'affirmation', 'strength', 'weakness']);
+const kindSchema = z.enum([
+  'motivation',
+  'affirmation',
+  'strength',
+  'weakness',
+  'gratitude',
+]);
 
 const listQuerySchema = z.object({
   kind: kindSchema.optional(),

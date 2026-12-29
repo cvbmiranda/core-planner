@@ -1,0 +1,425 @@
+import type {
+  CreateMedicationItemRequest,
+  CreateWorkoutLogRequest,
+  DailyHealthLog,
+  FastingSession,
+  MedicationItem,
+  MedicationLog,
+  StartFastingSessionRequest,
+  UpdateMedicationItemRequest,
+  UpsertWaterLogRequest,
+  WorkoutLog,
+} from '@core-planner/shared-types';
+import { pool } from '../../db/pool.js';
+
+interface WorkoutRow {
+  id: string;
+  user_id: string;
+  performed_date: string;
+  exercise: string;
+  sets: number;
+  reps: number;
+  load_kg: string | number | null;
+  notes: string | null;
+  created_at: Date;
+}
+
+interface FastingRow {
+  id: string;
+  user_id: string;
+  target_hours: number;
+  started_at: Date;
+  ended_at: Date | null;
+  created_at: Date;
+}
+
+interface DailyHealthRow {
+  id: string;
+  user_id: string;
+  log_date: string;
+  water_ml: number;
+  water_goal_ml: number;
+  updated_at: Date;
+}
+
+interface MedicationItemRow {
+  id: string;
+  user_id: string;
+  name: string;
+  dosage: string | null;
+  schedule_time: string | null;
+  active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface MedicationLogRow {
+  id: string;
+  user_id: string;
+  medication_id: string;
+  log_date: string;
+  taken: boolean;
+  updated_at: Date;
+}
+
+function toWorkout(row: WorkoutRow): WorkoutLog {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    performed_date: row.performed_date,
+    exercise: row.exercise,
+    sets: Number(row.sets),
+    reps: Number(row.reps),
+    load_kg: row.load_kg === null ? null : Number(row.load_kg),
+    notes: row.notes,
+    created_at: row.created_at.toISOString(),
+  };
+}
+
+function toFasting(row: FastingRow): FastingSession {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    target_hours: Number(row.target_hours),
+    started_at: row.started_at.toISOString(),
+    ended_at: row.ended_at ? row.ended_at.toISOString() : null,
+    created_at: row.created_at.toISOString(),
+  };
+}
+
+function toDailyHealth(row: DailyHealthRow): DailyHealthLog {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    log_date: row.log_date,
+    water_ml: Number(row.water_ml),
+    water_goal_ml: Number(row.water_goal_ml),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toMedicationItem(row: MedicationItemRow): MedicationItem {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    name: row.name,
+    dosage: row.dosage,
+    schedule_time: row.schedule_time,
+    active: row.active,
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toMedicationLog(row: MedicationLogRow): MedicationLog {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    medication_id: row.medication_id,
+    log_date: row.log_date,
+    taken: row.taken,
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+// Workouts
+export async function findWorkoutsByUser(userId: string): Promise<WorkoutLog[]> {
+  const result = await pool.query<WorkoutRow>(
+    `SELECT id, user_id,
+            TO_CHAR(performed_date, 'YYYY-MM-DD') AS performed_date,
+            exercise, sets, reps, load_kg, notes, created_at
+     FROM workout_logs
+     WHERE user_id = $1
+     ORDER BY performed_date DESC, created_at DESC`,
+    [userId]
+  );
+  return result.rows.map(toWorkout);
+}
+
+export async function createWorkoutForUser(
+  userId: string,
+  input: CreateWorkoutLogRequest
+): Promise<WorkoutLog> {
+  const result = await pool.query<WorkoutRow>(
+    `INSERT INTO workout_logs (user_id, performed_date, exercise, sets, reps, load_kg, notes)
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7)
+     RETURNING id, user_id,
+               TO_CHAR(performed_date, 'YYYY-MM-DD') AS performed_date,
+               exercise, sets, reps, load_kg, notes, created_at`,
+    [
+      userId,
+      input.performed_date,
+      input.exercise,
+      input.sets,
+      input.reps,
+      input.load_kg ?? null,
+      input.notes ?? null,
+    ]
+  );
+  return toWorkout(result.rows[0]);
+}
+
+export async function deleteWorkoutForUser(
+  workoutId: string,
+  userId: string
+): Promise<boolean> {
+  const result = await pool.query<{ id: string }>(
+    `DELETE FROM workout_logs
+     WHERE id = $1 AND user_id = $2
+     RETURNING id`,
+    [workoutId, userId]
+  );
+  return result.rowCount === 1;
+}
+
+// Fasting
+export async function findFastingSessionsByUser(
+  userId: string
+): Promise<FastingSession[]> {
+  const result = await pool.query<FastingRow>(
+    `SELECT id, user_id, target_hours, started_at, ended_at, created_at
+     FROM fasting_sessions
+     WHERE user_id = $1
+     ORDER BY started_at DESC`,
+    [userId]
+  );
+  return result.rows.map(toFasting);
+}
+
+export async function findFastingSessionByIdForUser(
+  sessionId: string,
+  userId: string
+): Promise<FastingSession | null> {
+  const result = await pool.query<FastingRow>(
+    `SELECT id, user_id, target_hours, started_at, ended_at, created_at
+     FROM fasting_sessions
+     WHERE id = $1 AND user_id = $2`,
+    [sessionId, userId]
+  );
+  return result.rows[0] ? toFasting(result.rows[0]) : null;
+}
+
+export async function createFastingSessionForUser(
+  userId: string,
+  input: StartFastingSessionRequest
+): Promise<FastingSession> {
+  const startedAt = input.started_at ? new Date(input.started_at) : new Date();
+  const result = await pool.query<FastingRow>(
+    `INSERT INTO fasting_sessions (user_id, target_hours, started_at)
+     VALUES ($1, $2, $3)
+     RETURNING id, user_id, target_hours, started_at, ended_at, created_at`,
+    [userId, input.target_hours, startedAt]
+  );
+  return toFasting(result.rows[0]);
+}
+
+export async function endFastingSessionForUser(
+  sessionId: string,
+  userId: string,
+  endedAt: Date
+): Promise<FastingSession | null> {
+  const result = await pool.query<FastingRow>(
+    `UPDATE fasting_sessions
+     SET ended_at = $1
+     WHERE id = $2 AND user_id = $3
+     RETURNING id, user_id, target_hours, started_at, ended_at, created_at`,
+    [endedAt, sessionId, userId]
+  );
+  return result.rows[0] ? toFasting(result.rows[0]) : null;
+}
+
+// Hydration / Daily health
+export async function findDailyHealthLogsByUser(
+  userId: string
+): Promise<DailyHealthLog[]> {
+  const result = await pool.query<DailyHealthRow>(
+    `SELECT id, user_id,
+            TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+            water_ml, water_goal_ml, updated_at
+     FROM daily_health_logs
+     WHERE user_id = $1
+     ORDER BY log_date DESC`,
+    [userId]
+  );
+  return result.rows.map(toDailyHealth);
+}
+
+export async function findWaterLogByDateForUser(
+  userId: string,
+  date: string
+): Promise<DailyHealthLog | null> {
+  const result = await pool.query<DailyHealthRow>(
+    `SELECT id, user_id,
+            TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+            water_ml, water_goal_ml, updated_at
+     FROM daily_health_logs
+     WHERE user_id = $1 AND log_date = $2::date`,
+    [userId, date]
+  );
+  return result.rows[0] ? toDailyHealth(result.rows[0]) : null;
+}
+
+export async function upsertWaterLogForUser(
+  userId: string,
+  date: string,
+  input: UpsertWaterLogRequest
+): Promise<DailyHealthLog> {
+  const result = await pool.query<DailyHealthRow>(
+    `INSERT INTO daily_health_logs (user_id, log_date, water_ml, water_goal_ml)
+     VALUES ($1, $2::date, $3, COALESCE($4, 2000))
+     ON CONFLICT (user_id, log_date)
+     DO UPDATE SET water_ml = EXCLUDED.water_ml,
+                   water_goal_ml = COALESCE($4, daily_health_logs.water_goal_ml),
+                   updated_at = NOW()
+     RETURNING id, user_id,
+               TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+               water_ml, water_goal_ml, updated_at`,
+    [userId, date, input.water_ml, input.water_goal_ml ?? null]
+  );
+  return toDailyHealth(result.rows[0]);
+}
+
+// Medications
+export async function findMedicationItemsByUser(
+  userId: string
+): Promise<MedicationItem[]> {
+  const result = await pool.query<MedicationItemRow>(
+    `SELECT id, user_id, name, dosage, schedule_time, active, created_at, updated_at
+     FROM medication_items
+     WHERE user_id = $1
+     ORDER BY active DESC, created_at DESC`,
+    [userId]
+  );
+  return result.rows.map(toMedicationItem);
+}
+
+export async function createMedicationItemForUser(
+  userId: string,
+  input: CreateMedicationItemRequest
+): Promise<MedicationItem> {
+  const result = await pool.query<MedicationItemRow>(
+    `INSERT INTO medication_items (user_id, name, dosage, schedule_time)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, user_id, name, dosage, schedule_time, active, created_at, updated_at`,
+    [userId, input.name, input.dosage ?? null, input.schedule_time ?? null]
+  );
+  return toMedicationItem(result.rows[0]);
+}
+
+export async function updateMedicationItemForUser(
+  medicationId: string,
+  userId: string,
+  input: UpdateMedicationItemRequest
+): Promise<MedicationItem | null> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+
+  if (input.name !== undefined) {
+    values.push(input.name);
+    sets.push(`name = $${values.length}`);
+  }
+  if (input.dosage !== undefined) {
+    values.push(input.dosage);
+    sets.push(`dosage = $${values.length}`);
+  }
+  if (input.schedule_time !== undefined) {
+    values.push(input.schedule_time);
+    sets.push(`schedule_time = $${values.length}`);
+  }
+  if (input.active !== undefined) {
+    values.push(input.active);
+    sets.push(`active = $${values.length}`);
+  }
+
+  if (sets.length === 0) {
+    const existing = await pool.query<MedicationItemRow>(
+      `SELECT id, user_id, name, dosage, schedule_time, active, created_at, updated_at
+       FROM medication_items
+       WHERE id = $1 AND user_id = $2`,
+      [medicationId, userId]
+    );
+    return existing.rows[0] ? toMedicationItem(existing.rows[0]) : null;
+  }
+
+  sets.push('updated_at = NOW()');
+  values.push(medicationId, userId);
+
+  const result = await pool.query<MedicationItemRow>(
+    `UPDATE medication_items
+     SET ${sets.join(', ')}
+     WHERE id = $${values.length - 1} AND user_id = $${values.length}
+     RETURNING id, user_id, name, dosage, schedule_time, active, created_at, updated_at`,
+    values
+  );
+  return result.rows[0] ? toMedicationItem(result.rows[0]) : null;
+}
+
+export async function deleteMedicationItemForUser(
+  medicationId: string,
+  userId: string
+): Promise<boolean> {
+  const result = await pool.query<{ id: string }>(
+    `DELETE FROM medication_items
+     WHERE id = $1 AND user_id = $2
+     RETURNING id`,
+    [medicationId, userId]
+  );
+  return result.rowCount === 1;
+}
+
+export async function findMedicationLogsByUser(
+  userId: string,
+  date?: string
+): Promise<MedicationLog[]> {
+  if (date) {
+    const result = await pool.query<MedicationLogRow>(
+      `SELECT id, user_id, medication_id,
+              TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+              taken, updated_at
+       FROM medication_logs
+       WHERE user_id = $1 AND log_date = $2::date`,
+      [userId, date]
+    );
+    return result.rows.map(toMedicationLog);
+  }
+
+  const result = await pool.query<MedicationLogRow>(
+    `SELECT id, user_id, medication_id,
+            TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+            taken, updated_at
+     FROM medication_logs
+     WHERE user_id = $1
+     ORDER BY log_date DESC`,
+    [userId]
+  );
+  return result.rows.map(toMedicationLog);
+}
+
+export async function upsertMedicationLogForUser(
+  medicationId: string,
+  userId: string,
+  date: string,
+  taken: boolean
+): Promise<MedicationLog | null> {
+  // Confirm ownership of medication_item first
+  const owned = await pool.query<{ id: string }>(
+    `SELECT id FROM medication_items WHERE id = $1 AND user_id = $2`,
+    [medicationId, userId]
+  );
+  if (!owned.rows[0]) {
+    return null;
+  }
+
+  const result = await pool.query<MedicationLogRow>(
+    `INSERT INTO medication_logs (user_id, medication_id, log_date, taken)
+     VALUES ($1, $2, $3::date, $4)
+     ON CONFLICT (medication_id, log_date)
+     DO UPDATE SET taken = EXCLUDED.taken,
+                   updated_at = NOW()
+     RETURNING id, user_id, medication_id,
+               TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+               taken, updated_at`,
+    [userId, medicationId, date, taken]
+  );
+  return toMedicationLog(result.rows[0]);
+}

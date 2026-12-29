@@ -5,4 +5,5 @@ export * from './finance.js';
 export * from './shopping.js';
 export * from './reading.js';
 export * from './meals.js';
+export * from './wellness.js';
 export * from './personal.js';

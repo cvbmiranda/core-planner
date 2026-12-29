@@ -25,6 +25,13 @@ import {
   findShoppingItemsByUser,
   findShoppingListsByUser,
 } from '../shopping/shopping.repository.js';
+import {
+  findDailyHealthLogsByUser,
+  findFastingSessionsByUser,
+  findMedicationItemsByUser,
+  findMedicationLogsByUser,
+  findWorkoutsByUser,
+} from '../wellness/wellness.repository.js';
 
 interface PublicUserRow {
   id: string;
@@ -187,6 +194,11 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     books,
     bookQuotes,
     mealEntries,
+    workoutLogs,
+    fastingSessions,
+    dailyHealthLogs,
+    medicationItems,
+    medicationLogs,
     personalNotes,
   ] = await Promise.all([
     findHabitsByUser(userId, true),
@@ -202,12 +214,17 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     findBooksByUser(userId),
     findQuotesByUser(userId),
     findMealEntriesByUser(userId),
+    findWorkoutsByUser(userId),
+    findFastingSessionsByUser(userId),
+    findDailyHealthLogsByUser(userId),
+    findMedicationItemsByUser(userId),
+    findMedicationLogsByUser(userId),
     findPersonalNotesByUser(userId),
   ]);
 
   return {
     exported_at: new Date().toISOString(),
-    schema_version: '1.8',
+    schema_version: '1.9',
     user: {
       id: row.id,
       email: row.email,
@@ -232,6 +249,11 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       books,
       book_quotes: bookQuotes,
       meal_entries: mealEntries,
+      workout_logs: workoutLogs,
+      fasting_sessions: fastingSessions,
+      daily_health_logs: dailyHealthLogs,
+      medication_items: medicationItems,
+      medication_logs: medicationLogs,
       personal_notes: personalNotes,
     },
   };

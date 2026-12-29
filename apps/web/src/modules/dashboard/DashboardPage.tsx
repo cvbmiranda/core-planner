@@ -30,6 +30,7 @@ import { MEAL_SLOTS } from '../meals/MealSlotForm';
 import { fetchQuoteOfTheDay } from '../personal/personal.api';
 import { fetchBooks } from '../reading/reading.api';
 import { fetchShoppingItems, fetchShoppingLists } from '../shopping/shopping.api';
+import { fetchFastingSessions, fetchWaterLog } from '../wellness/wellness.api';
 
 interface CardSlot<T> {
   data: T | null;
@@ -57,6 +58,12 @@ interface MealsSummaryData {
   todayMeals: MealEntry[];
 }
 
+interface WellnessSummaryData {
+  waterMl: number;
+  waterGoalMl: number;
+  hasActiveFast: boolean;
+}
+
 interface DashboardSnapshot {
   habits: CardSlot<HabitsSummaryData>;
   focus?: CardSlot<FocusSummaryData>;
@@ -64,6 +71,7 @@ interface DashboardSnapshot {
   shopping: CardSlot<ShoppingSummaryData>;
   reading: CardSlot<{ currentBook: Book | null }>;
   meals: CardSlot<MealsSummaryData>;
+  wellness?: CardSlot<WellnessSummaryData>;
   personal: CardSlot<QuoteOfTheDay>;
 }
 
@@ -124,6 +132,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
           fetchUrgentTasks(token),
           fetchDailyCheckin(token, todayKey),
         ]),
+        Promise.all([fetchWaterLog(token, todayKey), fetchFastingSessions(token)]),
       ]);
 
       if (cancelled) return;
@@ -135,8 +144,16 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         }
       }
 
-      const [habitsRes, financeRes, shoppingRes, booksRes, mealsRes, quoteRes, focusRes] =
-        results;
+      const [
+        habitsRes,
+        financeRes,
+        shoppingRes,
+        booksRes,
+        mealsRes,
+        quoteRes,
+        focusRes,
+        wellnessRes,
+      ] = results;
 
       const habitsSlot: CardSlot<HabitsSummaryData> =
         habitsRes.status === 'fulfilled'
@@ -267,6 +284,26 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         shopping: shoppingSlot,
         reading: readingSlot,
         meals: mealsSlot,
+        wellness:
+          wellnessRes.status === 'fulfilled'
+            ? (() => {
+                const [waterLog, fastingSessions] = wellnessRes.value;
+                return {
+                  data: {
+                    waterMl: waterLog?.water_ml ?? 0,
+                    waterGoalMl: waterLog?.water_goal_ml ?? 2000,
+                    hasActiveFast: fastingSessions.some((s) => s.ended_at === null),
+                  },
+                  error: null,
+                };
+              })()
+            : {
+                data: null,
+                error: getErrorMessage(
+                  wellnessRes.reason,
+                  'Não foi possível carregar hidratação e jejum.'
+                ),
+              },
         personal: personalSlot,
       };
 
@@ -839,6 +876,25 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                     Nenhuma refeição definida para hoje. Planeje seu cardápio semanal por
                     horário.
                   </p>
+                )}
+
+                {snapshot.wellness?.data && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-400">
+                    <span>
+                      Água:{' '}
+                      <strong className="tabular-nums text-slate-800 dark:text-slate-200">
+                        {snapshot.wellness.data.waterMl}/
+                        {snapshot.wellness.data.waterGoalMl} ml
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Jejum:{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">
+                        {snapshot.wellness.data.hasActiveFast ? 'Ativo' : 'Inativo'}
+                      </strong>
+                    </span>
+                  </div>
                 )}
               </div>
 

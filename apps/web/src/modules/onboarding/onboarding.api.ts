@@ -16,6 +16,7 @@ export function invalidatePreferenceAndDateCaches(): void {
   invalidateCachePrefix('finance:');
   invalidateCachePrefix('reading:');
   invalidateCachePrefix('meals:');
+  invalidateCachePrefix('wellness:');
   invalidateCachePrefix('personal:');
 }
 

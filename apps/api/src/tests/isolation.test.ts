@@ -604,6 +604,279 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     );
   });
 
+  it('isolates Wellness (workouts, fasting, water, medications) and Gratitude with CSRF and constraints', async () => {
+    const ip = '127.0.0.13';
+
+    // CSRF required on all wellness mutations
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/wellness/workouts',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: {
+            performed_date: '2026-12-29',
+            exercise: 'Supino',
+            sets: 3,
+            reps: 10,
+          },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/wellness/fasting',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { target_hours: 16 },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/wellness/water/2026-12-29',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { water_ml: 500 },
+        })
+      ).statusCode,
+      403
+    );
+
+    // Workout creation + cross-user isolation
+    const workoutA = await app.inject({
+      method: 'POST',
+      url: '/wellness/workouts',
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: {
+        performed_date: '2026-12-29',
+        exercise: 'Agachamento',
+        sets: 4,
+        reps: 10,
+        load_kg: 60,
+      },
+    });
+    assert.equal(workoutA.statusCode, 201);
+    const workoutIdA = workoutA.json().workout.id as string;
+
+    const workoutsB = await app.inject({
+      method: 'GET',
+      url: '/wellness/workouts',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(workoutsB.statusCode, 200);
+    assert.equal(workoutsB.json().workouts.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/wellness/workouts/${workoutIdA}`,
+          remoteAddress: ip,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+        })
+      ).statusCode,
+      404
+    );
+
+    // Fasting: start active fast, block second active fast with 409, reject ended_at < started_at with 400
+    const startFast = await app.inject({
+      method: 'POST',
+      url: '/wellness/fasting',
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: {
+        target_hours: 16,
+        started_at: '2026-12-29T10:00:00.000Z',
+      },
+    });
+    assert.equal(startFast.statusCode, 201);
+    const fastIdA = startFast.json().session.id as string;
+
+    const duplicateFast = await app.inject({
+      method: 'POST',
+      url: '/wellness/fasting',
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { target_hours: 18 },
+    });
+    assert.equal(duplicateFast.statusCode, 409);
+
+    const invalidEnd = await app.inject({
+      method: 'PATCH',
+      url: `/wellness/fasting/${fastIdA}`,
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { ended_at: '2026-12-29T09:00:00.000Z' },
+    });
+    assert.equal(invalidEnd.statusCode, 400);
+
+    // User B cannot end User A's fast
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/wellness/fasting/${fastIdA}`,
+          remoteAddress: ip,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { ended_at: '2026-12-29T20:00:00.000Z' },
+        })
+      ).statusCode,
+      404
+    );
+
+    const validEnd = await app.inject({
+      method: 'PATCH',
+      url: `/wellness/fasting/${fastIdA}`,
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { ended_at: '2026-12-29T20:00:00.000Z' },
+    });
+    assert.equal(validEnd.statusCode, 200);
+    assert.ok(validEnd.json().session.ended_at);
+
+    // Hydration: upsert + invalid date rejected
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/wellness/water/2026-02-30',
+          remoteAddress: ip,
+          headers: {
+            authorization: `Bearer ${tokenA}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { water_ml: 500 },
+        })
+      ).statusCode,
+      400
+    );
+
+    const waterA = await app.inject({
+      method: 'PUT',
+      url: '/wellness/water/2026-12-29',
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { water_ml: 1500, water_goal_ml: 2500 },
+    });
+    assert.equal(waterA.statusCode, 200);
+    assert.equal(waterA.json().log.water_ml, 1500);
+
+    const waterB = await app.inject({
+      method: 'GET',
+      url: '/wellness/water/2026-12-29',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(waterB.statusCode, 200);
+    assert.equal(waterB.json().log, null);
+
+    // Medications + idempotent upsert on (medication_id, log_date) + cross-user 404
+    const medA = await app.inject({
+      method: 'POST',
+      url: '/wellness/medications',
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { name: 'Vitamina D', dosage: '2000 UI', schedule_time: '08:00' },
+    });
+    assert.equal(medA.statusCode, 201);
+    const medIdA = medA.json().medication.id as string;
+
+    const log1 = await app.inject({
+      method: 'PUT',
+      url: `/wellness/medications/${medIdA}/logs/2026-12-29`,
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { taken: true },
+    });
+    assert.equal(log1.statusCode, 200);
+    assert.equal(log1.json().log.taken, true);
+
+    // Upsert same medication + date updates the single row instead of duplicating
+    const log2 = await app.inject({
+      method: 'PUT',
+      url: `/wellness/medications/${medIdA}/logs/2026-12-29`,
+      remoteAddress: ip,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { taken: false },
+    });
+    assert.equal(log2.statusCode, 200);
+    assert.equal(log2.json().log.taken, false);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: `/wellness/medications/${medIdA}/logs/2026-12-29`,
+          remoteAddress: ip,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { taken: true },
+        })
+      ).statusCode,
+      404
+    );
+
+    // Gratitude note in Personal module
+    const gratitudeA = await app.inject({
+      method: 'POST',
+      url: '/personal/notes',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        kind: 'gratitude',
+        title: 'Gratidão do dia',
+        content: 'Concluí todas as entregas com testes verdes.',
+      },
+    });
+    assert.equal(gratitudeA.statusCode, 201);
+    assert.equal(gratitudeA.json().note.kind, 'gratitude');
+  });
+
   it('isolates Shopping lists and items strictly by user_id', async () => {
     const listA = await app.inject({
       method: 'POST',
@@ -1032,7 +1305,12 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.books.length, 1);
     assert.equal(dataA.book_quotes.length, 1);
     assert.equal(dataA.meal_entries.length, 1);
-    assert.equal(dataA.personal_notes.length, 1);
+    assert.equal(dataA.workout_logs.length, 1);
+    assert.equal(dataA.fasting_sessions.length, 1);
+    assert.equal(dataA.daily_health_logs.length, 1);
+    assert.equal(dataA.medication_items.length, 1);
+    assert.equal(dataA.medication_logs.length, 1);
+    assert.equal(dataA.personal_notes.length, 2);
 
     const exportB = await app.inject({
       method: 'GET',
@@ -1055,6 +1333,11 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataB.books.length, 0);
     assert.equal(dataB.book_quotes.length, 0);
     assert.equal(dataB.meal_entries.length, 0);
+    assert.equal(dataB.workout_logs.length, 0);
+    assert.equal(dataB.fasting_sessions.length, 0);
+    assert.equal(dataB.daily_health_logs.length, 0);
+    assert.equal(dataB.medication_items.length, 0);
+    assert.equal(dataB.medication_logs.length, 0);
     assert.equal(dataB.personal_notes.length, 0);
 
     // Delete User A -> cascades all User A data
@@ -1081,6 +1364,11 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'books',
       'book_quotes',
       'meal_entries',
+      'workout_logs',
+      'fasting_sessions',
+      'daily_health_logs',
+      'medication_items',
+      'medication_logs',
       'personal_notes',
       'refresh_tokens',
     ]) {
