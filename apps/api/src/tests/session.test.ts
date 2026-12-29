@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
+import { purgeExpiredRefreshTokens } from '../db/cleanup-refresh-tokens.js';
 import { pool } from '../db/pool.js';
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '../modules/auth/auth.middleware.js';
 import { REFRESH_COOKIE_NAME } from '../modules/auth/auth.routes.js';
@@ -576,5 +577,111 @@ describe('Session management, refresh rotation, CSRF and password/account flows'
     });
     assert.equal(resendAfter.statusCode, 200);
     assert.equal(resendAfter.json().alreadyVerified, true);
+  });
+
+  it('enforces rate limits on POST /me/password and DELETE /me', async () => {
+    const email = `ratelimit-${randomUUID()}@coreplanner.test`;
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      remoteAddress: '127.0.0.4',
+      payload: { name: 'Rate Limit User', email, password: 'initial-password-123' },
+    });
+    assert.equal(reg.statusCode, 201);
+    const userId = reg.json().user.id as string;
+    createdUserIds.push(userId);
+    const accessToken = reg.json().token as string;
+
+    // 5 failed password change attempts allowed, 6th returns 429
+    for (let i = 0; i < 5; i += 1) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/me/password',
+        remoteAddress: '127.0.0.4',
+        headers: { authorization: `Bearer ${accessToken}` },
+        payload: {
+          current_password: 'wrong-password',
+          new_password: 'new-valid-password-123',
+        },
+      });
+      assert.equal(res.statusCode, 401);
+    }
+
+    const pwdLimited = await app.inject({
+      method: 'POST',
+      url: '/me/password',
+      remoteAddress: '127.0.0.4',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        current_password: 'wrong-password',
+        new_password: 'new-valid-password-123',
+      },
+    });
+    assert.equal(pwdLimited.statusCode, 429);
+    assert.match(pwdLimited.json().message, /Muitas tentativas/i);
+
+    // 3 failed DELETE /me attempts allowed, 4th returns 429
+    for (let i = 0; i < 3; i += 1) {
+      const res = await app.inject({
+        method: 'DELETE',
+        url: '/me',
+        remoteAddress: '127.0.0.4',
+        headers: { authorization: `Bearer ${accessToken}` },
+        payload: { password: 'wrong-password' },
+      });
+      assert.equal(res.statusCode, 401);
+    }
+
+    const delLimited = await app.inject({
+      method: 'DELETE',
+      url: '/me',
+      remoteAddress: '127.0.0.4',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { password: 'wrong-password' },
+    });
+    assert.equal(delLimited.statusCode, 429);
+    assert.match(delLimited.json().message, /Muitas tentativas/i);
+  });
+
+  it('purges only expired refresh_tokens idempotently while preserving active and non-expired revoked tokens', async () => {
+    const email = `cleanup-${randomUUID()}@coreplanner.test`;
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      remoteAddress: '127.0.0.5',
+      payload: { name: 'Cleanup User', email, password: 'cleanup-password-123' },
+    });
+    assert.equal(reg.statusCode, 201);
+    const userId = reg.json().user.id as string;
+    createdUserIds.push(userId);
+
+    const familyId = randomUUID();
+    const expiredHash = `expired-${randomUUID()}`;
+    const revokedFutureHash = `revoked-future-${randomUUID()}`;
+
+    await pool.query(
+      `INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, revoked_at)
+       VALUES
+         ($1, $2, $3, NOW() - INTERVAL '1 hour', NULL),
+         ($1, $4, $3, NOW() + INTERVAL '2 days', NOW())`,
+      [userId, expiredHash, familyId, revokedFutureHash]
+    );
+
+    const firstDeleted = await purgeExpiredRefreshTokens();
+    assert.ok(firstDeleted >= 1);
+
+    // Second run is idempotent (0 expired rows left for this user)
+    const remaining = await pool.query<{ token_hash: string }>(
+      `SELECT token_hash FROM refresh_tokens WHERE user_id = $1`,
+      [userId]
+    );
+    const hashes = remaining.rows.map((r) => r.token_hash);
+    assert.equal(hashes.includes(expiredHash), false);
+    assert.equal(hashes.includes(revokedFutureHash), true);
+    // Original active token from registration also remains
+    assert.equal(hashes.length, 2);
+
+    const secondDeleted = await purgeExpiredRefreshTokens();
+    assert.equal(secondDeleted, 0);
   });
 });

@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:cleanup-tokens": "tsx src/db/cleanup-refresh-tokens.ts",
     "test:isolation": "tsx --test src/tests/isolation.test.ts",
     "test:security": "tsx --test src/tests/security.test.ts",
     "test:session": "tsx --test src/tests/session.test.ts"

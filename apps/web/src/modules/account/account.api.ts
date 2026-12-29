@@ -1,5 +1,9 @@
 import type { UserDataExport } from '@core-planner/shared-types';
-import { apiRequest, setAccessToken } from '../../shared/api/http';
+import {
+  apiRequest,
+  broadcastSessionLogout,
+  setAccessToken,
+} from '../../shared/api/http';
 
 export function exportMyDataApi(token: string): Promise<UserDataExport> {
   return apiRequest<UserDataExport>('/me/export', { method: 'GET', token });
@@ -22,17 +26,19 @@ export async function changeMyPasswordApi(
   return data.token;
 }
 
-export function deleteMyAccountApi(token: string, password: string): Promise<void> {
-  return apiRequest<void>('/me', {
+export async function deleteMyAccountApi(token: string, password: string): Promise<void> {
+  await apiRequest<void>('/me', {
     method: 'DELETE',
     token,
     body: JSON.stringify({ password }),
   });
+  broadcastSessionLogout();
 }
 
-export function logoutAllSessionsApi(token: string): Promise<void> {
-  return apiRequest<void>('/auth/logout-all', {
+export async function logoutAllSessionsApi(token: string): Promise<void> {
+  await apiRequest<void>('/auth/logout-all', {
     method: 'POST',
     token,
   });
+  broadcastSessionLogout();
 }

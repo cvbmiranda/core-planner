@@ -41,6 +41,14 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/web/public/theme-init.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

@@ -123,68 +123,110 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(200).send(exported);
   });
 
-  app.post('/me/password', { preHandler: [authenticate] }, async (request, reply) => {
-    const parsed = changePasswordSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({
-        error: 'ValidationError',
-        message: parsed.error.issues[0]?.message ?? 'Dados inválidos.',
-      });
-    }
-
-    try {
-      const userAgent = request.headers['user-agent'] ?? null;
-      const { token, refreshToken } = await changeUserPassword(
-        request.userId,
-        parsed.data.current_password,
-        parsed.data.new_password,
-        userAgent
-      );
-      setRefreshCookie(reply, refreshToken);
-      return reply.code(200).send({ token });
-    } catch (error: unknown) {
-      if (error instanceof AuthError) {
-        return reply.code(error.statusCode).send({
-          error: error.name,
-          message: error.message,
+  app.post(
+    '/me/password',
+    {
+      preHandler: [authenticate],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) =>
+            request.userId
+              ? `change-password:${request.userId}:${request.ip}`
+              : `change-password:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas de alteração de senha. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = changePasswordSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados inválidos.',
         });
       }
-      throw error;
-    }
-  });
 
-  app.delete('/me', { preHandler: [authenticate] }, async (request, reply) => {
-    const parsed = deleteAccountSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({
-        error: 'ValidationError',
-        message:
-          parsed.error.issues[0]?.message ??
-          'Senha atual é obrigatória para excluir a conta.',
-      });
+      try {
+        const userAgent = request.headers['user-agent'] ?? null;
+        const { token, refreshToken } = await changeUserPassword(
+          request.userId,
+          parsed.data.current_password,
+          parsed.data.new_password,
+          userAgent
+        );
+        setRefreshCookie(reply, refreshToken);
+        return reply.code(200).send({ token });
+      } catch (error: unknown) {
+        if (error instanceof AuthError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
     }
+  );
 
-    try {
-      await verifyCurrentPasswordForUser(request.userId, parsed.data.password);
-    } catch (error: unknown) {
-      if (error instanceof AuthError) {
-        return reply.code(error.statusCode).send({
-          error: error.name,
-          message: error.message,
+  app.delete(
+    '/me',
+    {
+      preHandler: [authenticate],
+      config: {
+        rateLimit: {
+          max: 3,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) =>
+            request.userId
+              ? `delete-account:${request.userId}:${request.ip}`
+              : `delete-account:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas de exclusão de conta. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = deleteAccountSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message:
+            parsed.error.issues[0]?.message ??
+            'Senha atual é obrigatória para excluir a conta.',
         });
       }
-      throw error;
-    }
 
-    const deleted = await deleteUserAccount(request.userId);
-    if (!deleted) {
-      return reply.code(404).send({
-        error: 'NotFound',
-        message: 'Conta de usuário não encontrada.',
-      });
-    }
+      try {
+        await verifyCurrentPasswordForUser(request.userId, parsed.data.password);
+      } catch (error: unknown) {
+        if (error instanceof AuthError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
 
-    clearRefreshCookie(reply);
-    return reply.code(204).send();
-  });
+      const deleted = await deleteUserAccount(request.userId);
+      if (!deleted) {
+        return reply.code(404).send({
+          error: 'NotFound',
+          message: 'Conta de usuário não encontrada.',
+        });
+      }
+
+      clearRefreshCookie(reply);
+      return reply.code(204).send();
+    }
+  );
 }

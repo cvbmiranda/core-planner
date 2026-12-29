@@ -9,6 +9,7 @@
     "dev:api": "npm run dev --workspace=@core-planner/api",
     "dev:web": "npm run dev --workspace=@core-planner/web",
     "db:migrate": "npm run db:migrate --workspace=@core-planner/api",
+    "db:cleanup-tokens": "npm run db:cleanup-tokens --workspace=@core-planner/api",
     "build": "npm run build --workspace=@core-planner/shared-types && npm run build --workspace=@core-planner/api && npm run build --workspace=@core-planner/web",
     "typecheck": "npm run build --workspace=@core-planner/shared-types && npm run typecheck --workspace=@core-planner/shared-types && npm run typecheck --workspace=@core-planner/api && npm run typecheck --workspace=@core-planner/web",
     "lint": "eslint .",

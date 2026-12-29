@@ -6,6 +6,13 @@ const API_BASE_URL =
 
 const CSRF_HEADER_NAME = 'X-Requested-With';
 const CSRF_HEADER_VALUE = 'CorePlanner';
+const AUTH_CHANNEL_NAME = 'core-planner-auth';
+const REFRESH_LOCK_NAME = 'core-planner-auth-refresh';
+const RECENT_REFRESH_WINDOW_MS = 5_000;
+
+type AuthBroadcastMessage =
+  | { type: 'refreshed'; session: AuthResponse; at: number }
+  | { type: 'logout'; at: number };
 
 export class ApiError extends Error {
   constructor(
@@ -18,9 +25,57 @@ export class ApiError extends Error {
 }
 
 let inMemoryAccessToken: string | null = null;
+let lastRefreshedSession: AuthResponse | null = null;
+let lastRefreshedAt = 0;
 let inFlightRefresh: Promise<AuthResponse | null> | null = null;
 let onSessionExpired: (() => void) | null = null;
 let onSessionRefreshed: ((session: AuthResponse) => void) | null = null;
+
+function createAuthChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return null;
+  }
+  try {
+    return new BroadcastChannel(AUTH_CHANNEL_NAME);
+  } catch {
+    return null;
+  }
+}
+
+const authChannel = createAuthChannel();
+
+if (authChannel) {
+  authChannel.onmessage = (event: MessageEvent<AuthBroadcastMessage>) => {
+    const msg = event.data;
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'refreshed' && msg.session?.token) {
+      lastRefreshedSession = msg.session;
+      lastRefreshedAt = msg.at;
+      setAccessToken(msg.session.token);
+      onSessionRefreshed?.(msg.session);
+    } else if (msg.type === 'logout') {
+      lastRefreshedSession = null;
+      lastRefreshedAt = 0;
+      clearAccessToken();
+      onSessionExpired?.();
+    }
+  };
+}
+
+function postAuthBroadcast(message: AuthBroadcastMessage): void {
+  try {
+    authChannel?.postMessage(message);
+  } catch {
+    // Ignore broadcast failures on unsupported or closing contexts
+  }
+}
+
+export function broadcastSessionLogout(): void {
+  lastRefreshedSession = null;
+  lastRefreshedAt = 0;
+  postAuthBroadcast({ type: 'logout', at: Date.now() });
+}
 
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
@@ -42,42 +97,77 @@ export function setSessionHandlers(handlers: {
   onSessionRefreshed = handlers.onRefreshed ?? null;
 }
 
+async function performRefreshNetworkCall(): Promise<AuthResponse | null> {
+  // If another tab just finished refreshing while we waited for the lock, reuse it
+  if (
+    lastRefreshedSession &&
+    Date.now() - lastRefreshedAt < RECENT_REFRESH_WINDOW_MS &&
+    inMemoryAccessToken === lastRefreshedSession.token
+  ) {
+    return lastRefreshedSession;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+      },
+    });
+
+    if (!response.ok) {
+      clearAccessToken();
+      lastRefreshedSession = null;
+      lastRefreshedAt = 0;
+      return null;
+    }
+
+    const data = (await response.json()) as AuthResponse;
+    const now = Date.now();
+    lastRefreshedSession = data;
+    lastRefreshedAt = now;
+    setAccessToken(data.token);
+    onSessionRefreshed?.(data);
+    postAuthBroadcast({ type: 'refreshed', session: data, at: now });
+    return data;
+  } catch {
+    clearAccessToken();
+    return null;
+  }
+}
+
+async function runWithCrossTabRefreshLock(): Promise<AuthResponse | null> {
+  const locks =
+    typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null;
+
+  if (!locks) {
+    return performRefreshNetworkCall();
+  }
+
+  try {
+    return await locks.request(REFRESH_LOCK_NAME, async () =>
+      performRefreshNetworkCall()
+    );
+  } catch {
+    return performRefreshNetworkCall();
+  }
+}
+
 /**
  * Performs a single deduplicated POST /auth/refresh using the httpOnly cookie.
- * Concurrent callers (including React 19 StrictMode double-mount or parallel 401s)
- * share the same in-flight promise to avoid false reuse detection.
+ * Concurrent callers within the same tab share `inFlightRefresh`, and concurrent
+ * tabs are serialized via Web Locks + BroadcastChannel to prevent false reuse
+ * detection when multiple tabs refresh simultaneously.
  */
 export function refreshSession(): Promise<AuthResponse | null> {
   if (inFlightRefresh) {
     return inFlightRefresh;
   }
 
-  inFlightRefresh = (async () => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-        },
-      });
-
-      if (!response.ok) {
-        clearAccessToken();
-        return null;
-      }
-
-      const data = (await response.json()) as AuthResponse;
-      setAccessToken(data.token);
-      onSessionRefreshed?.(data);
-      return data;
-    } catch {
-      clearAccessToken();
-      return null;
-    } finally {
-      inFlightRefresh = null;
-    }
-  })();
+  inFlightRefresh = runWithCrossTabRefreshLock().finally(() => {
+    inFlightRefresh = null;
+  });
 
   return inFlightRefresh;
 }
@@ -93,6 +183,7 @@ export async function logoutServerSession(): Promise<void> {
     });
   } finally {
     clearAccessToken();
+    broadcastSessionLogout();
   }
 }
 
