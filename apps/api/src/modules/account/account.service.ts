@@ -12,6 +12,11 @@ import {
   findFinanceGoalsByUser,
 } from '../finance/finance-planning.repository.js';
 import { findTransactionsByUser } from '../finance/finance.repository.js';
+import {
+  findDailyCheckinsByUser,
+  findFocusSessionsByUser,
+  findUrgentTasksByUser,
+} from '../focus/focus.repository.js';
 import { findHabitLogsByUser, findHabitsByUser } from '../habits/habits.repository.js';
 import { findMealEntriesByUser } from '../meals/meals.repository.js';
 import { findPersonalNotesByUser } from '../personal/personal.repository.js';
@@ -171,6 +176,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
   const [
     habits,
     habitLogs,
+    focusSessions,
+    urgentTasks,
+    dailyCheckins,
     transactions,
     financeCategoryLimits,
     financeGoals,
@@ -183,6 +191,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
   ] = await Promise.all([
     findHabitsByUser(userId, true),
     findHabitLogsByUser(userId),
+    findFocusSessionsByUser(userId),
+    findUrgentTasksByUser(userId),
+    findDailyCheckinsByUser(userId),
     findTransactionsByUser(userId),
     findCategoryLimitsByUser(userId),
     findFinanceGoalsByUser(userId),
@@ -196,7 +207,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
 
   return {
     exported_at: new Date().toISOString(),
-    schema_version: '1.7',
+    schema_version: '1.8',
     user: {
       id: row.id,
       email: row.email,
@@ -210,6 +221,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     data: {
       habits,
       habit_logs: habitLogs,
+      focus_sessions: focusSessions,
+      urgent_tasks: urgentTasks,
+      daily_checkins: dailyCheckins,
       finances: transactions,
       finance_category_limits: financeCategoryLimits,
       finance_goals: financeGoals,

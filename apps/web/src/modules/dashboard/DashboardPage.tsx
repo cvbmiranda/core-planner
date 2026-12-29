@@ -19,6 +19,11 @@ import {
   isScheduledOnDay,
 } from '../../shared/utils/date';
 import { fetchFinanceSummary, formatCentsBRL } from '../finance/finance.api';
+import {
+  fetchDailyCheckin,
+  fetchFocusSessions,
+  fetchUrgentTasks,
+} from '../focus/focus.api';
 import { ApiError, fetchHabitLogs, fetchHabits } from '../habits/habits.api';
 import { fetchMeals } from '../meals/meals.api';
 import { MEAL_SLOTS } from '../meals/MealSlotForm';
@@ -36,6 +41,12 @@ interface HabitsSummaryData {
   completedToday: number;
 }
 
+interface FocusSummaryData {
+  focusMinutesToday: number;
+  pendingUrgencies: number;
+  hasCheckinToday: boolean;
+}
+
 interface ShoppingSummaryData {
   listTitle: string | null;
   totalItems: number;
@@ -48,6 +59,7 @@ interface MealsSummaryData {
 
 interface DashboardSnapshot {
   habits: CardSlot<HabitsSummaryData>;
+  focus?: CardSlot<FocusSummaryData>;
   finances: CardSlot<FinanceSummary>;
   shopping: CardSlot<ShoppingSummaryData>;
   reading: CardSlot<{ currentBook: Book | null }>;
@@ -107,6 +119,11 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         fetchBooks(token),
         fetchMeals(token),
         fetchQuoteOfTheDay(token, todayKey),
+        Promise.all([
+          fetchFocusSessions(token, todayKey),
+          fetchUrgentTasks(token),
+          fetchDailyCheckin(token, todayKey),
+        ]),
       ]);
 
       if (cancelled) return;
@@ -118,7 +135,8 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         }
       }
 
-      const [habitsRes, financeRes, shoppingRes, booksRes, mealsRes, quoteRes] = results;
+      const [habitsRes, financeRes, shoppingRes, booksRes, mealsRes, quoteRes, focusRes] =
+        results;
 
       const habitsSlot: CardSlot<HabitsSummaryData> =
         habitsRes.status === 'fulfilled'
@@ -221,6 +239,30 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
 
       const nextSnapshot: DashboardSnapshot = {
         habits: habitsSlot,
+        focus:
+          focusRes.status === 'fulfilled'
+            ? (() => {
+                const [sessions, urgencies, checkin] = focusRes.value;
+                return {
+                  data: {
+                    focusMinutesToday: sessions.reduce(
+                      (sum, item) => sum + item.duration_minutes,
+                      0
+                    ),
+                    pendingUrgencies: urgencies.filter((u) => u.completed_at === null)
+                      .length,
+                    hasCheckinToday: checkin !== null,
+                  },
+                  error: null,
+                };
+              })()
+            : {
+                data: null,
+                error: getErrorMessage(
+                  focusRes.reason,
+                  'Não foi possível carregar foco e urgências.'
+                ),
+              },
         finances: financeSlot,
         shopping: shoppingSlot,
         reading: readingSlot,
@@ -430,6 +472,31 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                     Nenhum hábito programado para hoje. Crie sua rotina para acompanhar
                     sua consistência.
                   </p>
+                )}
+
+                {snapshot.focus?.data && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-400">
+                    <span>
+                      Foco:{' '}
+                      <strong className="tabular-nums text-slate-800 dark:text-slate-200">
+                        {snapshot.focus.data.focusMinutesToday}m
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Urgências:{' '}
+                      <strong className="tabular-nums text-slate-800 dark:text-slate-200">
+                        {snapshot.focus.data.pendingUrgencies}
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Check-in:{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">
+                        {snapshot.focus.data.hasCheckinToday ? 'Feito' : 'Pendente'}
+                      </strong>
+                    </span>
+                  </div>
                 )}
               </div>
 

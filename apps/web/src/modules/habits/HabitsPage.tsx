@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { CheckCircle2, Plus, Timer } from 'lucide-react';
 import type {
   CreateHabitRequest,
   Habit,
@@ -19,6 +19,7 @@ import {
   getDayOfWeekFromKey,
   getLocalTodayKey,
 } from '../../shared/utils/date';
+import { FocusRoutinePanel } from '../focus/FocusRoutinePanel';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
 import { HabitChecklist } from './HabitChecklist';
 import { HabitFormModal } from './HabitFormModal';
@@ -49,6 +50,7 @@ interface HabitsPageProps {
 }
 
 export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
+  const [activeSubTab, setActiveSubTab] = useState<'habits' | 'focus'>('habits');
   const [todayKey] = useState<string>(getLocalTodayKey);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const initialCache = getCached<{ habits: Habit[]; logs: HabitLog[] }>(
@@ -182,69 +184,114 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
             </p>
           </div>
         </div>
+        {activeSubTab === 'habits' && (
+          <button
+            type="button"
+            onClick={() => setModalState({ open: true, habit: null })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>Novo hábito</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Seções de Hábitos e Rotina"
+      >
         <button
           type="button"
-          onClick={() => setModalState({ open: true, habit: null })}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400"
+          role="tab"
+          aria-selected={activeSubTab === 'habits'}
+          onClick={() => setActiveSubTab('habits')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+            activeSubTab === 'habits'
+              ? 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
         >
-          <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-          <span>Novo hábito</span>
+          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Hábitos
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'focus'}
+          onClick={() => setActiveSubTab('focus')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+            activeSubTab === 'focus'
+              ? 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Timer className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Foco &amp; Rotina
         </button>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
-        >
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          Carregando hábitos...
-        </div>
+      {activeSubTab === 'focus' ? (
+        <FocusRoutinePanel token={token} onUnauthorized={onUnauthorized} />
       ) : (
         <>
-          <HabitChecklist
-            selectedDate={selectedDate}
-            onChangeDate={setSelectedDate}
-            habits={habits}
-            logs={logs}
-            pendingHabitIds={pendingHabitIds}
-            onToggleHabit={handleToggleHabit}
-            onEditHabit={(habit) => setModalState({ open: true, habit })}
-            onDeleteHabit={handleDeleteHabit}
-            onCreateHabit={() => setModalState({ open: true, habit: null })}
-          />
-
-          <ConsistencyHeatmap
-            endDate={todayKey}
-            weeks={HEATMAP_WEEKS}
-            habits={habits}
-            logs={logs}
-            onSelectDate={setSelectedDate}
-          />
-
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-3">
-              <h2 className="text-base font-semibold tracking-tight">Grade Semanal</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Distribuição dos hábitos ativos pelos dias da semana.
-              </p>
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+            >
+              {error}
             </div>
-            <WeeklyGrid
-              items={habits.map((habit) => ({
-                id: habit.id,
-                title: habit.title,
-                daysMask: habit.days_mask,
-                colorClass: GRID_COLOR_MAP[habit.color],
-              }))}
-              highlightedDayIndex={getDayOfWeekFromKey(selectedDate)}
-              emptyMessage="Crie seu primeiro hábito para visualizar a rotina semanal."
-            />
-          </section>
+          )}
+
+          {loading ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+              Carregando hábitos...
+            </div>
+          ) : (
+            <>
+              <HabitChecklist
+                selectedDate={selectedDate}
+                onChangeDate={setSelectedDate}
+                habits={habits}
+                logs={logs}
+                pendingHabitIds={pendingHabitIds}
+                onToggleHabit={handleToggleHabit}
+                onEditHabit={(habit) => setModalState({ open: true, habit })}
+                onDeleteHabit={handleDeleteHabit}
+                onCreateHabit={() => setModalState({ open: true, habit: null })}
+              />
+
+              <ConsistencyHeatmap
+                endDate={todayKey}
+                weeks={HEATMAP_WEEKS}
+                habits={habits}
+                logs={logs}
+                onSelectDate={setSelectedDate}
+              />
+
+              <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-3">
+                  <h2 className="text-base font-semibold tracking-tight">
+                    Grade Semanal
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Distribuição dos hábitos ativos pelos dias da semana.
+                  </p>
+                </div>
+                <WeeklyGrid
+                  items={habits.map((habit) => ({
+                    id: habit.id,
+                    title: habit.title,
+                    daysMask: habit.days_mask,
+                    colorClass: GRID_COLOR_MAP[habit.color],
+                  }))}
+                  highlightedDayIndex={getDayOfWeekFromKey(selectedDate)}
+                  emptyMessage="Crie seu primeiro hábito para visualizar a rotina semanal."
+                />
+              </section>
+            </>
+          )}
         </>
       )}
 

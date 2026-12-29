@@ -427,6 +427,183 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     );
   });
 
+  it('isolates Focus sessions, urgent tasks and daily check-ins strictly by user_id with CSRF', async () => {
+    const focusIp = '127.0.0.11';
+    // CSRF required on mutations
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/focus/sessions',
+          remoteAddress: focusIp,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { duration_minutes: 25, session_date: '2026-12-29' },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/focus/urgencies',
+          remoteAddress: focusIp,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { title: 'Enviar proposta' },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/focus/checkins/2026-12-29',
+          remoteAddress: focusIp,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { mood: 4, energy: 4 },
+        })
+      ).statusCode,
+      403
+    );
+
+    // Invalid date / field validation returns 400
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/focus/sessions',
+          remoteAddress: focusIp,
+          headers: {
+            authorization: `Bearer ${tokenA}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { duration_minutes: 25, session_date: '2026-02-30' },
+        })
+      ).statusCode,
+      400
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/focus/checkins/2026-12-29',
+          remoteAddress: focusIp,
+          headers: {
+            authorization: `Bearer ${tokenA}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { mood: 6, energy: 3 },
+        })
+      ).statusCode,
+      400
+    );
+
+    // User A creates focus session, urgent task and daily check-in
+    const sessionA = await app.inject({
+      method: 'POST',
+      url: '/focus/sessions',
+      remoteAddress: focusIp,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: {
+        label: 'Revisão de código',
+        duration_minutes: 25,
+        session_date: '2026-12-29',
+      },
+    });
+    assert.equal(sessionA.statusCode, 201);
+
+    const urgencyA = await app.inject({
+      method: 'POST',
+      url: '/focus/urgencies',
+      remoteAddress: focusIp,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: {
+        title: 'Fechar entrega 2',
+        priority: 'high',
+        due_date: '2026-12-30',
+      },
+    });
+    assert.equal(urgencyA.statusCode, 201);
+    const urgencyIdA = urgencyA.json().urgency.id as string;
+
+    const checkinA = await app.inject({
+      method: 'PUT',
+      url: '/focus/checkins/2026-12-29',
+      remoteAddress: focusIp,
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
+      payload: { mood: 5, energy: 4, focus_note: 'Dia produtivo' },
+    });
+    assert.equal(checkinA.statusCode, 200);
+
+    // User B sees 0 records and gets 404 on User A's urgent task
+    const sessionsB = await app.inject({
+      method: 'GET',
+      url: '/focus/sessions?date=2026-12-29',
+      remoteAddress: focusIp,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(sessionsB.statusCode, 200);
+    assert.equal(sessionsB.json().sessions.length, 0);
+
+    const urgenciesB = await app.inject({
+      method: 'GET',
+      url: '/focus/urgencies',
+      remoteAddress: focusIp,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(urgenciesB.statusCode, 200);
+    assert.equal(urgenciesB.json().urgencies.length, 0);
+
+    const checkinB = await app.inject({
+      method: 'GET',
+      url: '/focus/checkins/2026-12-29',
+      remoteAddress: focusIp,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(checkinB.statusCode, 200);
+    assert.equal(checkinB.json().checkin, null);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/focus/urgencies/${urgencyIdA}`,
+          remoteAddress: focusIp,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+          payload: { completed: true },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/focus/urgencies/${urgencyIdA}`,
+          remoteAddress: focusIp,
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
+        })
+      ).statusCode,
+      404
+    );
+  });
+
   it('isolates Shopping lists and items strictly by user_id', async () => {
     const listA = await app.inject({
       method: 'POST',
@@ -836,6 +1013,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     const exportA = await app.inject({
       method: 'GET',
       url: '/me/export',
+      remoteAddress: '127.0.0.12',
       headers: { authorization: `Bearer ${tokenA}` },
     });
     assert.equal(exportA.statusCode, 200);
@@ -843,6 +1021,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(exportA.json().user.id, userIdA);
     assert.equal(dataA.habits.length, 1);
     assert.equal(dataA.habit_logs.length, 1);
+    assert.equal(dataA.focus_sessions.length, 1);
+    assert.equal(dataA.urgent_tasks.length, 1);
+    assert.equal(dataA.daily_checkins.length, 1);
     assert.equal(dataA.finances.length, 1);
     assert.equal(dataA.finance_category_limits.length, 1);
     assert.equal(dataA.finance_goals.length, 1);
@@ -856,6 +1037,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     const exportB = await app.inject({
       method: 'GET',
       url: '/me/export',
+      remoteAddress: '127.0.0.12',
       headers: { authorization: `Bearer ${tokenB}` },
     });
     assert.equal(exportB.statusCode, 200);
@@ -863,6 +1045,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(exportB.json().user.id, userIdB);
     assert.equal(dataB.habits.length, 1);
     assert.equal(dataB.habits[0].title, 'Meditar');
+    assert.equal(dataB.focus_sessions.length, 0);
+    assert.equal(dataB.urgent_tasks.length, 0);
+    assert.equal(dataB.daily_checkins.length, 0);
     assert.equal(dataB.finances.length, 0);
     assert.equal(dataB.finance_category_limits.length, 0);
     assert.equal(dataB.finance_goals.length, 0);
@@ -876,6 +1061,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     const delA = await app.inject({
       method: 'DELETE',
       url: '/me',
+      remoteAddress: '127.0.0.12',
       headers: { authorization: `Bearer ${tokenA}` },
       payload: { password: 'password123' },
     });
@@ -884,6 +1070,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     for (const table of [
       'habits',
       'habit_logs',
+      'focus_sessions',
+      'urgent_tasks',
+      'daily_checkins',
       'transactions',
       'finance_category_limits',
       'finance_goals',
@@ -910,6 +1099,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     const habitsBAfter = await app.inject({
       method: 'GET',
       url: '/habits',
+      remoteAddress: '127.0.0.12',
       headers: { authorization: `Bearer ${tokenB}` },
     });
     assert.equal(habitsBAfter.statusCode, 200);

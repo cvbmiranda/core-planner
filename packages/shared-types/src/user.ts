@@ -1,4 +1,5 @@
 import type { FinanceCategoryLimit, FinanceGoal, Transaction } from './finance.js';
+import type { DailyCheckin, FocusSession, UrgentTask } from './focus.js';
 import type { Habit, HabitLog } from './habit.js';
 import type { MealEntry } from './meals.js';
 import type { PersonalNote } from './personal.js';
@@ -58,6 +59,9 @@ export interface UserDataExport {
   data: {
     habits: Habit[];
     habit_logs: HabitLog[];
+    focus_sessions?: FocusSession[];
+    urgent_tasks?: UrgentTask[];
+    daily_checkins?: DailyCheckin[];
     finances: Transaction[];
     finance_category_limits?: FinanceCategoryLimit[];
     finance_goals?: FinanceGoal[];

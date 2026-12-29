@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { accountRoutes } from './modules/account/account.routes.js';
 import { habitsRoutes } from './modules/habits/habits.routes.js';
+import { focusRoutes } from './modules/focus/focus.routes.js';
 import { financeRoutes } from './modules/finance/finance.routes.js';
 import { shoppingRoutes } from './modules/shopping/shopping.routes.js';
 import { readingRoutes } from './modules/reading/reading.routes.js';
@@ -47,6 +48,7 @@ export async function buildApp() {
   await app.register(authRoutes);
   await app.register(accountRoutes);
   await app.register(habitsRoutes);
+  await app.register(focusRoutes);
   await app.register(financeRoutes);
   await app.register(shoppingRoutes);
   await app.register(readingRoutes);
