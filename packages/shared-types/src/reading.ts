@@ -10,8 +10,17 @@ export interface Book {
   status: BookStatus;
   /** Calendar date in YYYY-MM-DD format */
   started_at: string;
+  cover_url: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface BookCoverSearchResult {
+  title: string;
+  author: string;
+  total_pages: number | null;
+  cover_url: string;
+  source: 'google_books' | 'open_library';
 }
 
 export interface BookQuote {
@@ -31,6 +40,7 @@ export interface CreateBookRequest {
   current_page?: number;
   status?: BookStatus;
   started_at?: string;
+  cover_url?: string | null;
 }
 
 export interface UpdateBookRequest {
@@ -40,6 +50,7 @@ export interface UpdateBookRequest {
   current_page?: number;
   status?: BookStatus;
   started_at?: string;
+  cover_url?: string | null;
 }
 
 export interface CreateBookQuoteRequest {

@@ -1,11 +1,13 @@
 import type {
   Book,
+  BookCoverSearchResult,
   BookQuote,
   CreateBookQuoteRequest,
   CreateBookRequest,
   UpdateBookQuoteRequest,
   UpdateBookRequest,
 } from '@core-planner/shared-types';
+import { env } from '../../config/env.js';
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
   createBookForUser,
@@ -37,6 +39,122 @@ function getTodayDateString(): string {
   return `${y}-${m}-${d}`;
 }
 
+const COVER_CACHE_TTL_MS = 15 * 60 * 1000;
+const coverSearchCache = new Map<
+  string,
+  { results: BookCoverSearchResult[]; fetchedAt: number }
+>();
+
+function normalizeGoogleCoverUrl(raw: string): string {
+  return raw
+    .replace(/^http:\/\//i, 'https://')
+    .replace(/&edge=curl/gi, '')
+    .trim();
+}
+
+export async function searchBookCovers(query: string): Promise<BookCoverSearchResult[]> {
+  const normalized = query.trim().toLowerCase();
+  if (normalized.length < 2) return [];
+
+  const cached = coverSearchCache.get(normalized);
+  if (cached && Date.now() - cached.fetchedAt < COVER_CACHE_TTL_MS) {
+    return cached.results;
+  }
+
+  if (env.NODE_ENV === 'test') {
+    return [];
+  }
+
+  const results: BookCoverSearchResult[] = [];
+  const seenUrls = new Set<string>();
+
+  const pushUnique = (item: BookCoverSearchResult) => {
+    if (seenUrls.has(item.cover_url) || results.length >= 6) return;
+    seenUrls.add(item.cover_url);
+    results.push(item);
+  };
+
+  // 1) Google Books API (gratuita sem chave para volume moderado)
+  try {
+    const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query.trim())}&maxResults=6&printType=books`;
+    const res = await fetch(gbUrl, { signal: AbortSignal.timeout(4000) });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        items?: Array<{
+          volumeInfo?: {
+            title?: string;
+            authors?: string[];
+            pageCount?: number;
+            imageLinks?: { thumbnail?: string; smallThumbnail?: string };
+          };
+        }>;
+      };
+      for (const item of data.items ?? []) {
+        const info = item.volumeInfo;
+        const rawCover =
+          info?.imageLinks?.thumbnail || info?.imageLinks?.smallThumbnail || '';
+        if (!info?.title || !rawCover) continue;
+        const coverUrl = normalizeGoogleCoverUrl(rawCover);
+        if (!coverUrl.startsWith('https://')) continue;
+        pushUnique({
+          title: info.title.slice(0, 160),
+          author: (info.authors?.filter(Boolean).join(', ') || '').slice(0, 120),
+          total_pages:
+            typeof info.pageCount === 'number' && info.pageCount > 0
+              ? Math.trunc(info.pageCount)
+              : null,
+          cover_url: coverUrl,
+          source: 'google_books',
+        });
+      }
+    }
+  } catch {
+    // Fallback para Open Library abaixo
+  }
+
+  // 2) Fallback: Open Library Search API
+  if (results.length < 3) {
+    try {
+      const olUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(query.trim())}&limit=6&fields=title,author_name,number_of_pages_median,cover_i`;
+      const res = await fetch(olUrl, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          docs?: Array<{
+            title?: string;
+            author_name?: string[];
+            number_of_pages_median?: number;
+            cover_i?: number;
+          }>;
+        };
+        for (const doc of data.docs ?? []) {
+          if (!doc.title || typeof doc.cover_i !== 'number') continue;
+          const coverUrl = `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`;
+          pushUnique({
+            title: doc.title.slice(0, 160),
+            author: (doc.author_name?.filter(Boolean).join(', ') || '').slice(0, 120),
+            total_pages:
+              typeof doc.number_of_pages_median === 'number' &&
+              doc.number_of_pages_median > 0
+                ? Math.trunc(doc.number_of_pages_median)
+                : null,
+            cover_url: coverUrl,
+            source: 'open_library',
+          });
+        }
+      }
+    } catch {
+      // Sem resultados externos disponíveis agora
+    }
+  }
+
+  if (coverSearchCache.size >= 100) {
+    const oldestKey = coverSearchCache.keys().next().value;
+    if (oldestKey) coverSearchCache.delete(oldestKey);
+  }
+  coverSearchCache.set(normalized, { results, fetchedAt: Date.now() });
+  return results;
+}
+
 export async function listBooks(userId: string): Promise<Book[]> {
   return findBooksByUser(userId);
 }
@@ -65,6 +183,7 @@ export async function createBook(
     current_page: currentPage,
     status,
     started_at: startedAt,
+    cover_url: input.cover_url ?? null,
   });
 }
 
@@ -104,6 +223,9 @@ export async function updateBook(
   }
   if (input.started_at !== undefined) {
     normalized.started_at = input.started_at;
+  }
+  if (input.cover_url !== undefined) {
+    normalized.cover_url = input.cover_url;
   }
   if (input.status !== undefined) {
     normalized.status = input.status;

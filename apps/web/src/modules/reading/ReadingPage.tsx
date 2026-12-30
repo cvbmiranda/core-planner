@@ -123,6 +123,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
   const [customPace, setCustomPace] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(() => initialBooks === null);
   const [savingPage, setSavingPage] = useState(false);
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
   // Accessible book composer modal state + focus restoration
@@ -420,23 +421,47 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                   className={`space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.reading.cardTopBorder}`}
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                      {selectedBook.cover_url && !failedCovers[selectedBook.cover_url] ? (
+                        <img
+                          src={selectedBook.cover_url}
+                          alt={`Capa de ${selectedBook.title}`}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedCovers((prev) => ({
+                              ...prev,
+                              [selectedBook.cover_url!]: true,
+                            }))
+                          }
+                          className="h-24 w-16 shrink-0 rounded-xl object-cover shadow-md ring-1 ring-slate-900/10 dark:ring-white/10"
+                        />
+                      ) : (
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.reading.badge}`}
+                          aria-hidden="true"
+                          className={`flex h-24 w-16 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.reading.iconPill}`}
                         >
-                          {STATUS_LABELS[selectedBook.status]}
+                          <BookOpen className="h-6 w-6" strokeWidth={1.75} />
                         </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
-                          Início em {formatLocalDatePtBR(selectedBook.started_at)}
-                        </span>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.reading.badge}`}
+                          >
+                            {STATUS_LABELS[selectedBook.status]}
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            Início em {formatLocalDatePtBR(selectedBook.started_at)}
+                          </span>
+                        </div>
+                        <h2 className="mt-2 truncate text-lg font-semibold tracking-tight">
+                          {selectedBook.title}
+                        </h2>
+                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {selectedBook.author}
+                        </p>
                       </div>
-                      <h2 className="mt-2 truncate text-lg font-semibold tracking-tight">
-                        {selectedBook.title}
-                      </h2>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {selectedBook.author}
-                      </p>
                     </div>
 
                     <form
@@ -581,32 +606,50 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                 <div className="mt-4 space-y-2">
                   {books.map((book) => {
                     const isSelected = book.id === selectedBookId;
+                    const hasCover =
+                      Boolean(book.cover_url) && !failedCovers[book.cover_url!];
                     return (
                       <div
                         key={book.id}
-                        className={
+                        className={`flex items-center gap-2.5 rounded-xl ${
                           isSelected
-                            ? 'rounded-xl ring-1 ring-violet-400/70 dark:ring-violet-600/70'
+                            ? 'ring-1 ring-violet-400/70 dark:ring-violet-600/70'
                             : ''
-                        }
+                        }`}
                       >
-                        <EditableCard
-                          title={book.title}
-                          subtitle={book.author}
-                          badge={STATUS_LABELS[book.status]}
-                          value={`${book.current_page}/${book.total_pages} págs`}
-                          onEdit={() => {
-                            setSelectedBookId(book.id);
-                            setPageInput(String(book.current_page));
-                            const cachedQuotes = getCached<BookQuote[]>(
-                              `reading:quotes:${book.id}`
-                            );
-                            if (cachedQuotes) {
-                              setQuotes(cachedQuotes);
+                        {hasCover && (
+                          <img
+                            src={book.cover_url!}
+                            alt={`Capa de ${book.title}`}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedCovers((prev) => ({
+                                ...prev,
+                                [book.cover_url!]: true,
+                              }))
                             }
-                          }}
-                          onDelete={() => void handleDeleteBook(book.id)}
-                        />
+                            className="ml-2 h-12 w-8 shrink-0 rounded-md object-cover shadow-xs"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <EditableCard
+                            title={book.title}
+                            subtitle={book.author}
+                            badge={STATUS_LABELS[book.status]}
+                            value={`${book.current_page}/${book.total_pages} págs`}
+                            onEdit={() => {
+                              setSelectedBookId(book.id);
+                              setPageInput(String(book.current_page));
+                              const cachedQuotes = getCached<BookQuote[]>(
+                                `reading:quotes:${book.id}`
+                              );
+                              if (cachedQuotes) {
+                                setQuotes(cachedQuotes);
+                              }
+                            }}
+                            onDelete={() => void handleDeleteBook(book.id)}
+                          />
+                        </div>
                       </div>
                     );
                   })}
@@ -616,7 +659,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
           )}
 
           {composerOpen && (
-            <BookForm onClose={closeComposer} onSubmit={handleCreateBook} />
+            <BookForm token={token} onClose={closeComposer} onSubmit={handleCreateBook} />
           )}
         </>
       )}

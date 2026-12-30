@@ -1,5 +1,6 @@
 import type {
   Book,
+  BookCoverSearchResult,
   BookQuote,
   CreateBookQuoteRequest,
   CreateBookRequest,
@@ -7,6 +8,17 @@ import type {
   UpdateBookRequest,
 } from '@core-planner/shared-types';
 import { apiRequest } from '../../shared/api/http';
+
+export async function searchBookCoversApi(
+  token: string,
+  query: string
+): Promise<BookCoverSearchResult[]> {
+  const data = await apiRequest<{ results: BookCoverSearchResult[] }>(
+    `/reading/cover-search?q=${encodeURIComponent(query.trim())}`,
+    { token }
+  );
+  return data.results;
+}
 
 export async function fetchBooks(token: string): Promise<Book[]> {
   const data = await apiRequest<{ books: Book[] }>('/reading/books', { token });

@@ -16,6 +16,7 @@ interface BookRow {
   current_page: number;
   status: BookStatus;
   started_at: string;
+  cover_url: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -40,6 +41,7 @@ function toBook(row: BookRow): Book {
     current_page: Number(row.current_page),
     status: row.status,
     started_at: row.started_at,
+    cover_url: row.cover_url ?? null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -60,6 +62,7 @@ function toBookQuote(row: BookQuoteRow): BookQuote {
 const BOOK_COLUMNS = `
   id, user_id, title, author, total_pages, current_page, status,
   TO_CHAR(started_at, 'YYYY-MM-DD') AS started_at,
+  cover_url,
   created_at, updated_at
 `;
 
@@ -100,11 +103,12 @@ export async function createBookForUser(
     current_page: number;
     status: BookStatus;
     started_at: string;
+    cover_url: string | null;
   }
 ): Promise<Book> {
   const result = await pool.query<BookRow>(
-    `INSERT INTO books (user_id, title, author, total_pages, current_page, status, started_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::date)
+    `INSERT INTO books (user_id, title, author, total_pages, current_page, status, started_at, cover_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8)
      RETURNING ${BOOK_COLUMNS}`,
     [
       userId,
@@ -114,6 +118,7 @@ export async function createBookForUser(
       input.current_page,
       input.status,
       input.started_at,
+      input.cover_url,
     ]
   );
 
@@ -151,6 +156,10 @@ export async function updateBookForUser(
   if (input.started_at !== undefined) {
     values.push(input.started_at);
     sets.push(`started_at = $${values.length}::date`);
+  }
+  if (input.cover_url !== undefined) {
+    values.push(input.cover_url);
+    sets.push(`cover_url = $${values.length}`);
   }
 
   if (sets.length === 0) {

@@ -9,12 +9,45 @@ import {
   listBookQuotes,
   listBooks,
   ReadingError,
+  searchBookCovers,
   updateBook,
   updateBookQuote,
 } from './reading.service.js';
 
 const uuidSchema = z.string().uuid('Invalid identifier');
 const bookStatusSchema = z.enum(['reading', 'completed', 'paused']);
+
+const TRUSTED_BOOK_COVER_HOSTS = new Set([
+  'books.google.com',
+  'books.googleusercontent.com',
+  'covers.openlibrary.org',
+]);
+
+const bookCoverUrlSchema = z
+  .string()
+  .max(200_000, 'Capa excede o limite permitido.')
+  .refine((val) => {
+    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(val)) {
+      return true;
+    }
+    if (val.length > 600) return false;
+    try {
+      const parsed = new URL(val);
+      return (
+        parsed.protocol === 'https:' && TRUSTED_BOOK_COVER_HOSTS.has(parsed.hostname)
+      );
+    } catch {
+      return false;
+    }
+  }, 'URL de capa inválida. Use a busca integrada ou envie uma imagem PNG, JPEG ou WebP.');
+
+const coverSearchQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(2, 'Informe pelo menos 2 caracteres para buscar capas.')
+    .max(120, 'Termo de busca muito longo.'),
+});
 
 const createBookSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(160),
@@ -23,6 +56,7 @@ const createBookSchema = z.object({
   current_page: z.number().int().min(0).optional(),
   status: bookStatusSchema.optional(),
   started_at: z.string().trim().optional(),
+  cover_url: bookCoverUrlSchema.nullable().optional(),
 });
 
 const updateBookSchema = z.object({
@@ -32,6 +66,7 @@ const updateBookSchema = z.object({
   current_page: z.number().int().min(0).optional(),
   status: bookStatusSchema.optional(),
   started_at: z.string().trim().optional(),
+  cover_url: bookCoverUrlSchema.nullable().optional(),
 });
 
 const createQuoteSchema = z.object({
@@ -46,6 +81,22 @@ const updateQuoteSchema = z.object({
 });
 
 export async function readingRoutes(app: FastifyInstance): Promise<void> {
+  app.get(
+    '/reading/cover-search',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const parsed = coverSearchQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Termo de busca inválido.',
+        });
+      }
+      const results = await searchBookCovers(parsed.data.q);
+      return reply.code(200).send({ results });
+    }
+  );
+
   app.get('/reading/books', { preHandler: [authenticate] }, async (request, reply) => {
     const books = await listBooks(request.userId);
     return reply.code(200).send({ books });
