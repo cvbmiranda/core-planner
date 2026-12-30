@@ -269,10 +269,10 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
           </span>
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">
-              Alimentação &amp; Saúde
+              Saúde &amp; Bem-estar
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Cardápio semanal, jejum, hidratação, treinos e medicamentos.
+              Cardápio semanal, sono, jejum, hidratação, treinos e medicamentos.
             </p>
           </div>
         </div>

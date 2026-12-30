@@ -10,8 +10,8 @@ const FOCUS_OPTIONS: { id: OnboardingFocus; label: string; hint: string }[] = [
   { id: 'habits', label: 'Hábitos', hint: 'Checklist diário, rotina e consistência' },
   { id: 'finances', label: 'Finanças', hint: 'Receitas, despesas, categorias e saldo' },
   { id: 'shopping', label: 'Compras', hint: 'Listas de mercado agrupadas por categoria' },
-  { id: 'reading', label: 'Leitura', hint: 'Livro atual, ritmo e citações' },
-  { id: 'meals', label: 'Alimentação', hint: 'Cardápio semanal organizado por dia' },
+  { id: 'reading', label: 'Mídia & Lazer', hint: 'Livros, filmes, séries e jogos' },
+  { id: 'meals', label: 'Saúde', hint: 'Cardápio, sono, hidratação e treinos' },
   { id: 'personal', label: 'Pessoal', hint: 'Motivações, afirmações e frase do dia' },
 ];
 

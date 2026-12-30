@@ -76,8 +76,8 @@ const TOGGLEABLE_MODULES: Array<{ id: ToggleableModuleId; label: string }> = [
   { id: 'habits', label: 'Hábitos' },
   { id: 'finances', label: 'Finanças' },
   { id: 'shopping', label: 'Compras' },
-  { id: 'reading', label: 'Leitura' },
-  { id: 'meals', label: 'Alimentação' },
+  { id: 'reading', label: 'Mídia & Lazer' },
+  { id: 'meals', label: 'Saúde' },
   { id: 'personal', label: 'Pessoal' },
 ];
 

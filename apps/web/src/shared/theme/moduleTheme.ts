@@ -1,11 +1,11 @@
 import {
-  BookOpen,
   CheckCircle2,
+  HeartPulse,
   LayoutDashboard,
+  Library,
   ShoppingCart,
   Sparkles,
   UserCircle,
-  UtensilsCrossed,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -80,8 +80,8 @@ export const MODULE_THEMES: Record<NavSection, ModuleTheme> = {
     cardHoverBorder: 'hover:border-amber-300 dark:hover:border-amber-700',
   },
   reading: {
-    label: 'Leitura',
-    icon: BookOpen,
+    label: 'Mídia & Lazer',
+    icon: Library,
     accentBg: 'bg-violet-600 dark:bg-violet-500',
     accentText: 'text-violet-600 dark:text-violet-400',
     navActive: 'bg-violet-600 text-white dark:bg-violet-500',
@@ -93,8 +93,8 @@ export const MODULE_THEMES: Record<NavSection, ModuleTheme> = {
     cardHoverBorder: 'hover:border-violet-300 dark:hover:border-violet-700',
   },
   meals: {
-    label: 'Alimentação',
-    icon: UtensilsCrossed,
+    label: 'Saúde',
+    icon: HeartPulse,
     accentBg: 'bg-orange-600 dark:bg-orange-500',
     accentText: 'text-orange-600 dark:text-orange-400',
     navActive: 'bg-orange-600 text-white dark:bg-orange-500',

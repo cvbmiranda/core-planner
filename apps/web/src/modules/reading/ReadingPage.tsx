@@ -312,9 +312,10 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
             <ReadingIcon className="h-5 w-5" strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Leitura &amp; Mídia</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Mídia &amp; Lazer</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Acompanhe livros, filmes e jogos/campanhas com progresso e avaliação.
+              Acompanhe livros, filmes, séries e jogos/campanhas com progresso e
+              avaliação.
             </p>
           </div>
         </div>

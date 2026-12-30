@@ -32,8 +32,8 @@ const MODULE_OPTIONS: Array<{ value: ReminderModule; label: string }> = [
   { value: 'habits', label: 'Hábitos' },
   { value: 'finances', label: 'Finanças' },
   { value: 'shopping', label: 'Compras' },
-  { value: 'meals', label: 'Alimentação' },
-  { value: 'reading', label: 'Leitura' },
+  { value: 'meals', label: 'Saúde' },
+  { value: 'reading', label: 'Mídia & Lazer' },
   { value: 'personal', label: 'Pessoal' },
 ];
 

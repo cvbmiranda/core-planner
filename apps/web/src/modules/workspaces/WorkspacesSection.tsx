@@ -31,10 +31,10 @@ import {
 
 const SHAREABLE_MODULE_LABELS: Array<{ id: ShareableModuleId; label: string }> = [
   { id: 'shopping', label: 'Compras' },
-  { id: 'meals', label: 'Alimentação' },
+  { id: 'meals', label: 'Saúde' },
   { id: 'finances', label: 'Finanças' },
   { id: 'habits', label: 'Hábitos' },
-  { id: 'reading', label: 'Leitura' },
+  { id: 'reading', label: 'Mídia & Lazer' },
 ];
 
 interface WorkspacesSectionProps {

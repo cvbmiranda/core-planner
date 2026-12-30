@@ -27,8 +27,8 @@ const PRIMARY_ITEMS: NavItem[] = [
 ];
 
 const SECONDARY_ITEMS: NavItem[] = [
-  { id: 'reading', label: 'Leitura' },
-  { id: 'meals', label: 'Alimentação' },
+  { id: 'reading', label: 'Mídia & Lazer' },
+  { id: 'meals', label: 'Saúde' },
   { id: 'personal', label: 'Pessoal' },
   { id: 'account', label: 'Conta' },
 ];

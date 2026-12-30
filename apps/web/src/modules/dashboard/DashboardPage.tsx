@@ -945,7 +945,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                       />
                     </span>
                     <h2 className="truncate text-base font-semibold tracking-tight">
-                      Leitura
+                      Mídia &amp; Lazer
                     </h2>
                   </div>
                   <span
@@ -996,7 +996,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                 <span>
                   {!snapshot.reading.data?.currentBook
                     ? 'Adicionar livro'
-                    : 'Abrir Leitura'}
+                    : 'Abrir Mídia & Lazer'}
                 </span>
                 <ArrowRight
                   className="h-3.5 w-3.5"
@@ -1023,13 +1023,13 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                       />
                     </span>
                     <h2 className="truncate text-base font-semibold tracking-tight">
-                      Alimentação
+                      Saúde
                     </h2>
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.meals.badge}`}
                   >
-                    Cardápio
+                    Bem-estar
                   </span>
                 </div>
 
@@ -1097,7 +1097,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                 <span>
                   {snapshot.meals.data?.todayMeals.length === 0
                     ? 'Montar cardápio'
-                    : 'Abrir Alimentação'}
+                    : 'Abrir Saúde'}
                 </span>
                 <ArrowRight
                   className="h-3.5 w-3.5"
