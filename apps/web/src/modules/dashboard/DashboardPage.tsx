@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CalendarDays } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type {
   Book,
   CreateReminderRequest,
@@ -24,8 +24,6 @@ import {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
   addLocalDays,
-  formatLocalDatePtBR,
-  formatMonthPtBR,
   getActiveTimeZone,
   getDayOfWeekFromKey,
   getLocalTodayKey,
@@ -72,6 +70,7 @@ import {
 } from '../wellness/wellness.api';
 import { RemindersCard } from '../automation/RemindersCard';
 import { IntegrationsHubCard } from '../integrations/IntegrationsHubCard';
+import { GreetingHeader } from './GreetingHeader';
 import { TodayActionHub } from './TodayActionHub';
 
 interface CardSlot<T> {
@@ -136,11 +135,17 @@ function isUnauthorizedReason(reason: unknown): boolean {
 
 interface DashboardPageProps {
   token: string;
+  userName?: string | null;
   onNavigate: (section: NavSection) => void;
   onUnauthorized: () => void;
 }
 
-export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPageProps) {
+export function DashboardPage({
+  token,
+  userName,
+  onNavigate,
+  onUnauthorized,
+}: DashboardPageProps) {
   const activeTimeZone = getActiveTimeZone();
   const todayKey = getLocalTodayKey();
   const currentMonth = todayKey.slice(0, 7);
@@ -669,24 +674,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight">Visão Geral</h1>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
-            <CalendarDays
-              className="h-4 w-4 shrink-0"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>{formatLocalDatePtBR(todayKey)}</span>
-          </p>
-        </div>
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-semibold ${MODULE_THEMES.home.badge}`}
-        >
-          {formatMonthPtBR(currentMonth)}
-        </span>
-      </div>
+      <GreetingHeader token={token} userName={userName} todayKey={todayKey} />
 
       {loading && !snapshot ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">

@@ -610,6 +610,7 @@ export function App() {
         {effectiveSection === 'home' ? (
           <DashboardPage
             token={token}
+            userName={user?.name}
             onNavigate={setSection}
             onUnauthorized={clearClientSession}
           />

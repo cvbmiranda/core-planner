@@ -18,6 +18,7 @@ import {
   SpotifyControlError,
   verifySpotifyOAuthState,
 } from './spotify.service.js';
+import { getWeatherInfo } from './weather.service.js';
 
 const topicEnum = z.enum(
   ALLOWED_NEWS_TOPICS as [
@@ -181,6 +182,41 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const feed = await getNewsFeedForUser(request.userId);
       return reply.code(200).send({ feed });
+    }
+  );
+
+  // Weather (Open-Meteo, no API key required)
+  app.get(
+    '/integrations/weather',
+    {
+      preHandler: [authenticate],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
+    },
+    async (request, reply) => {
+      const query = request.query as { lat?: string; lon?: string; city?: string };
+      const latNum = query.lat !== undefined ? Number(query.lat) : undefined;
+      const lonNum = query.lon !== undefined ? Number(query.lon) : undefined;
+      const validCoords =
+        latNum !== undefined &&
+        lonNum !== undefined &&
+        Number.isFinite(latNum) &&
+        Number.isFinite(lonNum) &&
+        latNum >= -90 &&
+        latNum <= 90 &&
+        lonNum >= -180 &&
+        lonNum <= 180;
+
+      const weather = await getWeatherInfo({
+        lat: validCoords ? latNum : undefined,
+        lon: validCoords ? lonNum : undefined,
+        city: query.city?.trim().slice(0, 80),
+      });
+      return reply.code(200).send({ weather });
     }
   );
 }

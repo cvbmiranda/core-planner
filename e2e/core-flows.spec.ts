@@ -7,7 +7,9 @@ const TEST_PASSWORD = 'e2e-password-123';
 async function skipOnboardingIfShown(page: Page) {
   await expect(page.getByRole('button', { name: 'Pular agora' })).toBeVisible();
   await page.getByRole('button', { name: 'Pular agora' }).click();
-  await expect(page.getByRole('heading', { name: /Início|Visão Geral/i })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /Início|Visão Geral|Bom dia|Boa tarde|Boa noite/i })
+  ).toBeVisible();
 }
 
 async function loginAndSkipOnboarding(page: Page, email: string, password: string) {
