@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { BookOpen, Check, ImagePlus, Loader2, Search, Trash2, X } from 'lucide-react';
 import type {
+  Book,
   BookCoverSearchResult,
+  BookStatus,
   CreateBookRequest,
 } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
@@ -11,17 +13,26 @@ import { searchBookCoversApi } from './reading.api';
 
 interface BookFormProps {
   token: string;
+  initialBook?: Book | null;
   onClose: () => void;
   onSubmit: (payload: CreateBookRequest) => Promise<void>;
 }
 
-export function BookForm({ token, onClose, onSubmit }: BookFormProps) {
-  const [title, setTitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [totalPages, setTotalPages] = useState('');
-  const [currentPage, setCurrentPage] = useState('0');
-  const [startedAt, setStartedAt] = useState<string>(getLocalTodayKey);
-  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+export function BookForm({ token, initialBook, onClose, onSubmit }: BookFormProps) {
+  const isEditing = Boolean(initialBook);
+  const [title, setTitle] = useState(initialBook?.title ?? '');
+  const [author, setAuthor] = useState(initialBook?.author ?? '');
+  const [totalPages, setTotalPages] = useState(
+    initialBook ? String(initialBook.total_pages) : ''
+  );
+  const [currentPage, setCurrentPage] = useState(
+    initialBook ? String(initialBook.current_page) : '0'
+  );
+  const [status, setStatus] = useState<BookStatus>(initialBook?.status ?? 'reading');
+  const [startedAt, setStartedAt] = useState<string>(
+    initialBook?.started_at ?? getLocalTodayKey()
+  );
+  const [coverUrl, setCoverUrl] = useState<string | null>(initialBook?.cover_url ?? null);
   const [searchingCovers, setSearchingCovers] = useState(false);
   const [coverResults, setCoverResults] = useState<BookCoverSearchResult[]>([]);
   const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
@@ -131,6 +142,7 @@ export function BookForm({ token, onClose, onSubmit }: BookFormProps) {
         current_page: current,
         started_at: startedAt,
         cover_url: coverUrl,
+        ...(isEditing ? { status } : {}),
       });
       onClose();
     } catch (err: unknown) {
@@ -166,10 +178,12 @@ export function BookForm({ token, onClose, onSubmit }: BookFormProps) {
                 id="book-modal-title"
                 className="text-base font-semibold tracking-tight"
               >
-                Novo Livro
+                {isEditing ? 'Editar Livro' : 'Novo Livro'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Cadastre uma leitura para acompanhar progresso, ritmo e citações.
+                {isEditing
+                  ? 'Atualize título, autor, capa, status ou total de páginas.'
+                  : 'Cadastre uma leitura para acompanhar progresso, ritmo e citações.'}
               </p>
             </div>
           </div>
@@ -393,6 +407,27 @@ export function BookForm({ token, onClose, onSubmit }: BookFormProps) {
             </div>
           </div>
 
+          {isEditing && (
+            <div>
+              <label
+                htmlFor="book-status"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Status
+              </label>
+              <select
+                id="book-status"
+                value={status}
+                onChange={(event) => setStatus(event.target.value as BookStatus)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="reading">Lendo</option>
+                <option value="paused">Pausado</option>
+                <option value="completed">Concluído</option>
+              </select>
+            </div>
+          )}
+
           {error && (
             <p
               role="alert"
@@ -416,7 +451,11 @@ export function BookForm({ token, onClose, onSubmit }: BookFormProps) {
               disabled={submitting}
               className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-400"
             >
-              {submitting ? 'Salvando...' : 'Adicionar livro'}
+              {submitting
+                ? 'Salvando...'
+                : isEditing
+                  ? 'Salvar alterações'
+                  : 'Adicionar livro'}
             </button>
           </div>
         </form>

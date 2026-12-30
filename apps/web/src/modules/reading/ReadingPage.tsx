@@ -7,6 +7,7 @@ import {
   Gamepad2,
   Gauge,
   Library,
+  Pencil,
   Plus,
 } from 'lucide-react';
 import type {
@@ -126,17 +127,26 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
-  // Accessible book composer modal state + focus restoration
+  // Accessible book composer modal state (create or edit) + focus restoration
   const [composerOpen, setComposerOpen] = useState(false);
+  const [editingBook, setEditingBook] = useState<Book | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const openComposer = (triggerElement: HTMLButtonElement | null) => {
     lastTriggerRef.current = triggerElement;
+    setEditingBook(null);
+    setComposerOpen(true);
+  };
+
+  const openEditBook = (book: Book, triggerElement: HTMLButtonElement | null) => {
+    lastTriggerRef.current = triggerElement;
+    setEditingBook(book);
     setComposerOpen(true);
   };
 
   const closeComposer = useCallback(() => {
     setComposerOpen(false);
+    setEditingBook(null);
     requestAnimationFrame(() => {
       lastTriggerRef.current?.focus();
     });
@@ -215,7 +225,17 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
     };
   }, [token, activeBookId, handleApiError]);
 
-  const handleCreateBook = async (payload: CreateBookRequest) => {
+  const handleSaveBook = async (payload: CreateBookRequest) => {
+    if (editingBook) {
+      const updated = await updateBookApi(token, editingBook.id, payload);
+      setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      if (selectedBookId === updated.id) {
+        setPageInput(String(updated.current_page));
+      }
+      invalidateCachePrefix('reading:');
+      invalidateCachePrefix('dashboard:');
+      return;
+    }
     const created = await createBookApi(token, payload);
     setBooks((prev) => [created, ...prev]);
     setSelectedBookId(created.id);
@@ -456,6 +476,16 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
                           <span className="text-xs text-slate-500 dark:text-slate-400">
                             Início em {formatLocalDatePtBR(selectedBook.started_at)}
                           </span>
+                          <button
+                            type="button"
+                            onClick={(event) =>
+                              openEditBook(selectedBook, event.currentTarget)
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                          >
+                            <Pencil className="h-3 w-3" strokeWidth={1.75} />
+                            Editar
+                          </button>
                         </div>
                         <h2 className="mt-2 truncate text-lg font-semibold tracking-tight">
                           {selectedBook.title}
@@ -661,7 +691,12 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
           )}
 
           {composerOpen && (
-            <BookForm token={token} onClose={closeComposer} onSubmit={handleCreateBook} />
+            <BookForm
+              token={token}
+              initialBook={editingBook}
+              onClose={closeComposer}
+              onSubmit={handleSaveBook}
+            />
           )}
         </>
       )}

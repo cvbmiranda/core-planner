@@ -12,6 +12,7 @@ import {
   Gamepad2,
   ImagePlus,
   Loader2,
+  Pencil,
   Plus,
   Search,
   Star,
@@ -138,8 +139,9 @@ export function MediaLibraryPanel({
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
-  // Modal state
+  // Modal state (create or edit)
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<MediaItem | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState('');
@@ -160,7 +162,7 @@ export function MediaLibraryPanel({
   const [coverResults, setCoverResults] = useState<MediaCoverSearchResult[]>([]);
   const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
 
-  const resetModalFields = useCallback((targetKind: MediaKind) => {
+  const resetModalFields = (targetKind: MediaKind) => {
     const defaults = KIND_DEFAULTS[targetKind];
     setTitle('');
     setSubtitle('');
@@ -175,7 +177,7 @@ export function MediaLibraryPanel({
     setNotes('');
     setCoverResults([]);
     setSearchFeedback(null);
-  }, []);
+  };
 
   const handleSwitchKind = (nextKind: MediaKind) => {
     if (nextKind === activeKind) return;
@@ -189,7 +191,30 @@ export function MediaLibraryPanel({
 
   const openModal = (trigger: HTMLButtonElement | null) => {
     lastTriggerRef.current = trigger;
+    setEditingItem(null);
     resetModalFields(activeKind);
+    setModalOpen(true);
+    requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+    });
+  };
+
+  const openEditModal = (item: MediaItem, trigger: HTMLButtonElement | null) => {
+    lastTriggerRef.current = trigger;
+    setEditingItem(item);
+    setTitle(item.title);
+    setSubtitle(item.subtitle ?? '');
+    setStatus(item.status);
+    setProgressCurrent(String(item.progress_current));
+    setProgressTotal(String(item.progress_total));
+    setProgressUnit(item.progress_unit);
+    setSeasonNumber(item.season_number !== null ? String(item.season_number) : '1');
+    setEpisodeMinutes(item.episode_minutes !== null ? String(item.episode_minutes) : '');
+    setRating(item.rating !== null ? String(item.rating) : '');
+    setCoverImage(item.cover_image_url);
+    setNotes(item.notes ?? '');
+    setCoverResults([]);
+    setSearchFeedback(null);
     setModalOpen(true);
     requestAnimationFrame(() => {
       titleInputRef.current?.focus();
@@ -198,6 +223,7 @@ export function MediaLibraryPanel({
 
   const closeModal = useCallback(() => {
     setModalOpen(false);
+    setEditingItem(null);
     requestAnimationFrame(() => {
       lastTriggerRef.current?.focus();
     });
@@ -321,8 +347,7 @@ export function MediaLibraryPanel({
           ? Math.max(0, Math.trunc(Number(episodeMinutes)))
           : null;
 
-      const created = await createMediaItemApi(token, {
-        kind: activeKind,
+      const payload = {
         title: trimmed,
         subtitle: subtitle.trim() || null,
         status,
@@ -340,8 +365,18 @@ export function MediaLibraryPanel({
         rating: rating ? Number(rating) : null,
         cover_image_url: coverImage,
         notes: notes.trim() || null,
-      });
-      setItems((prev) => [created, ...prev]);
+      };
+
+      if (editingItem) {
+        const updated = await updateMediaItemApi(token, editingItem.id, payload);
+        setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      } else {
+        const created = await createMediaItemApi(token, {
+          kind: activeKind,
+          ...payload,
+        });
+        setItems((prev) => [created, ...prev]);
+      }
       invalidateCachePrefix('media:');
       resetModalFields(activeKind);
       closeModal();
@@ -594,15 +629,28 @@ export function MediaLibraryPanel({
                         <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {item.title}
                         </h3>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleDelete(item.id)}
-                          aria-label={`Excluir ${item.title}`}
-                          className="shrink-0 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        </button>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={(e) => openEditModal(item, e.currentTarget)}
+                            aria-label={`Editar ${item.title}`}
+                            title="Editar"
+                            className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          >
+                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDelete(item.id)}
+                            aria-label={`Excluir ${item.title}`}
+                            title="Excluir"
+                            className="rounded p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                        </div>
                       </div>
                       {item.subtitle && (
                         <p className="truncate text-xs text-slate-500 dark:text-slate-400">
@@ -711,7 +759,7 @@ export function MediaLibraryPanel({
                   <Icon className="h-4 w-4" strokeWidth={1.75} />
                 </span>
                 <h2 id="media-modal-title" className="text-base font-semibold">
-                  {meta.modalTitle}
+                  {editingItem ? `Editar ${meta.singular}` : meta.modalTitle}
                 </h2>
               </div>
               <button
@@ -1135,7 +1183,7 @@ export function MediaLibraryPanel({
                   disabled={saving}
                   className="min-h-10 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50 dark:bg-violet-500"
                 >
-                  {saving ? 'Salvando...' : 'Salvar'}
+                  {saving ? 'Salvando...' : editingItem ? 'Salvar alterações' : 'Salvar'}
                 </button>
               </div>
             </form>
