@@ -7,7 +7,7 @@ import type {
   SpiritualityDailyPassage,
   SpiritualityEntry,
   SpiritualitySettings,
-  SpiritualityTradition,
+  UpdateSpiritualitySettingsRequest,
 } from '@core-planner/shared-types';
 import { apiRequest } from '../../shared/api/http';
 
@@ -86,14 +86,14 @@ export async function fetchSpiritualitySettings(
 
 export async function updateSpiritualitySettingsApi(
   token: string,
-  tradition: SpiritualityTradition
+  input: UpdateSpiritualitySettingsRequest
 ): Promise<SpiritualitySettings> {
   const data = await apiRequest<{ settings: SpiritualitySettings }>(
     '/spirituality/settings',
     {
       method: 'PUT',
       token,
-      body: JSON.stringify({ tradition }),
+      body: JSON.stringify(input),
     }
   );
   return data.settings;

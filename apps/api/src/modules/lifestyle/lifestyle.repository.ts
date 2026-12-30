@@ -9,8 +9,10 @@ import type {
   SpiritualityEntry,
   SpiritualitySettings,
   SpiritualityTradition,
+  UpdateSpiritualitySettingsRequest,
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
+import { PASSAGES_BY_TRADITION } from './spirituality-passages.js';
 
 interface LanguageProfileRow {
   id: string;
@@ -39,6 +41,8 @@ interface LanguageEntryRow {
 interface SpiritualitySettingsRow {
   user_id: string;
   tradition: SpiritualityTradition;
+  focus_theme: string | null;
+  preferred_time: string | null;
   updated_at: Date;
 }
 
@@ -49,96 +53,10 @@ interface SpiritualityEntryRow {
   reference: string;
   passage: string;
   reflection: string | null;
+  intention: string | null;
+  action_step: string | null;
   created_at: Date;
 }
-
-const PASSAGES_BY_TRADITION: Record<
-  SpiritualityTradition,
-  Array<{ reference: string; passage: string }>
-> = {
-  christian: [
-    {
-      reference: 'Provérbios 16:3',
-      passage:
-        'Consagre ao Senhor tudo o que você faz, e os seus planos serão bem-sucedidos.',
-    },
-    {
-      reference: 'Filipenses 4:13',
-      passage: 'Tudo posso naquele que me fortalece.',
-    },
-    {
-      reference: 'Salmos 23:1',
-      passage: 'O Senhor é o meu pastor; de nada terei falta.',
-    },
-  ],
-  islamic: [
-    {
-      reference: 'Alcorão 94:5-6',
-      passage: 'Em verdade, com a dificuldade vem a facilidade.',
-    },
-    {
-      reference: 'Alcorão 2:286',
-      passage: 'Deus não impõe a nenhuma alma carga superior às suas forças.',
-    },
-  ],
-  jewish: [
-    {
-      reference: 'Pirkei Avot 2:16',
-      passage:
-        'Não cabe a você concluir toda a obra, mas tampouco é livre para desistir dela.',
-    },
-    {
-      reference: 'Salmos 118:24',
-      passage: 'Este é o dia que o Senhor fez; alegremo-nos e regozijemo-nos nele.',
-    },
-  ],
-  buddhist: [
-    {
-      reference: 'Dhammapada 1',
-      passage:
-        'A mente precede todas as ações; quando agimos com clareza, a paz nos acompanha.',
-    },
-    {
-      reference: 'Dhammapada 183',
-      passage:
-        'Evitar o mal, cultivar o bem e purificar a própria mente é o caminho da serenidade.',
-    },
-  ],
-  spiritist: [
-    {
-      reference: 'O Evangelho Segundo o Espiritismo',
-      passage:
-        'Fora da caridade não há salvação; a benevolência diária transforma o caminho.',
-    },
-    {
-      reference: 'O Livro dos Espíritos',
-      passage:
-        'O trabalho útil e o esforço constante são instrumentos de progresso moral.',
-    },
-  ],
-  stoic: [
-    {
-      reference: 'Marco Aurélio — Meditações',
-      passage:
-        'Você tem poder sobre sua mente, não sobre eventos externos. Perceba isso e encontrará força.',
-    },
-    {
-      reference: 'Sêneca — Cartas a Lucílio',
-      passage: 'Não é que temos pouco tempo, mas sim que desperdiçamos muito dele.',
-    },
-  ],
-  universal: [
-    {
-      reference: 'Reflexão diária',
-      passage:
-        'Pequenos passos conscientes repetidos todos os dias constroem uma vida serena e consistente.',
-    },
-    {
-      reference: 'Reflexão diária',
-      passage: 'A gratidão pelo presente abre espaço para decisões mais calmas e sábias.',
-    },
-  ],
-};
 
 function toLanguageProfile(row: LanguageProfileRow): LanguageProfile {
   return {
@@ -176,6 +94,8 @@ function toSpiritualityEntry(row: SpiritualityEntryRow): SpiritualityEntry {
     reference: row.reference,
     passage: row.passage,
     reflection: row.reflection,
+    intention: row.intention,
+    action_step: row.action_step,
     created_at: row.created_at.toISOString(),
   };
 }
@@ -298,35 +218,54 @@ export async function getSpiritualitySettingsForUser(
   userId: string
 ): Promise<SpiritualitySettings> {
   const result = await pool.query<SpiritualitySettingsRow>(
-    `SELECT user_id, tradition, updated_at FROM spirituality_settings WHERE user_id = $1`,
+    `SELECT user_id, tradition, focus_theme, preferred_time, updated_at
+     FROM spirituality_settings
+     WHERE user_id = $1`,
     [userId]
   );
   if (!result.rows[0]) {
     return {
       tradition: 'universal',
-      updated_at: new Date().toISOString(),
+      configured: false,
+      focus_theme: null,
+      preferred_time: null,
+      updated_at: new Date(0).toISOString(),
     };
   }
   return {
     tradition: result.rows[0].tradition,
+    configured: true,
+    focus_theme: result.rows[0].focus_theme,
+    preferred_time: result.rows[0].preferred_time,
     updated_at: result.rows[0].updated_at.toISOString(),
   };
 }
 
 export async function upsertSpiritualitySettingsForUser(
   userId: string,
-  tradition: SpiritualityTradition
+  input: UpdateSpiritualitySettingsRequest
 ): Promise<SpiritualitySettings> {
   const result = await pool.query<SpiritualitySettingsRow>(
-    `INSERT INTO spirituality_settings (user_id, tradition)
-     VALUES ($1, $2)
+    `INSERT INTO spirituality_settings (user_id, tradition, focus_theme, preferred_time)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (user_id)
-     DO UPDATE SET tradition = EXCLUDED.tradition, updated_at = NOW()
-     RETURNING user_id, tradition, updated_at`,
-    [userId, tradition]
+     DO UPDATE SET tradition = EXCLUDED.tradition,
+                   focus_theme = EXCLUDED.focus_theme,
+                   preferred_time = EXCLUDED.preferred_time,
+                   updated_at = NOW()
+     RETURNING user_id, tradition, focus_theme, preferred_time, updated_at`,
+    [
+      userId,
+      input.tradition,
+      input.focus_theme ? input.focus_theme.trim() || null : null,
+      input.preferred_time ? input.preferred_time.trim() || null : null,
+    ]
   );
   return {
     tradition: result.rows[0].tradition,
+    configured: true,
+    focus_theme: result.rows[0].focus_theme,
+    preferred_time: result.rows[0].preferred_time,
     updated_at: result.rows[0].updated_at.toISOString(),
   };
 }
@@ -336,16 +275,19 @@ export function getDailyPassageForDate(
   tradition: SpiritualityTradition
 ): SpiritualityDailyPassage {
   const list = PASSAGES_BY_TRADITION[tradition] ?? PASSAGES_BY_TRADITION.universal;
-  let hash = 0;
-  for (let i = 0; i < date.length; i += 1) {
-    hash = (hash * 31 + date.charCodeAt(i)) >>> 0;
-  }
-  const chosen = list[hash % list.length];
+  const [y, m, d] = date.split('-').map(Number);
+  const dayNumber =
+    Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)
+      ? Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)
+      : 0;
+  const index = ((dayNumber % list.length) + list.length) % list.length;
+  const chosen = list[index];
   return {
     date,
     tradition,
     reference: chosen.reference,
     passage: chosen.passage,
+    prompt: chosen.prompt,
   };
 }
 
@@ -355,7 +297,7 @@ export async function findSpiritualityEntriesByUser(
   const result = await pool.query<SpiritualityEntryRow>(
     `SELECT id, user_id,
             TO_CHAR(entry_date, 'YYYY-MM-DD') AS entry_date,
-            reference, passage, reflection, created_at
+            reference, passage, reflection, intention, action_step, created_at
      FROM spirituality_entries
      WHERE user_id = $1
      ORDER BY entry_date DESC, created_at DESC`,
@@ -369,17 +311,21 @@ export async function createSpiritualityEntryForUser(
   input: CreateSpiritualityEntryRequest
 ): Promise<SpiritualityEntry> {
   const result = await pool.query<SpiritualityEntryRow>(
-    `INSERT INTO spirituality_entries (user_id, entry_date, reference, passage, reflection)
-     VALUES ($1, $2::date, $3, $4, $5)
+    `INSERT INTO spirituality_entries (
+       user_id, entry_date, reference, passage, reflection, intention, action_step
+     )
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7)
      RETURNING id, user_id,
                TO_CHAR(entry_date, 'YYYY-MM-DD') AS entry_date,
-               reference, passage, reflection, created_at`,
+               reference, passage, reflection, intention, action_step, created_at`,
     [
       userId,
       input.entry_date,
       input.reference.trim(),
       input.passage.trim(),
       input.reflection ? input.reflection.trim() || null : null,
+      input.intention ? input.intention.trim() || null : null,
+      input.action_step ? input.action_step.trim() || null : null,
     ]
   );
   return toSpiritualityEntry(result.rows[0]);

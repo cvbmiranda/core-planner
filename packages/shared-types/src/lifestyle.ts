@@ -46,7 +46,16 @@ export type SpiritualityTradition =
 
 export interface SpiritualitySettings {
   tradition: SpiritualityTradition;
+  configured: boolean;
+  focus_theme: string | null;
+  preferred_time: string | null;
   updated_at: string;
+}
+
+export interface UpdateSpiritualitySettingsRequest {
+  tradition: SpiritualityTradition;
+  focus_theme?: string | null;
+  preferred_time?: string | null;
 }
 
 export interface SpiritualityDailyPassage {
@@ -54,6 +63,7 @@ export interface SpiritualityDailyPassage {
   tradition: SpiritualityTradition;
   reference: string;
   passage: string;
+  prompt: string;
 }
 
 export interface SpiritualityEntry {
@@ -64,6 +74,8 @@ export interface SpiritualityEntry {
   reference: string;
   passage: string;
   reflection: string | null;
+  intention: string | null;
+  action_step: string | null;
   created_at: string;
 }
 
@@ -72,6 +84,8 @@ export interface CreateSpiritualityEntryRequest {
   reference: string;
   passage: string;
   reflection?: string | null;
+  intention?: string | null;
+  action_step?: string | null;
 }
 
 export interface SpotifyNowPlaying {

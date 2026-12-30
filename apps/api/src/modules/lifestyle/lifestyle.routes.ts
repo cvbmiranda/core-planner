@@ -47,13 +47,22 @@ const traditionSchema = z.enum([
 
 const updateSpiritualitySettingsSchema = z.object({
   tradition: traditionSchema,
+  focus_theme: z.string().trim().max(80).nullable().optional(),
+  preferred_time: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Horário inválido (use HH:MM).')
+    .nullable()
+    .optional(),
 });
 
 const createSpiritualityEntrySchema = z.object({
   entry_date: z.string().trim().min(1),
   reference: z.string().trim().min(1, 'Referência é obrigatória.').max(120),
   passage: z.string().trim().min(1, 'Trecho é obrigatório.').max(600),
-  reflection: z.string().trim().max(600).nullable().optional(),
+  reflection: z.string().trim().max(1200).nullable().optional(),
+  intention: z.string().trim().max(600).nullable().optional(),
+  action_step: z.string().trim().max(400).nullable().optional(),
 });
 
 export async function lifestyleRoutes(app: FastifyInstance): Promise<void> {
@@ -192,7 +201,7 @@ export async function lifestyleRoutes(app: FastifyInstance): Promise<void> {
       }
       const settings = await upsertSpiritualitySettingsForUser(
         request.userId,
-        parsed.data.tradition
+        parsed.data
       );
       return reply.code(200).send({ settings });
     }
