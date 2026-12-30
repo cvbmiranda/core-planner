@@ -8,6 +8,7 @@ import {
 } from '../../shared/cache/memoryCache';
 import {
   addLocalDays,
+  formatLocalDatePtBR,
   getActiveTimeZone,
   getLocalTodayKey,
   parseLocalDateKey,
@@ -58,25 +59,44 @@ export function SleepTrackerCard({
   onLogsLoaded,
 }: SleepTrackerCardProps) {
   const todayKey = getLocalTodayKey();
+  const yesterdayKey = addLocalDays(todayKey, -1);
   const tz = getActiveTimeZone();
   const cacheKey = `wellness:sleep:${todayKey}:${tz}`;
 
   const cached = getCached<DailyHealthLog[]>(cacheKey);
   const [logs, setLogs] = useState<DailyHealthLog[]>(() => cached ?? []);
-  const todayLog = logs.find((l) => l.log_date === todayKey) ?? null;
+  const [selectedDate, setSelectedDate] = useState<string>(yesterdayKey);
+  const selectedLog = logs.find((l) => l.log_date === selectedDate) ?? null;
 
   const [hoursInput, setHoursInput] = useState<string>(() =>
-    todayLog && todayLog.sleep_minutes > 0
-      ? (todayLog.sleep_minutes / 60).toFixed(1).replace(/\.0$/, '')
+    selectedLog && selectedLog.sleep_minutes > 0
+      ? (selectedLog.sleep_minutes / 60).toFixed(1).replace(/\.0$/, '')
       : ''
   );
   const [goalHoursInput, setGoalHoursInput] = useState<string>(() =>
-    String(Math.round((todayLog?.sleep_goal_minutes ?? 480) / 60))
+    String(Math.round((selectedLog?.sleep_goal_minutes ?? 480) / 60))
   );
   const [bedtime, setBedtime] = useState('23:00');
   const [waketime, setWaketime] = useState('07:00');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectDateAndSyncInputs = (
+    dateKey: string,
+    sourceLogs: DailyHealthLog[] = logs
+  ) => {
+    setSelectedDate(dateKey);
+    const match = sourceLogs.find((l) => l.log_date === dateKey);
+    setHoursInput(
+      match && match.sleep_minutes > 0
+        ? (match.sleep_minutes / 60).toFixed(1).replace(/\.0$/, '')
+        : ''
+    );
+    if (match?.sleep_goal_minutes) {
+      setGoalHoursInput(String(Math.round(match.sleep_goal_minutes / 60)));
+    }
+    setError(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +106,7 @@ export function SleepTrackerCard({
         setCached(cacheKey, loaded);
         setLogs(loaded);
         onLogsLoaded?.(loaded);
-        const current = loaded.find((l) => l.log_date === todayKey);
+        const current = loaded.find((l) => l.log_date === yesterdayKey);
         if (current) {
           if (current.sleep_minutes > 0) {
             setHoursInput((current.sleep_minutes / 60).toFixed(1).replace(/\.0$/, ''));
@@ -106,7 +126,7 @@ export function SleepTrackerCard({
     return () => {
       cancelled = true;
     };
-  }, [token, todayKey, cacheKey, onUnauthorized, onLogsLoaded]);
+  }, [token, yesterdayKey, cacheKey, onUnauthorized, onLogsLoaded]);
 
   const applyBedWakeCalc = (nextBed: string, nextWake: string) => {
     const computed = calcHoursFromBedWake(nextBed, nextWake);
@@ -141,7 +161,7 @@ export function SleepTrackerCard({
     setSaving(true);
     setError(null);
     try {
-      const saved = await upsertSleepLogApi(token, todayKey, {
+      const saved = await upsertSleepLogApi(token, selectedDate, {
         sleep_minutes: sleepMinutes,
         sleep_goal_minutes: goalMinutes,
       });
@@ -167,15 +187,15 @@ export function SleepTrackerCard({
     }
   };
 
-  const currentMinutes = todayLog?.sleep_minutes ?? 0;
-  const currentGoalMinutes = todayLog?.sleep_goal_minutes ?? 480;
+  const currentMinutes = selectedLog?.sleep_minutes ?? 0;
+  const currentGoalMinutes = selectedLog?.sleep_goal_minutes ?? 480;
   const pct =
     currentGoalMinutes > 0
       ? Math.min(100, Math.round((currentMinutes / currentGoalMinutes) * 100))
       : 0;
-  const metToday = currentMinutes >= currentGoalMinutes && currentGoalMinutes > 0;
+  const metSelected = currentMinutes >= currentGoalMinutes && currentGoalMinutes > 0;
 
-  // Last 7 days chart + stats
+  // Last 7 completed nights (ending yesterday)
   const byDate = new Map(logs.map((l) => [l.log_date, l]));
   const last7Days: Array<{
     dateKey: string;
@@ -183,7 +203,7 @@ export function SleepTrackerCard({
     minutes: number;
     goalMinutes: number;
   }> = [];
-  for (let offset = -6; offset <= 0; offset += 1) {
+  for (let offset = -7; offset <= -1; offset += 1) {
     const key = addLocalDays(todayKey, offset);
     const entry = byDate.get(key);
     const dt = parseLocalDateKey(key);
@@ -236,7 +256,9 @@ export function SleepTrackerCard({
               <div>
                 <h2 className="text-base font-semibold tracking-tight">Sono</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Qualidade, meta e regularidade semanal
+                  {selectedDate === yesterdayKey
+                    ? `Última noite (${formatLocalDatePtBR(selectedDate)})`
+                    : `Noite de ${formatLocalDatePtBR(selectedDate)}`}
                 </p>
               </div>
             </div>
@@ -248,7 +270,7 @@ export function SleepTrackerCard({
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 de {formatMinutesAsHours(currentGoalMinutes)}
               </span>
-              {metToday && (
+              {metSelected && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
                   Meta batida
@@ -339,14 +361,35 @@ export function SleepTrackerCard({
           ))}
         </div>
 
-        {/* Formulário de registro */}
-        <form onSubmit={handleSave} className="mt-3 flex flex-wrap items-end gap-2.5">
-          <div className="w-28">
+        {/* Formulário de registro com seletor de data (dias anteriores) */}
+        <form onSubmit={handleSave} className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="w-36">
+            <label
+              htmlFor="sleep-date-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Noite do dia
+            </label>
+            <input
+              id="sleep-date-input"
+              type="date"
+              max={yesterdayKey}
+              required
+              value={selectedDate}
+              onChange={(event) => {
+                if (event.target.value) {
+                  selectDateAndSyncInputs(event.target.value);
+                }
+              }}
+              className="mt-1 min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div className="w-24">
             <label
               htmlFor="sleep-hours-input"
               className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
             >
-              Total dormido (h)
+              Dormiu (h)
             </label>
             <input
               id="sleep-hours-input"
@@ -359,7 +402,7 @@ export function SleepTrackerCard({
               className="mt-1 min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm tabular-nums focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
             />
           </div>
-          <div className="w-24">
+          <div className="w-20">
             <label
               htmlFor="sleep-goal-input"
               className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
@@ -400,7 +443,7 @@ export function SleepTrackerCard({
       <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-slate-700 dark:text-slate-200">
-            Últimos 7 dias
+            Últimas 7 noites (clique para editar)
           </span>
           <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
             <span>
@@ -434,14 +477,23 @@ export function SleepTrackerCard({
                 ? Math.max(12, Math.round((day.minutes / maxBarMinutes) * 100))
                 : 4;
             const met = day.minutes >= day.goalMinutes && day.minutes > 0;
-            const isToday = day.dateKey === todayKey;
+            const isSelected = day.dateKey === selectedDate;
             return (
-              <div
+              <button
                 key={day.dateKey}
-                title={`${day.shortDay}: ${day.minutes > 0 ? formatMinutesAsHours(day.minutes) : 'Sem registro'}`}
-                className="flex flex-col items-center gap-1"
+                type="button"
+                onClick={() => selectDateAndSyncInputs(day.dateKey)}
+                aria-pressed={isSelected}
+                title={`${formatLocalDatePtBR(day.dateKey)}: ${day.minutes > 0 ? formatMinutesAsHours(day.minutes) : 'Sem registro'}`}
+                className="group flex flex-col items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
               >
-                <div className="flex h-16 w-full items-end justify-center rounded-md bg-slate-100/80 p-1 dark:bg-slate-800/60">
+                <div
+                  className={`flex h-16 w-full items-end justify-center rounded-md p-1 transition-all ${
+                    isSelected
+                      ? 'bg-indigo-50 ring-2 ring-indigo-500 dark:bg-indigo-950/60 dark:ring-indigo-400'
+                      : 'bg-slate-100/80 group-hover:bg-slate-200/70 dark:bg-slate-800/60 dark:group-hover:bg-slate-800'
+                  }`}
+                >
                   <div
                     className={`w-full rounded-sm transition-all ${
                       day.minutes === 0
@@ -454,15 +506,15 @@ export function SleepTrackerCard({
                   />
                 </div>
                 <span
-                  className={`text-[10px] font-medium ${
-                    isToday
+                  className={`text-[10px] font-semibold ${
+                    isSelected
                       ? 'text-indigo-600 dark:text-indigo-400'
                       : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   {day.shortDay}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
