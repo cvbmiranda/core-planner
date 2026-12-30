@@ -380,6 +380,14 @@ export function parseDietSuggestionsFromText(
   return results.slice(0, 28);
 }
 
+const WORKOUT_STOP_REGEX =
+  /^(progress[aã]o\s+e\s+ajustes|aviso|observa[cç][oõ]es\s+gerais)\b/i;
+
+const WORKOUT_TABLE_HEADER_REGEX = /^exerc[ií]cio\b.*\bs[eé]ries\b/i;
+
+const WORKOUT_GROUP_HEADER_REGEX =
+  /^(?:dia\s+\d+\s*[—–\-:]\s*.+|treino\s+[a-z0-9]+(?:\s*[—–\-:]\s*.+)?)$/i;
+
 export function parseWorkoutSuggestionsFromText(text: string): ParsedWorkoutSuggestion[] {
   const lines = text
     .split('\n')
@@ -389,35 +397,93 @@ export function parseWorkoutSuggestionsFromText(text: string): ParsedWorkoutSugg
   const results: ParsedWorkoutSuggestion[] = [];
   const setsRepsRegex = /(\d{1,2})\s*[xX×]\s*(\d{1,3})/;
   const loadRegex = /(\d+(?:[.,]\d+)?)\s*kg\b/i;
+  // Table row: "Supino máquina ou halteres 3 8–12 90–120 s Peito; controle a descida."
+  // or "Prancha 3 20–40 s 45–60 s Mantenha o tronco alinhado."
+  // or "Dead bug 2 8–10/lado 45–60 s Mantenha a lombar estável."
+  const tableRowRegex =
+    /^([A-Za-zÀ-ÖØ-öø-ÿ][^\d]{1,80}?)\s+(\d{1,2})\s+(\d{1,3}(?:\s*[–-]\s*\d{1,3})?(?:\s*(?:s|seg|min|\/lado))?)\s+(\d{1,3}(?:\s*[–-]\s*\d{1,3})?\s*(?:s|seg|min))(?:\s+(.*))?$/i;
+
+  let currentGroup = '';
+  let inStopSection = false;
 
   for (const line of lines) {
+    if (WORKOUT_STOP_REGEX.test(line)) {
+      inStopSection = true;
+      continue;
+    }
+
+    if (WORKOUT_GROUP_HEADER_REGEX.test(line)) {
+      currentGroup = line.replace(/\s+/g, ' ').trim();
+      inStopSection = false;
+      continue;
+    }
+
+    if (inStopSection || WORKOUT_TABLE_HEADER_REGEX.test(line)) {
+      continue;
+    }
+
+    // 1) Formato "Agachamento 4x10 60kg"
     const sr = setsRepsRegex.exec(line);
-    if (!sr) continue;
+    if (sr) {
+      const sets = Math.min(100, Math.max(1, Number(sr[1])));
+      const reps = Math.min(1000, Math.max(1, Number(sr[2])));
+      const loadMatch = loadRegex.exec(line);
+      const loadKg = loadMatch ? loadMatch[1].replace(',', '.') : '';
 
-    const sets = Math.min(100, Math.max(1, Number(sr[1])));
-    const reps = Math.min(1000, Math.max(1, Number(sr[2])));
-    const loadMatch = loadRegex.exec(line);
-    const loadKg = loadMatch ? loadMatch[1].replace(',', '.') : '';
+      const exerciseName = line
+        .replace(setsRepsRegex, '')
+        .replace(loadRegex, '')
+        .replace(/^[-•*\d.)\s]+/, '')
+        .replace(/[-–:,\s]+$/, '')
+        .trim();
 
-    const exerciseName = line
-      .replace(setsRepsRegex, '')
-      .replace(loadRegex, '')
-      .replace(/^[-•*\d.)\s]+/, '')
-      .replace(/[-–:,\s]+$/, '')
-      .trim();
+      if (exerciseName.length >= 2) {
+        results.push({
+          id: `workout-${results.length + 1}`,
+          selected: true,
+          exercise: exerciseName.slice(0, 120),
+          sets,
+          reps,
+          load_kg: loadKg,
+          notes: currentGroup ? `[${currentGroup}]` : '',
+        });
+      }
+      continue;
+    }
 
-    if (exerciseName.length >= 2) {
-      results.push({
-        id: `workout-${results.length + 1}`,
-        selected: true,
-        exercise: exerciseName.slice(0, 120),
-        sets,
-        reps,
-        load_kg: loadKg,
-        notes: '',
-      });
+    // 2) Formato tabela: "Exercício | Séries | Repetições | Descanso | Observação"
+    const tableMatch = tableRowRegex.exec(line);
+    if (tableMatch) {
+      const exerciseName = tableMatch[1].replace(/^[-•*\d.)\s]+/, '').trim();
+      const sets = Math.min(100, Math.max(1, Number(tableMatch[2])));
+      const repsRaw = tableMatch[3].trim();
+      const restRaw = tableMatch[4].trim();
+      const obsRaw = (tableMatch[5] ?? '').trim();
+
+      const repNumbers = repsRaw.match(/\d+/g);
+      const parsedRep = repNumbers ? Number(repNumbers[repNumbers.length - 1]) : 10;
+      const reps = Math.min(1000, Math.max(1, parsedRep));
+
+      const noteParts = [
+        currentGroup ? `[${currentGroup}]` : '',
+        `${repsRaw} reps`,
+        `Descanso ${restRaw}`,
+        obsRaw,
+      ].filter(Boolean);
+
+      if (exerciseName.length >= 2) {
+        results.push({
+          id: `workout-${results.length + 1}`,
+          selected: true,
+          exercise: exerciseName.slice(0, 120),
+          sets,
+          reps,
+          load_kg: '',
+          notes: noteParts.join(' · ').slice(0, 400),
+        });
+      }
     }
   }
 
-  return results.slice(0, 30);
+  return results.slice(0, 40);
 }

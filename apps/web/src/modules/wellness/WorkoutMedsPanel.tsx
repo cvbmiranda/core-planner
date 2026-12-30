@@ -79,6 +79,7 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
   const [loadKg, setLoadKg] = useState('');
   const [workoutImage, setWorkoutImage] = useState<string | null>(null);
   const [savingWorkout, setSavingWorkout] = useState(false);
+  const [selectedWorkoutGroup, setSelectedWorkoutGroup] = useState<string>('all');
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   // Medication form
@@ -294,6 +295,34 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
   for (const log of medLogs) {
     takenByMedId.set(log.medication_id, log.taken);
   }
+  const takenCount = medications.filter((m) => takenByMedId.get(m.id)).length;
+
+  const extractWorkoutGroup = (notes: string | null): string | null => {
+    if (!notes) return null;
+    const match = /^\[([^\]]+)\]/.exec(notes.trim());
+    return match ? match[1].trim() : null;
+  };
+
+  const stripGroupPrefix = (notes: string | null): string => {
+    if (!notes) return '';
+    return notes.replace(/^\[[^\]]+\]\s*·?\s*/, '').trim();
+  };
+
+  const workoutGroups: string[] = [];
+  for (const w of workouts) {
+    const grp = extractWorkoutGroup(w.notes);
+    if (grp && !workoutGroups.includes(grp)) {
+      workoutGroups.push(grp);
+    }
+  }
+  const activeGroup =
+    selectedWorkoutGroup !== 'all' && workoutGroups.includes(selectedWorkoutGroup)
+      ? selectedWorkoutGroup
+      : 'all';
+  const visibleWorkouts =
+    activeGroup === 'all'
+      ? workouts
+      : workouts.filter((w) => extractWorkoutGroup(w.notes) === activeGroup);
 
   return (
     <div className="space-y-5">
@@ -337,49 +366,81 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
 
         <form
           onSubmit={handleCreateWorkout}
-          className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-12"
+          className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12"
         >
-          <input
-            type="text"
-            required
-            maxLength={120}
-            value={exercise}
-            onChange={(event) => setExercise(event.target.value)}
-            placeholder="Exercício (ex.: Agachamento)"
-            aria-label="Nome do exercício"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none sm:col-span-5 dark:border-slate-700 dark:bg-slate-800"
-          />
-          <input
-            type="number"
-            required
-            min={1}
-            max={100}
-            value={sets}
-            onChange={(event) => setSets(event.target.value)}
-            placeholder="Séries"
-            aria-label="Séries"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm tabular-nums focus:border-orange-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-          />
-          <input
-            type="number"
-            required
-            min={1}
-            max={1000}
-            value={reps}
-            onChange={(event) => setReps(event.target.value)}
-            placeholder="Reps"
-            aria-label="Repetições"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm tabular-nums focus:border-orange-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-          />
-          <input
-            type="text"
-            inputMode="decimal"
-            value={loadKg}
-            onChange={(event) => setLoadKg(event.target.value)}
-            placeholder="Kg (opc.)"
-            aria-label="Carga em kg opcional"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm tabular-nums focus:border-orange-500 focus:outline-none sm:col-span-3 dark:border-slate-700 dark:bg-slate-800"
-          />
+          <div className="sm:col-span-5">
+            <label
+              htmlFor="workout-exercise-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Exercício
+            </label>
+            <input
+              id="workout-exercise-input"
+              type="text"
+              required
+              maxLength={120}
+              value={exercise}
+              onChange={(event) => setExercise(event.target.value)}
+              placeholder="Ex.: Agachamento"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="workout-sets-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Séries
+            </label>
+            <input
+              id="workout-sets-input"
+              type="number"
+              required
+              min={1}
+              max={100}
+              value={sets}
+              onChange={(event) => setSets(event.target.value)}
+              placeholder="3"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm tabular-nums focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="workout-reps-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Repetições
+            </label>
+            <input
+              id="workout-reps-input"
+              type="number"
+              required
+              min={1}
+              max={1000}
+              value={reps}
+              onChange={(event) => setReps(event.target.value)}
+              placeholder="12"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm tabular-nums focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <label
+              htmlFor="workout-load-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Carga (kg)
+            </label>
+            <input
+              id="workout-load-input"
+              type="text"
+              inputMode="decimal"
+              value={loadKg}
+              onChange={(event) => setLoadKg(event.target.value)}
+              placeholder="Opcional"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm tabular-nums focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-12">
             <div className="flex items-center gap-2">
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
@@ -421,68 +482,129 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
           </div>
         </form>
 
-        {workouts.length === 0 ? (
+        {workoutGroups.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Filtrar divisão de treino"
+            className="mt-4 flex flex-wrap gap-1.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeGroup === 'all'}
+              onClick={() => setSelectedWorkoutGroup('all')}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                activeGroup === 'all'
+                  ? 'bg-orange-600 text-white dark:bg-orange-500'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              Todos ({workouts.length})
+            </button>
+            {workoutGroups.map((grp) => (
+              <button
+                key={grp}
+                type="button"
+                role="tab"
+                aria-selected={activeGroup === grp}
+                onClick={() => setSelectedWorkoutGroup(grp)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                  activeGroup === grp
+                    ? 'bg-orange-600 text-white dark:bg-orange-500'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {grp}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {visibleWorkouts.length === 0 ? (
           <p className="mt-4 rounded-lg border border-dashed border-slate-200 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             Nenhum treino registrado ainda.
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
-            {workouts.slice(0, 10).map((w) => (
-              <li
-                key={w.id}
-                className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 text-xs dark:border-slate-800/80 dark:bg-slate-950/30"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  {w.image_url && (
-                    <img
-                      src={w.image_url}
-                      alt={`Ilustração de ${w.exercise}`}
-                      className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {w.exercise}
-                    </p>
-                    <p className="text-slate-500 dark:text-slate-400">
-                      {w.sets}x{w.reps}
-                      {w.load_kg !== null ? ` • ${w.load_kg} kg` : ''} •{' '}
-                      {formatLocalDatePtBR(w.performed_date)}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={busyIds.has(w.id)}
-                  onClick={() => void handleDeleteWorkout(w.id)}
-                  aria-label={`Remover treino ${w.exercise}`}
-                  className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+          <ul className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+            {visibleWorkouts.map((w) => {
+              const groupBadge = extractWorkoutGroup(w.notes);
+              const detailNotes = stripGroupPrefix(w.notes);
+              return (
+                <li
+                  key={w.id}
+                  className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs dark:border-slate-800/80 dark:bg-slate-950/30"
                 >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
-              </li>
-            ))}
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    {w.image_url && (
+                      <img
+                        src={w.image_url}
+                        alt={`Ilustração de ${w.exercise}`}
+                        className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                          {w.exercise}
+                        </p>
+                        {groupBadge && activeGroup === 'all' && (
+                          <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
+                            {groupBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                        {w.sets}x{w.reps}
+                        {w.load_kg !== null ? ` • ${w.load_kg} kg` : ''} •{' '}
+                        {formatLocalDatePtBR(w.performed_date)}
+                      </p>
+                      {detailNotes && (
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          {detailNotes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyIds.has(w.id)}
+                    onClick={() => void handleDeleteWorkout(w.id)}
+                    aria-label={`Remover treino ${w.exercise}`}
+                    className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
 
       {/* Remédios & Suplementos */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.meals.iconPill}`}
-          >
-            <Pill className="h-4 w-4" strokeWidth={1.75} />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">
-              Remédios &amp; Suplementos
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Checklist diário de {formatLocalDatePtBR(todayKey)}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.meals.iconPill}`}
+            >
+              <Pill className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold tracking-tight">
+                Remédios &amp; Suplementos
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Checklist diário de {formatLocalDatePtBR(todayKey)}
+              </p>
+            </div>
           </div>
+          {medications.length > 0 && (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              {takenCount}/{medications.length} tomados hoje
+            </span>
+          )}
         </div>
 
         <form
