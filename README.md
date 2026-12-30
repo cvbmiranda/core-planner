@@ -16,16 +16,16 @@ Monorepo de planejamento pessoal com backend em Fastify + PostgreSQL e frontend 
 
 A interface utiliza navegação responsiva (barra lateral no desktop e barra inferior + gaveta "Mais" no mobile), ícones `lucide-react` consistentes, tokens de cor por módulo e tema claro/escuro:
 
-- **Início**: dashboard com resumo dos módulos ativos (hábitos, foco/urgências, finanças, compras, leitura, hidratação/saúde e frase do dia), estados vazios com CTA e atalhos rápidos.
-- **Hábitos e Foco & Rotina**: CRUD de hábitos por dia da semana, checklist diário, grade semanal, mapa de consistência em 12 semanas alinhado ao fuso horário ativo, timer de foco (baseado em `Date.now()`), lista de urgências e check-in diário de humor/energia.
-- **Finanças**: receitas, despesas e patrimônio em centavos inteiros (`BIGINT`), entrada rápida determinística por frase, parcelamentos com soma exata em centavos, limites por categoria, score financeiro, previsão mensal com "livre para gastar/dia", metas e lista de desejos com aportes/retiradas atômicas e histórico, visão anual (12 meses + categorias), calendário de contas e investimentos simples.
+- **Início**: dashboard com resumo dos módulos ativos (hábitos, foco/urgências, finanças, compras, leitura, hidratação/saúde e frase do dia), lembretes com notificações do navegador/PWA, widget Spotify (tocando agora e playlists com fallback quando não conectado) e feed de Notícias & Trends do Dia por tópicos escolhidos.
+- **Hábitos, Tarefas e Foco**: CRUD de hábitos por dia da semana, checklist diário, grade semanal, mapa de consistência em 12 semanas alinhado ao fuso horário ativo, timer de foco (baseado em `Date.now()`), gestor de tarefas com visões de **Lista**, **Quadro (Kanban)** e **Calendário** (com filtros por status, prioridade e etiqueta) e check-in diário de humor/energia.
+- **Finanças**: receitas, despesas e patrimônio em centavos inteiros (`BIGINT`), entrada rápida determinística por frase, parcelamentos com soma exata em centavos, limites por categoria, score financeiro, previsão mensal com "livre para gastar/dia", metas e lista de desejos com aportes/retiradas atômicas e histórico, visão anual (12 meses + categorias), projeção de fluxo de caixa (3/6 meses), contas a pagar e a receber com conciliação rápida no extrato, importação/conciliação CSV e OFX, relatórios por período e investimentos simples.
 - **Compras**: listas múltiplas agrupadas por categoria, progresso por grupo, status pendente/no carrinho e adição/edição rápida de itens.
-- **Leitura**: destaque do livro atual, atualização rápida de página, cálculo de ritmo e previsão de término, citações por livro e modal acessível para cadastro de livros.
-- **Alimentação, Jejum, Hidratação, Treino e Remédios**: cardápio semanal por dia e horário, controle de jejum (com bloqueio de sessões ativas simultâneas), meta de hidratação diária, registro de treinos e acompanhamento de medicamentos por dia.
-- **Desenvolvimento Pessoal**: motivações, afirmações, forças, fraquezas, diário de gratidão, respiração guiada local (respeitando `prefers-reduced-motion`) e frase do dia determinística em português.
-- **Conta**: perfil, status de verificação de e-mail com reenvio, fuso horário, paleta de destaque (`accent_color`), frases próprias, reabertura do onboarding, troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
+- **Leitura & Mídia**: destaque do livro atual, atualização rápida de página, cálculo de ritmo e previsão de término, citações por livro e bibliotecas de **Filmes** e **Jogos/Campanhas** com capa validada, status, progresso e avaliação.
+- **Alimentação, Jejum, Hidratação, Sono, Treino e Remédios**: cardápio semanal por dia e horário com imagens ilustrativas, controle de jejum (com bloqueio de sessões ativas simultâneas), meta de hidratação diária, rastreador de horas de sono (meta, duração e histórico), registro de treinos com imagens ilustrativas, importador local de PDF de dieta/treino (com revisão e confirmação manual antes de salvar) e acompanhamento de medicamentos por dia.
+- **Desenvolvimento Pessoal, Idiomas e Espiritualidade**: motivações, afirmações, forças, fraquezas, diário de gratidão, respiração guiada local (respeitando `prefers-reduced-motion`), frase do dia determinística em português, módulo de **Idiomas** (meta diária de prática, vocabulário e notas) e bloco de **Espiritualidade** (trecho/versículo diário configurável por tradição ou fé e histórico de reflexões).
+- **Conta**: perfil com foto de avatar (exibida na navegação junto ao nome do usuário), status de verificação de e-mail com reenvio, controle de tema claro/escuro (inicializado por `prefers-color-scheme` com opção de seguir o sistema), seleção de módulos visíveis na barra lateral, múltiplos focos ativos, fuso horário, paleta de destaque (`accent_color`), frases próprias, reabertura do onboarding, **Planos e Espaço Compartilhado (Individual, Casal e Família)** com gestão de membros, convites e visibilidade por módulo, Cofre de Finanças opcional por PIN, troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
 
-No primeiro acesso após o cadastro, um onboarding leve (sem paywall) permite escolher foco inicial, meta opcional e fuso horário (padrão `America/Sao_Paulo`), podendo ser pulado ou reaberto posteriormente em **Conta**.
+No primeiro acesso após o cadastro, um onboarding leve (sem paywall) permite escolher um ou mais focos iniciais, meta opcional e fuso horário (padrão `America/Sao_Paulo`), podendo ser pulado ou reaberto posteriormente em **Conta**. Os formulários de login, cadastro, troca e redefinição de senha contam com alternância acessível para mostrar ou ocultar a senha.
 
 ## Segurança e Autenticação
 
@@ -38,7 +38,8 @@ No primeiro acesso após o cadastro, um onboarding leve (sem paywall) permite es
   - `POST /auth/forgot-password`: resposta sempre `200` genérica (sem enumeração de e-mails), com rate limit e token `password_reset` (TTL de 30 minutos).
   - `POST /auth/reset-password`: valida `token_hash` (SHA-256 único), expiração e uso único em transação SQL (`FOR UPDATE`), atualiza `password_hash`, marca `used_at`, incrementa `token_version` e revoga todos os `refresh_tokens` ativos na mesma transação.
   - `POST /auth/verify-email` e `POST /auth/resend-verification`: geram e validam token `email_verification` (TTL de 24 horas) e atualizam `users.email_verified_at` sem bloquear o uso do app enquanto pendente.
-- **Endurecimento operacional**: `@fastify/helmet`, `@fastify/rate-limit` (global e limites rígidos em autenticação, recuperação, `POST /me/password` e `DELETE /me`), limpeza idempotente de tokens expirados (`npm run db:cleanup-tokens`), CSP base sem `'unsafe-inline'` em scripts (`apps/web/public/_headers` + `apps/web/public/theme-init.js`) e bloqueio de inicialização em `NODE_ENV=production` caso `DATABASE_URL` utilize a senha padrão `coreplanner`.
+- **Privacidade financeira e espaços compartilhados (`018_v2_profile_and_finance_vault.sql` e `021_v5_plans_and_shared_workspaces.sql`)**: camada opcional de Cofre por PIN em **Conta** (`PUT /me/finance-vault`, `POST /me/finance-vault/verify`, `DELETE /me/finance-vault`) com hash `scrypt` (`N=131072, r=8, p=1`), proteção CSRF, rate limit específico e desbloqueio apenas em memória por sessão (WebAuthn/biometria documentada como etapa posterior). Nos espaços compartilhados (**Casal** até 2 membros, **Família** até 6 membros), apenas os módulos explicitamente habilitados pelo administrador são compartilhados; dados pessoais e contas protegidas pelo Cofre de Finanças nunca são expostos aos demais membros.
+- **Endurecimento operacional**: `@fastify/helmet`, `@fastify/rate-limit` (global e limites rígidos em autenticação, recuperação, `POST /me/password`, `DELETE /me` e Cofre de Finanças), limpeza idempotente de tokens expirados (`npm run db:cleanup-tokens`), CSP base sem `'unsafe-inline'` em scripts (`apps/web/public/_headers`, `apps/web/vercel.json` e `apps/web/public/theme-init.js`) e bloqueio de inicialização em `NODE_ENV=production` caso `DATABASE_URL` utilize a senha padrão `coreplanner`.
 
 ## Pré-requisitos
 
@@ -66,7 +67,7 @@ cp .env.example .env
 docker compose up -d --wait
 ```
 
-4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, cobrindo `001` a `015_finance_advanced_and_personalization.sql`):
+4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, cobrindo `001` a `021_v5_plans_and_shared_workspaces.sql`):
 
 ```bash
 npm run db:migrate
@@ -86,7 +87,7 @@ npm run dev:web
 
 - `npm run dev:api`: inicia a API em modo watch.
 - `npm run dev:web`: inicia o servidor de desenvolvimento do Vite.
-- `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/` (`001` a `015`).
+- `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/` (`001` a `021`).
 - `npm run db:cleanup-tokens`: remove de forma idempotente apenas `refresh_tokens` expirados (`expires_at <= NOW()`).
 - `npm run build`: compila `shared-types`, `api` e `web`.
 - `npm run typecheck`: compila `shared-types` e valida a tipagem TypeScript nos 3 workspaces.
@@ -127,6 +128,7 @@ Todas as variáveis abaixo estão documentadas em `.env.example`:
 - `MAIL_PROVIDER`: provedor de e-mail (`console` em dev/testes ou `resend` em produção).
 - `MAIL_FROM`: remetente usado no envio de e-mails.
 - `RESEND_API_KEY`: chave de API obrigatória apenas quando `MAIL_PROVIDER=resend`.
+- `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, `SPOTIFY_TOKEN_ENCRYPTION_KEY`: variáveis opcionais para OAuth do Spotify (refresh tokens armazenados criptografados com AES-256-GCM no banco).
 - `VITE_API_URL` (opcional no `apps/web`): URL base da API consumida pelo frontend (padrão `http://localhost:3001`).
 
 ## Deploy, Backup e Arquitetura
