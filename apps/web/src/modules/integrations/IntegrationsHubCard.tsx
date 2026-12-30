@@ -56,51 +56,59 @@ const TOPIC_HERO_STYLES: Record<
   { surface: string; glow: string; pill: string; dot: string }
 > = {
   tecnologia: {
-    surface: 'from-[#0f172a] via-[#131d3b] to-[#0b1020]',
-    glow: 'bg-indigo-500/25',
-    pill: 'bg-indigo-400/20 text-indigo-200 ring-indigo-300/25',
+    surface:
+      'from-indigo-50/90 via-white to-indigo-100/50 ring-indigo-200/70 dark:from-[#0f172a] dark:via-[#131d3b] dark:to-[#0b1020] dark:ring-white/10',
+    glow: 'bg-indigo-400/20 dark:bg-indigo-500/25',
+    pill: 'bg-indigo-100 text-indigo-700 ring-indigo-200 dark:bg-indigo-400/20 dark:text-indigo-200 dark:ring-indigo-300/25',
     dot: 'bg-indigo-500',
   },
   financas: {
-    surface: 'from-[#0b1b17] via-[#0e2922] to-[#091210]',
-    glow: 'bg-emerald-500/25',
-    pill: 'bg-emerald-400/20 text-emerald-200 ring-emerald-300/25',
+    surface:
+      'from-emerald-50/90 via-white to-emerald-100/50 ring-emerald-200/70 dark:from-[#0b1b17] dark:via-[#0e2922] dark:to-[#091210] dark:ring-white/10',
+    glow: 'bg-emerald-400/20 dark:bg-emerald-500/25',
+    pill: 'bg-emerald-100 text-emerald-800 ring-emerald-200 dark:bg-emerald-400/20 dark:text-emerald-200 dark:ring-emerald-300/25',
     dot: 'bg-emerald-500',
   },
   saude: {
-    surface: 'from-[#1a1019] via-[#2b1424] to-[#120b12]',
-    glow: 'bg-rose-500/25',
-    pill: 'bg-rose-400/20 text-rose-200 ring-rose-300/25',
+    surface:
+      'from-rose-50/90 via-white to-rose-100/50 ring-rose-200/70 dark:from-[#1a1019] dark:via-[#2b1424] dark:to-[#120b12] dark:ring-white/10',
+    glow: 'bg-rose-400/20 dark:bg-rose-500/25',
+    pill: 'bg-rose-100 text-rose-700 ring-rose-200 dark:bg-rose-400/20 dark:text-rose-200 dark:ring-rose-300/25',
     dot: 'bg-rose-500',
   },
   ciencia: {
-    surface: 'from-[#141126] via-[#1f1842] to-[#0d0b1a]',
-    glow: 'bg-violet-500/25',
-    pill: 'bg-violet-400/20 text-violet-200 ring-violet-300/25',
+    surface:
+      'from-violet-50/90 via-white to-violet-100/50 ring-violet-200/70 dark:from-[#141126] dark:via-[#1f1842] dark:to-[#0d0b1a] dark:ring-white/10',
+    glow: 'bg-violet-400/20 dark:bg-violet-500/25',
+    pill: 'bg-violet-100 text-violet-700 ring-violet-200 dark:bg-violet-400/20 dark:text-violet-200 dark:ring-violet-300/25',
     dot: 'bg-violet-500',
   },
   negocios: {
-    surface: 'from-[#1c160d] via-[#2b2011] to-[#120e09]',
-    glow: 'bg-amber-500/25',
-    pill: 'bg-amber-400/20 text-amber-200 ring-amber-300/25',
+    surface:
+      'from-amber-50/90 via-white to-amber-100/50 ring-amber-200/70 dark:from-[#1c160d] dark:via-[#2b2011] dark:to-[#120e09] dark:ring-white/10',
+    glow: 'bg-amber-400/20 dark:bg-amber-500/25',
+    pill: 'bg-amber-100 text-amber-800 ring-amber-200 dark:bg-amber-400/20 dark:text-amber-200 dark:ring-amber-300/25',
     dot: 'bg-amber-500',
   },
   cultura: {
-    surface: 'from-[#1d1124] via-[#2d1638] to-[#120b17]',
-    glow: 'bg-fuchsia-500/25',
-    pill: 'bg-fuchsia-400/20 text-fuchsia-200 ring-fuchsia-300/25',
+    surface:
+      'from-fuchsia-50/90 via-white to-fuchsia-100/50 ring-fuchsia-200/70 dark:from-[#1d1124] dark:via-[#2d1638] dark:to-[#120b17] dark:ring-white/10',
+    glow: 'bg-fuchsia-400/20 dark:bg-fuchsia-500/25',
+    pill: 'bg-fuchsia-100 text-fuchsia-700 ring-fuchsia-200 dark:bg-fuchsia-400/20 dark:text-fuchsia-200 dark:ring-fuchsia-300/25',
     dot: 'bg-fuchsia-500',
   },
   esportes: {
-    surface: 'from-[#0d1c14] via-[#122d1e] to-[#09120d]',
-    glow: 'bg-lime-500/20',
-    pill: 'bg-lime-400/20 text-lime-200 ring-lime-300/25',
+    surface:
+      'from-lime-50/90 via-white to-emerald-50/60 ring-lime-200/80 dark:from-[#0d1c14] dark:via-[#122d1e] dark:to-[#09120d] dark:ring-white/10',
+    glow: 'bg-lime-400/20 dark:bg-lime-500/20',
+    pill: 'bg-lime-100 text-lime-800 ring-lime-200 dark:bg-lime-400/20 dark:text-lime-200 dark:ring-lime-300/25',
     dot: 'bg-lime-500',
   },
   mundo: {
-    surface: 'from-[#0c1a24] via-[#10293a] to-[#081118]',
-    glow: 'bg-sky-500/25',
-    pill: 'bg-sky-400/20 text-sky-200 ring-sky-300/25',
+    surface:
+      'from-sky-50/90 via-white to-sky-100/50 ring-sky-200/70 dark:from-[#0c1a24] dark:via-[#10293a] dark:to-[#081118] dark:ring-white/10',
+    glow: 'bg-sky-400/20 dark:bg-sky-500/25',
+    pill: 'bg-sky-100 text-sky-700 ring-sky-200 dark:bg-sky-400/20 dark:text-sky-200 dark:ring-sky-300/25',
     dot: 'bg-sky-500',
   },
 };
@@ -410,8 +418,8 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
 
   return (
     <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-      {/* SPOTIFY — Player nativo com backdrop da capa e grade de playlists */}
-      <section className="relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#0d100f] p-5 text-white shadow-sm lg:col-span-5 dark:border-white/10">
+      {/* SPOTIFY — Player nativo adaptado para tema claro e escuro */}
+      <section className="relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs lg:col-span-5 dark:border-white/10 dark:bg-[#0d100f] dark:text-white">
         {/* Backdrop dinâmico derivado da capa do álbum */}
         {coverUrl ? (
           <>
@@ -420,17 +428,17 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
-              className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-25 blur-3xl saturate-150"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-15 blur-3xl saturate-150 dark:opacity-25"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0d100f]/45 via-[#0d100f]/82 to-[#0b0d0c]"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/55 via-white/88 to-white dark:from-[#0d100f]/45 dark:via-[#0d100f]/82 dark:to-[#0b0d0c]"
             />
           </>
         ) : (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -right-24 h-60 w-60 rounded-full bg-[#1DB954]/18 blur-3xl"
+            className="pointer-events-none absolute -top-24 -right-24 h-60 w-60 rounded-full bg-[#1DB954]/14 blur-3xl dark:bg-[#1DB954]/18"
           />
         )}
 
@@ -438,14 +446,16 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
         <div className="relative flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <SpotifyMark className="h-5 w-5 shrink-0 text-[#1DB954]" />
-            <span className="truncate text-xs font-semibold text-neutral-200">
+            <span className="truncate text-xs font-semibold text-slate-800 dark:text-neutral-200">
               {spotify?.connected ? spotify.display_name || 'Spotify' : 'Spotify'}
             </span>
             {nowPlaying?.device_name && (
-              <span className="hidden items-center gap-1.5 truncate rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-neutral-300 sm:inline-flex">
+              <span className="hidden items-center gap-1.5 truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 sm:inline-flex dark:bg-white/10 dark:text-neutral-300">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    nowPlaying.is_playing ? 'bg-[#1DB954]' : 'bg-neutral-400'
+                    nowPlaying.is_playing
+                      ? 'bg-[#1DB954]'
+                      : 'bg-slate-400 dark:bg-neutral-400'
                   }`}
                 />
                 <span className="max-w-[115px] truncate">{nowPlaying.device_name}</span>
@@ -460,7 +470,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 onClick={() => void loadAll()}
                 aria-label="Sincronizar Spotify"
                 title="Sincronizar"
-                className="rounded-full p-1.5 text-neutral-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="rounded-full p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -470,7 +480,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 onClick={() => void handleDisconnectSpotify()}
                 aria-label="Desconectar Spotify"
                 title="Desconectar"
-                className="rounded-full p-1.5 text-neutral-300 transition-colors hover:bg-rose-500/20 hover:text-rose-300"
+                className="rounded-full p-1.5 text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:text-neutral-300 dark:hover:bg-rose-500/20 dark:hover:text-rose-300"
               >
                 <Unplug className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -481,7 +491,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
         {error && (
           <p
             role="alert"
-            className="relative mt-3 rounded-lg border border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs text-rose-200"
+            className="relative mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
           >
             {error}
           </p>
@@ -497,10 +507,10 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                   alt={nowPlaying.album_name}
                   referrerPolicy="no-referrer"
                   onError={() => markImageFailed(coverUrl)}
-                  className="h-24 w-24 shrink-0 rounded-2xl object-cover shadow-2xl ring-1 ring-white/15"
+                  className="h-24 w-24 shrink-0 rounded-2xl object-cover shadow-md ring-1 ring-slate-900/10 dark:shadow-2xl dark:ring-white/15"
                 />
               ) : (
-                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1DB954] to-emerald-700 text-neutral-950 shadow-xl">
+                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1DB954] to-emerald-700 text-white shadow-md dark:text-neutral-950 dark:shadow-xl">
                   <SpotifyMark className="h-11 w-11" />
                 </div>
               )}
@@ -508,14 +518,14 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-lg font-bold tracking-tight text-white">
+                    <p className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                       {nowPlaying.track_name}
                     </p>
-                    <p className="mt-0.5 truncate text-xs font-medium text-neutral-300">
+                    <p className="mt-0.5 truncate text-xs font-medium text-slate-600 dark:text-neutral-300">
                       {nowPlaying.artist_name}
                     </p>
                     {nowPlaying.album_name && (
-                      <p className="mt-0.5 truncate text-[11px] text-neutral-400">
+                      <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-neutral-400">
                         {nowPlaying.album_name}
                       </p>
                     )}
@@ -526,7 +536,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="Abrir faixa no Spotify"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-neutral-200 transition-colors hover:bg-white/20 hover:text-white"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-white/10 dark:text-neutral-200 dark:hover:bg-white/20 dark:hover:text-white"
                     >
                       <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </a>
@@ -546,18 +556,18 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                   aria-valuemax={trackDurationMs}
                   aria-valuenow={liveProgressMs}
                   onClick={handleSeekClick}
-                  className="group relative h-1.5 w-full cursor-pointer rounded-full bg-white/15"
+                  className="group relative h-1.5 w-full cursor-pointer rounded-full bg-slate-200 dark:bg-white/15"
                 >
                   <div
                     className="h-full rounded-full bg-[#1DB954] transition-[width] duration-300"
                     style={{ width: `${progressPct}%` }}
                   />
                   <span
-                    className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md transition-transform group-hover:scale-125"
+                    className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-900 shadow-sm transition-transform group-hover:scale-125 dark:bg-white"
                     style={{ left: `${progressPct}%` }}
                   />
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium tabular-nums text-neutral-400">
+                <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium tabular-nums text-slate-500 dark:text-neutral-400">
                   <span>{formatDurationMs(liveProgressMs)}</span>
                   <span>-{formatDurationMs(remainingMs)}</span>
                 </div>
@@ -580,7 +590,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 className={`rounded-full p-1.5 transition-colors disabled:opacity-40 ${
                   nowPlaying.shuffle_state
                     ? 'text-[#1DB954]'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-slate-400 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white'
                 }`}
               >
                 <Shuffle className="h-4 w-4" strokeWidth={1.75} />
@@ -591,7 +601,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 disabled={controlPending}
                 onClick={() => void handleControl({ action: 'previous' })}
                 aria-label="Faixa anterior"
-                className="rounded-full p-1.5 text-neutral-200 transition-colors hover:text-white disabled:opacity-40"
+                className="rounded-full p-1.5 text-slate-700 transition-colors hover:text-slate-950 disabled:opacity-40 dark:text-neutral-200 dark:hover:text-white"
               >
                 <SkipBack className="h-4.5 w-4.5 fill-current" strokeWidth={1.75} />
               </button>
@@ -605,7 +615,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                   })
                 }
                 aria-label={nowPlaying.is_playing ? 'Pausar' : 'Reproduzir'}
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-neutral-950 shadow-lg transition-transform hover:scale-105 disabled:opacity-50"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-900 text-white shadow-md transition-transform hover:scale-105 disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:shadow-lg"
               >
                 {nowPlaying.is_playing ? (
                   <Pause className="h-5 w-5 fill-current" strokeWidth={1.75} />
@@ -619,7 +629,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 disabled={controlPending}
                 onClick={() => void handleControl({ action: 'next' })}
                 aria-label="Próxima faixa"
-                className="rounded-full p-1.5 text-neutral-200 transition-colors hover:text-white disabled:opacity-40"
+                className="rounded-full p-1.5 text-slate-700 transition-colors hover:text-slate-950 disabled:opacity-40 dark:text-neutral-200 dark:hover:text-white"
               >
                 <SkipForward className="h-4.5 w-4.5 fill-current" strokeWidth={1.75} />
               </button>
@@ -634,7 +644,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 className={`rounded-full p-1.5 transition-colors disabled:opacity-40 ${
                   nowPlaying.repeat_state && nowPlaying.repeat_state !== 'off'
                     ? 'text-[#1DB954]'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-slate-400 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white'
                 }`}
               >
                 {nowPlaying.repeat_state === 'track' ? (
@@ -647,10 +657,10 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
           </div>
         ) : (
           <div className="relative flex flex-1 flex-col items-start justify-center py-6">
-            <p className="text-lg font-semibold tracking-tight text-white">
+            <p className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
               {spotify?.connected ? 'Nada tocando agora' : 'Sua trilha do dia'}
             </p>
-            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-neutral-400">
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500 dark:text-neutral-400">
               {spotify?.fallback_message ??
                 'Conecte sua conta para controlar músicas e abrir suas playlists direto daqui.'}
             </p>
@@ -659,7 +669,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 type="button"
                 disabled={spotifyBusy}
                 onClick={() => void handleConnectSpotify()}
-                className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-bold text-neutral-950 transition-transform hover:scale-[1.02] hover:bg-[#1ed760] disabled:opacity-50"
+                className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-bold text-white shadow-xs transition-transform hover:scale-[1.02] hover:bg-[#19a84c] disabled:opacity-50 dark:text-neutral-950 dark:hover:bg-[#1ed760]"
               >
                 <SpotifyMark className="h-4 w-4" />
                 {spotifyBusy ? 'Conectando...' : 'Conectar Spotify'}
@@ -671,8 +681,8 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
         {/* Playlists em grade visual 2x2 com capas e fallback limpo */}
         {spotify && spotify.playlists.length > 0 && (
           <div className="relative mt-auto pt-5">
-            <div className="border-t border-white/10 pt-4">
-              <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+            <div className="border-t border-slate-100 pt-4 dark:border-white/10">
+              <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-neutral-400">
                 Suas playlists
               </p>
               <div className="grid grid-cols-2 gap-2.5">
@@ -682,7 +692,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                   return (
                     <div
                       key={pl.id}
-                      className="group flex min-w-0 items-center gap-2.5 rounded-xl bg-white/[0.06] p-2 ring-1 ring-white/5 transition-colors hover:bg-white/[0.11]"
+                      className="group flex min-w-0 items-center gap-2.5 rounded-xl bg-slate-50 p-2 ring-1 ring-slate-200/70 transition-colors hover:bg-slate-100/80 dark:bg-white/[0.06] dark:ring-white/5 dark:hover:bg-white/[0.11]"
                     >
                       {plCover ? (
                         <img
@@ -690,19 +700,19 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                           alt=""
                           referrerPolicy="no-referrer"
                           onError={() => markImageFailed(plCover)}
-                          className="h-11 w-11 shrink-0 rounded-lg object-cover shadow-sm"
+                          className="h-11 w-11 shrink-0 rounded-lg object-cover shadow-xs"
                         />
                       ) : (
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500/30 to-neutral-800 text-[#1DB954] ring-1 ring-white/10">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#1DB954] ring-1 ring-emerald-200/70 dark:bg-gradient-to-br dark:from-emerald-500/30 dark:to-neutral-800 dark:ring-white/10">
                           <Disc3 className="h-5 w-5" strokeWidth={1.75} />
                         </span>
                       )}
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-neutral-100">
+                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-neutral-100">
                           {pl.name}
                         </p>
-                        <p className="mt-0.5 truncate text-[10px] text-neutral-400">
+                        <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-neutral-400">
                           {pl.tracks_total > 0
                             ? `${pl.tracks_total} faixas`
                             : 'Abrir playlist'}
@@ -717,7 +727,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                             void handleControl({ action: 'play', context_uri: pl.uri! })
                           }
                           aria-label={`Tocar ${pl.name}`}
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1DB954] text-neutral-950 shadow-sm transition-transform hover:scale-105 hover:bg-[#1ed760] disabled:opacity-40"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1DB954] text-white shadow-xs transition-transform hover:scale-105 hover:bg-[#19a84c] disabled:opacity-40 dark:text-neutral-950 dark:hover:bg-[#1ed760]"
                         >
                           <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                         </button>
@@ -727,7 +737,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Abrir ${pl.name}`}
-                          className="shrink-0 p-1 text-neutral-400 hover:text-white"
+                          className="shrink-0 p-1 text-slate-400 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
@@ -776,10 +786,10 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
           </div>
         </div>
 
-        {/* Barra de tópicos em linha única com scrollbar oculta e fade lateral */}
+        {/* Barra de tópicos em linha única com scrollbar oculta */}
         {news && (
           <div className="relative mt-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pr-8 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {TOPIC_OPTIONS.map((opt) => {
                 const active = news.topics.includes(opt.value);
                 return (
@@ -789,7 +799,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                     disabled={savingTopics}
                     aria-pressed={active}
                     onClick={() => void handleToggleTopic(opt.value)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
                       active
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
@@ -800,17 +810,13 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 );
               })}
             </div>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 right-0 bottom-0 w-10 bg-gradient-to-l from-white to-transparent dark:from-slate-900"
-            />
           </div>
         )}
 
-        {/* Hero Feature Card estilo Newsroom com paginação de destaques */}
+        {/* Hero Feature Card estilo Newsroom adaptado ao claro e escuro */}
         {leadArticle && (
           <div
-            className={`relative mt-3.5 overflow-hidden rounded-2xl bg-gradient-to-br ${leadStyle.surface} p-4.5 text-white shadow-sm ring-1 ring-white/10`}
+            className={`relative mt-3.5 overflow-hidden rounded-2xl bg-gradient-to-br ${leadStyle.surface} p-4.5 text-slate-900 shadow-xs ring-1 dark:text-white dark:shadow-sm`}
           >
             <div
               aria-hidden="true"
@@ -828,7 +834,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Abrir matéria em destaque"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/5 text-slate-600 transition-colors hover:bg-slate-900/10 hover:text-slate-900 dark:bg-white/10 dark:text-white/80 dark:hover:bg-white/20 dark:hover:text-white"
               >
                 <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
               </a>
@@ -840,13 +846,13 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
               rel="noopener noreferrer"
               className="group relative mt-3 block"
             >
-              <h3 className="line-clamp-2 text-base font-bold leading-snug tracking-tight text-white group-hover:underline group-hover:decoration-white/40 group-hover:underline-offset-4">
+              <h3 className="line-clamp-2 text-base font-bold leading-snug tracking-tight text-slate-900 group-hover:underline group-hover:decoration-slate-400 group-hover:underline-offset-4 dark:text-white dark:group-hover:decoration-white/40">
                 {cleanHeadline(leadArticle.title, leadArticle.source)}
               </h3>
             </a>
 
             <div className="relative mt-3.5 flex items-center justify-between gap-3">
-              <p className="truncate text-[11px] text-white/65">
+              <p className="truncate text-[11px] text-slate-500 dark:text-white/65">
                 {leadArticle.source} · {formatRelativePublished(leadArticle.published_at)}
               </p>
 
@@ -868,8 +874,8 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                         onClick={() => setHeroIndex(idx)}
                         className={`h-1.5 rounded-full transition-all ${
                           selected
-                            ? 'w-5 bg-white'
-                            : 'w-1.5 bg-white/35 hover:bg-white/60'
+                            ? 'w-5 bg-slate-900 dark:bg-white'
+                            : 'w-1.5 bg-slate-900/20 hover:bg-slate-900/40 dark:bg-white/35 dark:hover:bg-white/60'
                         }`}
                       />
                     );
