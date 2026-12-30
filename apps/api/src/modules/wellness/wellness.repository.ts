@@ -180,6 +180,59 @@ export async function deleteWorkoutForUser(
   return result.rowCount === 1;
 }
 
+export async function updateWorkoutForUser(
+  workoutId: string,
+  userId: string,
+  input: {
+    exercise?: string;
+    sets?: number;
+    reps?: number;
+    load_kg?: number | null;
+    notes?: string | null;
+    image_url?: string | null;
+  }
+): Promise<WorkoutLog | null> {
+  const existingRes = await pool.query<WorkoutRow>(
+    `SELECT id, user_id,
+            TO_CHAR(performed_date, 'YYYY-MM-DD') AS performed_date,
+            exercise, sets, reps, load_kg, notes, image_url, created_at
+     FROM workout_logs
+     WHERE id = $1 AND user_id = $2`,
+    [workoutId, userId]
+  );
+  const existing = existingRes.rows[0];
+  if (!existing) return null;
+
+  const result = await pool.query<WorkoutRow>(
+    `UPDATE workout_logs
+     SET exercise = $1,
+         sets = $2,
+         reps = $3,
+         load_kg = $4,
+         notes = $5,
+         image_url = $6
+     WHERE id = $7 AND user_id = $8
+     RETURNING id, user_id,
+               TO_CHAR(performed_date, 'YYYY-MM-DD') AS performed_date,
+               exercise, sets, reps, load_kg, notes, image_url, created_at`,
+    [
+      input.exercise !== undefined ? input.exercise.trim() : existing.exercise,
+      input.sets !== undefined ? input.sets : existing.sets,
+      input.reps !== undefined ? input.reps : existing.reps,
+      input.load_kg !== undefined ? input.load_kg : existing.load_kg,
+      input.notes !== undefined
+        ? input.notes
+          ? input.notes.trim() || null
+          : null
+        : existing.notes,
+      input.image_url !== undefined ? input.image_url : existing.image_url,
+      workoutId,
+      userId,
+    ]
+  );
+  return result.rows[0] ? toWorkout(result.rows[0]) : null;
+}
+
 // Fasting
 export async function findFastingSessionsByUser(
   userId: string

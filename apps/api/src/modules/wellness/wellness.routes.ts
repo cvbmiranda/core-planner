@@ -15,20 +15,35 @@ import {
   listWorkouts,
   startFastingSession,
   updateMedication,
+  updateWorkout,
   upsertMedicationLog,
   upsertSleepLog,
   upsertWaterLog,
   WellnessError,
 } from './wellness.service.js';
+import {
+  isTrustedWorkoutImageUrl,
+  searchWorkoutImages,
+} from './workout-image.service.js';
 
 const uuidSchema = z.string().uuid('ID inválido.');
-const imageDataUrlSchema = z
+const imageDataUrlOrTrustedSchema = z
   .string()
   .max(200_000, 'Imagem excede o limite permitido.')
-  .regex(
-    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
-    'Formato de imagem inválido. Use PNG, JPEG ou WebP.'
-  );
+  .refine((val) => {
+    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(val)) {
+      return true;
+    }
+    return isTrustedWorkoutImageUrl(val);
+  }, 'Formato de imagem inválido. Use a busca integrada ou envie PNG, JPEG ou WebP.');
+
+const imageSearchQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .min(2, 'Informe pelo menos 2 caracteres para buscar imagens.')
+    .max(120, 'Termo de busca muito longo.'),
+});
 
 const createWorkoutSchema = z.object({
   performed_date: z
@@ -59,10 +74,19 @@ const createWorkoutSchema = z.object({
   notes: z
     .string()
     .trim()
-    .max(300, 'Observações devem ter no máximo 300 caracteres.')
+    .max(400, 'Observações devem ter no máximo 400 caracteres.')
     .nullable()
     .optional(),
-  image_url: imageDataUrlSchema.nullable().optional(),
+  image_url: imageDataUrlOrTrustedSchema.nullable().optional(),
+});
+
+const updateWorkoutSchema = z.object({
+  exercise: z.string().trim().min(1, 'Exercício não pode ser vazio.').max(120).optional(),
+  sets: z.number().int().min(1).max(100).optional(),
+  reps: z.number().int().min(1).max(1000).optional(),
+  load_kg: z.number().min(0).max(9999).nullable().optional(),
+  notes: z.string().trim().max(400).nullable().optional(),
+  image_url: imageDataUrlOrTrustedSchema.nullable().optional(),
 });
 
 const startFastingSchema = z.object({
@@ -150,11 +174,62 @@ const listMedsQuerySchema = z.object({
 export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
   // Workouts
   app.get(
+    '/wellness/workouts/image-search',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const parsed = imageSearchQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Termo de busca inválido.',
+        });
+      }
+      const results = await searchWorkoutImages(parsed.data.q);
+      return reply.code(200).send({ results });
+    }
+  );
+
+  app.get(
     '/wellness/workouts',
     { preHandler: [authenticate] },
     async (request, reply) => {
       const workouts = await listWorkouts(request.userId);
       return reply.code(200).send({ workouts });
+    }
+  );
+
+  app.patch(
+    '/wellness/workouts/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de treino inválido.',
+        });
+      }
+      const parsed = updateWorkoutSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de treino inválidos.',
+        });
+      }
+
+      try {
+        const workout = await updateWorkout(idParsed.data, request.userId, parsed.data);
+        return reply.code(200).send({ workout });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
     }
   );
 

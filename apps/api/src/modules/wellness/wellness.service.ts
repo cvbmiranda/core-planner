@@ -29,6 +29,7 @@ import {
   findWaterLogByDateForUser,
   findWorkoutsByUser,
   updateMedicationItemForUser,
+  updateWorkoutForUser,
   upsertMedicationLogForUser,
   upsertSleepLogForUser,
   upsertWaterLogForUser,
@@ -72,6 +73,25 @@ export async function deleteWorkout(workoutId: string, userId: string): Promise<
   if (!deleted) {
     throw new WellnessError(404, 'Registro de treino não encontrado.');
   }
+}
+
+export async function updateWorkout(
+  workoutId: string,
+  userId: string,
+  input: {
+    exercise?: string;
+    sets?: number;
+    reps?: number;
+    load_kg?: number | null;
+    notes?: string | null;
+    image_url?: string | null;
+  }
+): Promise<WorkoutLog> {
+  const updated = await updateWorkoutForUser(workoutId, userId, input);
+  if (!updated) {
+    throw new WellnessError(404, 'Registro de treino não encontrado.');
+  }
+  return updated;
 }
 
 export async function listFastingSessions(userId: string): Promise<FastingSession[]> {

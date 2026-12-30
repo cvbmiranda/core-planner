@@ -32,6 +32,47 @@ export async function createWorkoutApi(
   return data.workout;
 }
 
+export interface WorkoutImageSearchResult {
+  name: string;
+  muscle: string | null;
+  equipment: string | null;
+  image_url: string;
+}
+
+export async function searchWorkoutImagesApi(
+  token: string,
+  query: string
+): Promise<WorkoutImageSearchResult[]> {
+  const data = await apiRequest<{ results: WorkoutImageSearchResult[] }>(
+    `/wellness/workouts/image-search?q=${encodeURIComponent(query.trim())}`,
+    { token }
+  );
+  return data.results;
+}
+
+export async function updateWorkoutApi(
+  token: string,
+  workoutId: string,
+  input: {
+    exercise?: string;
+    sets?: number;
+    reps?: number;
+    load_kg?: number | null;
+    notes?: string | null;
+    image_url?: string | null;
+  }
+): Promise<WorkoutLog> {
+  const data = await apiRequest<{ workout: WorkoutLog }>(
+    `/wellness/workouts/${workoutId}`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.workout;
+}
+
 export async function deleteWorkoutApi(token: string, workoutId: string): Promise<void> {
   await apiRequest<void>(`/wellness/workouts/${workoutId}`, {
     method: 'DELETE',
