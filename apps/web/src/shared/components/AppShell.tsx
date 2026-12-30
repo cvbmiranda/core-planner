@@ -109,7 +109,7 @@ export function AppShell({
   };
 
   return (
-    <div className="flex min-h-dvh w-full max-w-full flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 md:flex-row">
+    <div className="flex min-h-dvh w-full max-w-full flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 md:h-dvh md:flex-row md:overflow-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white"
@@ -117,8 +117,8 @@ export function AppShell({
         Pular para o conteúdo principal
       </a>
 
-      {/* Desktop sidebar (2-level grouped navigation, pinned to viewport) */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
+      {/* Desktop sidebar (2-level grouped navigation, fixed while only right pane scrolls) */}
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:flex md:h-full md:flex-col">
         <div className="mb-5 flex shrink-0 items-center gap-2.5 px-2">
           <BrandMark className="h-7 w-7 shrink-0" />
           <span className="truncate text-lg font-semibold tracking-tight">{title}</span>
@@ -224,8 +224,8 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Main content area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Main content area (scrolls independently on desktop) */}
+      <div className="flex min-w-0 flex-1 flex-col md:h-full md:overflow-y-auto">
         {/* Accent top bar */}
         <div
           className={`h-1 w-full shrink-0 transition-colors duration-150 ${activeTheme.accentBg}`}
