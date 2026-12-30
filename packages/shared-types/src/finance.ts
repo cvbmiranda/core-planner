@@ -98,9 +98,12 @@ export interface UpdateFinanceGoalRequest {
   target_date?: string | null;
 }
 
+export type FinanceBillKind = 'payable' | 'receivable';
+
 export interface FinanceBill {
   id: string;
   user_id: string;
+  kind: FinanceBillKind;
   title: string;
   category: string;
   amount_cents: number;
@@ -112,6 +115,7 @@ export interface FinanceBill {
 }
 
 export interface CreateFinanceBillRequest {
+  kind?: FinanceBillKind;
   title: string;
   category: string;
   amount_cents: number;
@@ -119,6 +123,7 @@ export interface CreateFinanceBillRequest {
 }
 
 export interface UpdateFinanceBillRequest {
+  kind?: FinanceBillKind;
   title?: string;
   category?: string;
   amount_cents?: number;
@@ -230,4 +235,21 @@ export interface FinanceAnnualSummary {
   balance_cents: number;
   months: FinanceAnnualMonthPoint[];
   by_category: CategoryBreakdownItem[];
+}
+
+export interface CashflowProjectionMonth {
+  month: string;
+  projected_income_cents: number;
+  projected_expense_cents: number;
+  projected_net_cents: number;
+  projected_cumulative_cents: number;
+  scheduled_bills_payable_cents: number;
+  scheduled_bills_receivable_cents: number;
+  recurring_income_cents: number;
+  recurring_expense_cents: number;
+}
+
+export interface FinanceCashflowProjection {
+  base_balance_cents: number;
+  months: CashflowProjectionMonth[];
 }

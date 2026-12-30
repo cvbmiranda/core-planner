@@ -70,6 +70,8 @@ export async function createUrgentTask(
   return createUrgentTaskForUser(userId, {
     title: input.title.trim(),
     priority: input.priority ?? 'high',
+    status: input.status ?? 'todo',
+    tag: input.tag ? input.tag.trim() || null : null,
     due_date: input.due_date ?? null,
   });
 }
@@ -86,6 +88,10 @@ export async function updateUrgentTask(
   const normalized: UpdateUrgentTaskRequest = {};
   if (input.title !== undefined) normalized.title = input.title.trim();
   if (input.priority !== undefined) normalized.priority = input.priority;
+  if (input.status !== undefined) normalized.status = input.status;
+  if (input.tag !== undefined) {
+    normalized.tag = input.tag ? input.tag.trim() || null : null;
+  }
   if (input.due_date !== undefined) normalized.due_date = input.due_date;
   if (input.completed !== undefined) normalized.completed = input.completed;
 

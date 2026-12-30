@@ -8,6 +8,7 @@ export interface MealEntry {
   meal_slot: MealSlot;
   title: string;
   notes: string | null;
+  image_url: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -15,4 +16,5 @@ export interface MealEntry {
 export interface UpsertMealEntryRequest {
   title: string;
   notes?: string | null;
+  image_url?: string | null;
 }

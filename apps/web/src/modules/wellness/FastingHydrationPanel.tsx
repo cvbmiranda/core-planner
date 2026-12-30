@@ -10,6 +10,7 @@ import {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getActiveTimeZone, getLocalTodayKey } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { SleepTrackerCard } from './SleepTrackerCard';
 import {
   endFastingApi,
   fetchFastingSessions,
@@ -409,6 +410,9 @@ export function FastingHydrationPanel({
           )}
         </div>
       </section>
+
+      {/* Sono */}
+      <SleepTrackerCard token={token} onUnauthorized={onUnauthorized} />
     </div>
   );
 }

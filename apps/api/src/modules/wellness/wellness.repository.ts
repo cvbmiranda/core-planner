@@ -7,6 +7,7 @@ import type {
   MedicationLog,
   StartFastingSessionRequest,
   UpdateMedicationItemRequest,
+  UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   WorkoutLog,
 } from '@core-planner/shared-types';
@@ -21,6 +22,7 @@ interface WorkoutRow {
   reps: number;
   load_kg: string | number | null;
   notes: string | null;
+  image_url: string | null;
   created_at: Date;
 }
 
@@ -39,6 +41,8 @@ interface DailyHealthRow {
   log_date: string;
   water_ml: number;
   water_goal_ml: number;
+  sleep_minutes: number;
+  sleep_goal_minutes: number;
   updated_at: Date;
 }
 
@@ -72,6 +76,7 @@ function toWorkout(row: WorkoutRow): WorkoutLog {
     reps: Number(row.reps),
     load_kg: row.load_kg === null ? null : Number(row.load_kg),
     notes: row.notes,
+    image_url: row.image_url ?? null,
     created_at: row.created_at.toISOString(),
   };
 }
@@ -94,6 +99,8 @@ function toDailyHealth(row: DailyHealthRow): DailyHealthLog {
     log_date: row.log_date,
     water_ml: Number(row.water_ml),
     water_goal_ml: Number(row.water_goal_ml),
+    sleep_minutes: Number(row.sleep_minutes ?? 0),
+    sleep_goal_minutes: Number(row.sleep_goal_minutes ?? 480),
     updated_at: row.updated_at.toISOString(),
   };
 }
@@ -127,7 +134,7 @@ export async function findWorkoutsByUser(userId: string): Promise<WorkoutLog[]> 
   const result = await pool.query<WorkoutRow>(
     `SELECT id, user_id,
             TO_CHAR(performed_date, 'YYYY-MM-DD') AS performed_date,
-            exercise, sets, reps, load_kg, notes, created_at
+            exercise, sets, reps, load_kg, notes, image_url, created_at
      FROM workout_logs
      WHERE user_id = $1
      ORDER BY performed_date DESC, created_at DESC`,
@@ -141,11 +148,11 @@ export async function createWorkoutForUser(
   input: CreateWorkoutLogRequest
 ): Promise<WorkoutLog> {
   const result = await pool.query<WorkoutRow>(
-    `INSERT INTO workout_logs (user_id, performed_date, exercise, sets, reps, load_kg, notes)
-     VALUES ($1, $2::date, $3, $4, $5, $6, $7)
+    `INSERT INTO workout_logs (user_id, performed_date, exercise, sets, reps, load_kg, notes, image_url)
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8)
      RETURNING id, user_id,
                TO_CHAR(performed_date, 'YYYY-MM-DD') AS performed_date,
-               exercise, sets, reps, load_kg, notes, created_at`,
+               exercise, sets, reps, load_kg, notes, image_url, created_at`,
     [
       userId,
       input.performed_date,
@@ -154,6 +161,7 @@ export async function createWorkoutForUser(
       input.reps,
       input.load_kg ?? null,
       input.notes ?? null,
+      input.image_url ?? null,
     ]
   );
   return toWorkout(result.rows[0]);
@@ -228,18 +236,35 @@ export async function endFastingSessionForUser(
   return result.rows[0] ? toFasting(result.rows[0]) : null;
 }
 
-// Hydration / Daily health
+// Hydration / Sleep / Daily health
 export async function findDailyHealthLogsByUser(
   userId: string
 ): Promise<DailyHealthLog[]> {
   const result = await pool.query<DailyHealthRow>(
     `SELECT id, user_id,
             TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
-            water_ml, water_goal_ml, updated_at
+            water_ml, water_goal_ml, sleep_minutes, sleep_goal_minutes, updated_at
      FROM daily_health_logs
      WHERE user_id = $1
      ORDER BY log_date DESC`,
     [userId]
+  );
+  return result.rows.map(toDailyHealth);
+}
+
+export async function findRecentSleepLogsByUser(
+  userId: string,
+  limit: number
+): Promise<DailyHealthLog[]> {
+  const result = await pool.query<DailyHealthRow>(
+    `SELECT id, user_id,
+            TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+            water_ml, water_goal_ml, sleep_minutes, sleep_goal_minutes, updated_at
+     FROM daily_health_logs
+     WHERE user_id = $1
+     ORDER BY log_date DESC
+     LIMIT $2`,
+    [userId, limit]
   );
   return result.rows.map(toDailyHealth);
 }
@@ -251,7 +276,7 @@ export async function findWaterLogByDateForUser(
   const result = await pool.query<DailyHealthRow>(
     `SELECT id, user_id,
             TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
-            water_ml, water_goal_ml, updated_at
+            water_ml, water_goal_ml, sleep_minutes, sleep_goal_minutes, updated_at
      FROM daily_health_logs
      WHERE user_id = $1 AND log_date = $2::date`,
     [userId, date]
@@ -273,8 +298,28 @@ export async function upsertWaterLogForUser(
                    updated_at = NOW()
      RETURNING id, user_id,
                TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
-               water_ml, water_goal_ml, updated_at`,
+               water_ml, water_goal_ml, sleep_minutes, sleep_goal_minutes, updated_at`,
     [userId, date, input.water_ml, input.water_goal_ml ?? null]
+  );
+  return toDailyHealth(result.rows[0]);
+}
+
+export async function upsertSleepLogForUser(
+  userId: string,
+  date: string,
+  input: UpsertSleepLogRequest
+): Promise<DailyHealthLog> {
+  const result = await pool.query<DailyHealthRow>(
+    `INSERT INTO daily_health_logs (user_id, log_date, sleep_minutes, sleep_goal_minutes)
+     VALUES ($1, $2::date, $3, COALESCE($4, 480))
+     ON CONFLICT (user_id, log_date)
+     DO UPDATE SET sleep_minutes = EXCLUDED.sleep_minutes,
+                   sleep_goal_minutes = COALESCE($4, daily_health_logs.sleep_goal_minutes),
+                   updated_at = NOW()
+     RETURNING id, user_id,
+               TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date,
+               water_ml, water_goal_ml, sleep_minutes, sleep_goal_minutes, updated_at`,
+    [userId, date, input.sleep_minutes, input.sleep_goal_minutes ?? null]
   );
   return toDailyHealth(result.rows[0]);
 }

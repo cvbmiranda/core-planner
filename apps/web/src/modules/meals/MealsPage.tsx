@@ -5,6 +5,7 @@ import {
   Circle,
   Clock,
   Dumbbell,
+  FileUp,
   Plus,
   Sparkles,
   UtensilsCrossed,
@@ -26,6 +27,7 @@ import { getDayOfWeekFromKey, getLocalTodayKey, WEEKDAYS } from '../../shared/ut
 import { ApiError } from '../habits/habits.api';
 import { applyStarterTemplateApi } from '../templates/templates.api';
 import { FastingHydrationPanel } from '../wellness/FastingHydrationPanel';
+import { PdfPlanImporterModal } from '../wellness/PdfPlanImporterModal';
 import { WorkoutMedsPanel } from '../wellness/WorkoutMedsPanel';
 import { deleteMealApi, fetchMeals, upsertMealApi } from './meals.api';
 import { MEAL_SLOTS, MealSlotForm } from './MealSlotForm';
@@ -51,6 +53,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
   } | null>(null);
   const [loading, setLoading] = useState<boolean>(() => initialMeals === null);
   const [applyingTemplate, setApplyingTemplate] = useState(false);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleApiError = useCallback(
@@ -211,14 +214,22 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
             }
 
             return (
-              <EditableCard
-                key={slot}
-                title={entry.title}
-                subtitle={entry.notes ?? undefined}
-                badge={label}
-                onEdit={() => setEditingSlot({ dayOfWeek: dayIndex, slot })}
-                onDelete={() => void handleDeleteMeal(entry.id)}
-              />
+              <div key={slot} className="space-y-1.5">
+                {entry.image_url && (
+                  <img
+                    src={entry.image_url}
+                    alt={`Foto de ${entry.title}`}
+                    className="h-24 w-full rounded-xl border border-slate-200 object-cover dark:border-slate-800"
+                  />
+                )}
+                <EditableCard
+                  title={entry.title}
+                  subtitle={entry.notes ?? undefined}
+                  badge={label}
+                  onEdit={() => setEditingSlot({ dayOfWeek: dayIndex, slot })}
+                  onDelete={() => void handleDeleteMeal(entry.id)}
+                />
+              </div>
             );
           })}
         </div>
@@ -265,17 +276,29 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
             </p>
           </div>
         </div>
-        {activeSubTab === 'menu' && !loading && meals.length === 0 && (
-          <button
-            type="button"
-            disabled={applyingTemplate}
-            onClick={() => void handleApplyMealsTemplate()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition-colors hover:bg-orange-100 disabled:opacity-50 dark:border-orange-900 dark:bg-orange-950/60 dark:text-orange-300 dark:hover:bg-orange-950"
-          >
-            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {applyingTemplate ? 'Aplicando...' : 'Aplicar cardápio modelo'}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {activeSubTab === 'menu' && (
+            <button
+              type="button"
+              onClick={() => setPdfModalOpen(true)}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition-colors hover:bg-orange-100 dark:border-orange-900 dark:bg-orange-950/60 dark:text-orange-300 dark:hover:bg-orange-950"
+            >
+              <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Importar PDF
+            </button>
+          )}
+          {activeSubTab === 'menu' && !loading && meals.length === 0 && (
+            <button
+              type="button"
+              disabled={applyingTemplate}
+              onClick={() => void handleApplyMealsTemplate()}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition-colors hover:bg-orange-100 disabled:opacity-50 dark:border-orange-900 dark:bg-orange-950/60 dark:text-orange-300 dark:hover:bg-orange-950"
+            >
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {applyingTemplate ? 'Aplicando...' : 'Aplicar cardápio modelo'}
+            </button>
+          )}
+        </div>
       </div>
 
       <div
@@ -286,7 +309,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
         {(
           [
             ['menu', 'Cardápio', UtensilsCrossed],
-            ['fasting', 'Jejum & Hidratação', Clock],
+            ['fasting', 'Jejum, Água & Sono', Clock],
             ['workout', 'Treino & Remédios', Dumbbell],
           ] as const
         ).map(([key, label, TabIcon]) => (
@@ -421,6 +444,21 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
             </>
           )}
         </>
+      )}
+
+      {pdfModalOpen && (
+        <PdfPlanImporterModal
+          token={token}
+          mode="diet"
+          onClose={() => setPdfModalOpen(false)}
+          onImported={async () => {
+            const fetched = await fetchMeals(token);
+            setMeals(fetched);
+            setCached('meals:weekly', fetched);
+            invalidateCachePrefix('meals:');
+            invalidateCachePrefix('dashboard:');
+          }}
+        />
       )}
     </div>
   );

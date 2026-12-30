@@ -7,9 +7,18 @@ const uuidSchema = z.string().uuid('Invalid meal ID');
 const dayOfWeekSchema = z.coerce.number().int().min(0).max(6);
 const mealSlotSchema = z.enum(['breakfast', 'lunch', 'snack', 'dinner']);
 
+const imageDataUrlSchema = z
+  .string()
+  .max(200_000, 'Imagem excede o limite permitido.')
+  .regex(
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
+    'Formato de imagem inválido. Use PNG, JPEG ou WebP.'
+  );
+
 const upsertMealSchema = z.object({
   title: z.string().trim().min(1, 'Meal title is required').max(140),
   notes: z.string().trim().max(400).nullable().optional(),
+  image_url: imageDataUrlSchema.nullable().optional(),
 });
 
 export async function mealsRoutes(app: FastifyInstance): Promise<void> {

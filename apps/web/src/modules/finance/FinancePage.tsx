@@ -42,6 +42,7 @@ import { RecurrencesCard } from '../automation/RecurrencesCard';
 import { applyStarterTemplateApi } from '../templates/templates.api';
 import { AlertsBanner } from './AlertsBanner';
 import { CashflowChart } from './CashflowChart';
+import { CashflowProjectionCard } from './CashflowProjectionCard';
 import { CategoryBreakdown } from './CategoryBreakdown';
 import {
   createFinanceBillApi,
@@ -145,6 +146,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
   const [investments, setInvestments] = useState<FinanceInvestment[]>(
     () => getCached<FinanceInvestment[]>('finance:investments') ?? []
   );
+  const [projectionVersion, setProjectionVersion] = useState(0);
 
   // Quick phrase entry state
   const [quickPhrase, setQuickPhrase] = useState('');
@@ -696,18 +698,50 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
         />
       ) : activeTab === 'planning' ? (
         <div className="space-y-4">
+          <CashflowProjectionCard
+            token={token}
+            refreshTrigger={projectionVersion}
+            onOpenImport={() => setActiveTab('import')}
+            onUnauthorized={onUnauthorized}
+          />
           <RecurrencesCard
             token={token}
             mode="finance"
             targetMonth={selectedMonth}
-            onGenerated={loadData}
+            onGenerated={() => {
+              setProjectionVersion((v) => v + 1);
+              void loadData();
+            }}
             onUnauthorized={onUnauthorized}
           />
           <FinanceBillsCard
             bills={bills}
-            onCreateBill={handleCreateBill}
-            onTogglePaid={handleToggleBillPaid}
-            onDeleteBill={handleDeleteBill}
+            onCreateBill={async (payload) => {
+              await handleCreateBill(payload);
+              setProjectionVersion((v) => v + 1);
+            }}
+            onTogglePaid={async (bill) => {
+              await handleToggleBillPaid(bill);
+              setProjectionVersion((v) => v + 1);
+            }}
+            onReconcileBill={async (bill) => {
+              await createTransactionApi(token, {
+                type: bill.kind === 'receivable' ? 'income' : 'expense',
+                category: bill.category,
+                description: bill.title,
+                amount_cents: bill.amount_cents,
+                occurred_at: getLocalTodayKey(),
+              });
+              await handleToggleBillPaid(bill);
+              invalidateCachePrefix('finance:');
+              invalidateCachePrefix('dashboard:');
+              setProjectionVersion((v) => v + 1);
+              await loadData();
+            }}
+            onDeleteBill={async (billId) => {
+              await handleDeleteBill(billId);
+              setProjectionVersion((v) => v + 1);
+            }}
           />
           <FinanceInvestmentsCard
             investments={investments}

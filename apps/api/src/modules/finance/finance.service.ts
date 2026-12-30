@@ -1,4 +1,5 @@
 import type {
+  CashflowProjectionMonth,
   CategoryBreakdownItem,
   CreateFinanceBillRequest,
   CreateFinanceGoalRequest,
@@ -8,6 +9,7 @@ import type {
   FinanceAnnualMonthPoint,
   FinanceAnnualSummary,
   FinanceBill,
+  FinanceCashflowProjection,
   FinanceCategoryLimit,
   FinanceForecast,
   FinanceGoal,
@@ -24,6 +26,8 @@ import type {
   UpdateTransactionRequest,
   UpsertFinanceCategoryLimitRequest,
 } from '@core-planner/shared-types';
+import { findRecurrenceRulesByUser } from '../automation/automation.repository.js';
+import { computeOccurrenceDatesInRange } from '../automation/automation.service.js';
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
   createFinanceBillForUser,
@@ -704,6 +708,7 @@ export async function createFinanceBill(
     throw new FinanceError(400, 'Data de vencimento inválida. Use YYYY-MM-DD.');
   }
   return createFinanceBillForUser(userId, {
+    kind: input.kind ?? 'payable',
     title: input.title.trim(),
     category: input.category.trim(),
     amount_cents: input.amount_cents,
@@ -721,6 +726,7 @@ export async function updateFinanceBill(
   }
 
   const normalized: UpdateFinanceBillRequest = {};
+  if (input.kind !== undefined) normalized.kind = input.kind;
   if (input.title !== undefined) normalized.title = input.title.trim();
   if (input.category !== undefined) normalized.category = input.category.trim();
   if (input.amount_cents !== undefined) normalized.amount_cents = input.amount_cents;
@@ -732,6 +738,101 @@ export async function updateFinanceBill(
     throw new FinanceError(404, 'Conta não encontrada.');
   }
   return updated;
+}
+
+function shiftYearMonth(
+  year: number,
+  month: number,
+  offset: number
+): { year: number; month: number } {
+  const ord = year * 12 + (month - 1) + offset;
+  return {
+    year: Math.floor(ord / 12),
+    month: (ord % 12) + 1,
+  };
+}
+
+export async function getFinanceCashflowProjection(
+  userId: string,
+  monthsCount = 6
+): Promise<FinanceCashflowProjection> {
+  const count = Math.min(12, Math.max(1, Math.trunc(monthsCount)));
+  const userTimeZone = await getUserTimeZone(userId);
+  const today = getTodayPartsInTimeZone(userTimeZone);
+
+  // Current cumulative balance up to the end of the current month
+  const nextMonthAfterToday = shiftYearMonth(today.year, today.month, 1);
+  const baseCutoff = `${nextMonthAfterToday.year}-${String(nextMonthAfterToday.month).padStart(2, '0')}-01`;
+
+  const [baseBalance, rules, bills] = await Promise.all([
+    getCumulativeNetWorthBefore(userId, baseCutoff),
+    findRecurrenceRulesByUser(userId),
+    findFinanceBillsByUser(userId),
+  ]);
+
+  const activeFinanceRules = rules.filter(
+    (r) =>
+      r.active &&
+      (r.kind === 'finance_income' || r.kind === 'finance_expense') &&
+      r.amount_cents !== null
+  );
+  const unpaidBills = bills.filter((b) => b.paid_at === null);
+
+  let runningBalance = baseBalance;
+  const months: CashflowProjectionMonth[] = [];
+
+  for (let offset = 1; offset <= count; offset += 1) {
+    const target = shiftYearMonth(today.year, today.month, offset);
+    const monthKey = `${target.year}-${String(target.month).padStart(2, '0')}`;
+    const lastDay = new Date(Date.UTC(target.year, target.month, 0)).getUTCDate();
+    const rangeStart = `${monthKey}-01`;
+    const rangeEnd = `${monthKey}-${String(lastDay).padStart(2, '0')}`;
+
+    let recurringIncome = 0;
+    let recurringExpense = 0;
+    for (const rule of activeFinanceRules) {
+      const dates = computeOccurrenceDatesInRange(rule, rangeStart, rangeEnd);
+      const totalRuleCents = (rule.amount_cents ?? 0) * dates.length;
+      if (rule.kind === 'finance_income') {
+        recurringIncome += totalRuleCents;
+      } else {
+        recurringExpense += totalRuleCents;
+      }
+    }
+
+    let billsReceivable = 0;
+    let billsPayable = 0;
+    for (const bill of unpaidBills) {
+      if (bill.due_date.slice(0, 7) !== monthKey) continue;
+      if (bill.kind === 'receivable') {
+        billsReceivable += bill.amount_cents;
+      } else {
+        billsPayable += bill.amount_cents;
+      }
+    }
+
+    const projectedIncome = recurringIncome + billsReceivable;
+    const projectedExpense = recurringExpense + billsPayable;
+    const projectedNet = projectedIncome - projectedExpense;
+    runningBalance += projectedNet;
+
+    months.push({
+      month: monthKey,
+      projected_income_cents: projectedIncome,
+      projected_expense_cents: projectedExpense,
+      projected_net_cents: projectedNet,
+      projected_cumulative_cents: runningBalance,
+      scheduled_bills_payable_cents: billsPayable,
+      scheduled_bills_receivable_cents: billsReceivable,
+      recurring_income_cents: recurringIncome,
+      recurring_expense_cents: recurringExpense,
+    });
+  }
+
+  return {
+    base_balance_cents: baseBalance,
+    months,
+  };
 }
 
 export async function deleteFinanceBill(billId: string, userId: string): Promise<void> {

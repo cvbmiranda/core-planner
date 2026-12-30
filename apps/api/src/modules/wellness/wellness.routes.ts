@@ -10,15 +10,24 @@ import {
   getWaterLog,
   listFastingSessions,
   listMedicationsWithLogs,
+  listSleepLogs,
   listWorkouts,
   startFastingSession,
   updateMedication,
   upsertMedicationLog,
+  upsertSleepLog,
   upsertWaterLog,
   WellnessError,
 } from './wellness.service.js';
 
 const uuidSchema = z.string().uuid('ID inválido.');
+const imageDataUrlSchema = z
+  .string()
+  .max(200_000, 'Imagem excede o limite permitido.')
+  .regex(
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
+    'Formato de imagem inválido. Use PNG, JPEG ou WebP.'
+  );
 
 const createWorkoutSchema = z.object({
   performed_date: z
@@ -52,6 +61,7 @@ const createWorkoutSchema = z.object({
     .max(300, 'Observações devem ter no máximo 300 caracteres.')
     .nullable()
     .optional(),
+  image_url: imageDataUrlSchema.nullable().optional(),
 });
 
 const startFastingSchema = z.object({
@@ -81,6 +91,24 @@ const upsertWaterSchema = z.object({
     .min(250, 'Meta mínima é de 250 ml.')
     .max(20000, 'Meta máxima é de 20000 ml.')
     .optional(),
+});
+
+const upsertSleepSchema = z.object({
+  sleep_minutes: z
+    .number({ required_error: 'Duração do sono é obrigatória.' })
+    .int('Duração do sono deve ser um número inteiro em minutos.')
+    .min(0, 'Duração do sono não pode ser negativa.')
+    .max(1440, 'Duração do sono excede 24 horas.'),
+  sleep_goal_minutes: z
+    .number()
+    .int('Meta de sono deve ser um número inteiro em minutos.')
+    .min(60, 'Meta mínima é de 1 hora.')
+    .max(1440, 'Meta máxima é de 24 horas.')
+    .optional(),
+});
+
+const listSleepQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).optional(),
 });
 
 const createMedicationSchema = z.object({
@@ -293,6 +321,47 @@ export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
 
       try {
         const log = await upsertWaterLog(request.userId, date, parsed.data);
+        return reply.code(200).send({ log });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Sleep tracking
+  app.get('/wellness/sleep', { preHandler: [authenticate] }, async (request, reply) => {
+    const query = listSleepQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply.code(400).send({
+        error: 'ValidationError',
+        message: 'Parâmetro "days" inválido.',
+      });
+    }
+    const logs = await listSleepLogs(request.userId, query.data.days ?? 14);
+    return reply.code(200).send({ logs });
+  });
+
+  app.put(
+    '/wellness/sleep/:date',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { date } = request.params as { date: string };
+      const parsed = upsertSleepSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de sono inválidos.',
+        });
+      }
+
+      try {
+        const log = await upsertSleepLog(request.userId, date, parsed.data);
         return reply.code(200).send({ log });
       } catch (error: unknown) {
         if (error instanceof WellnessError) {

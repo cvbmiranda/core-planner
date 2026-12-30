@@ -15,12 +15,15 @@ export interface CreateFocusSessionRequest {
 }
 
 export type UrgentTaskPriority = 'high' | 'medium' | 'low';
+export type UrgentTaskStatus = 'todo' | 'in_progress' | 'done';
 
 export interface UrgentTask {
   id: string;
   user_id: string;
   title: string;
   priority: UrgentTaskPriority;
+  status: UrgentTaskStatus;
+  tag: string | null;
   due_date: string | null;
   completed_at: string | null;
   created_at: string;
@@ -30,12 +33,16 @@ export interface UrgentTask {
 export interface CreateUrgentTaskRequest {
   title: string;
   priority?: UrgentTaskPriority;
+  status?: UrgentTaskStatus;
+  tag?: string | null;
   due_date?: string | null;
 }
 
 export interface UpdateUrgentTaskRequest {
   title?: string;
   priority?: UrgentTaskPriority;
+  status?: UrgentTaskStatus;
+  tag?: string | null;
   due_date?: string | null;
   completed?: boolean;
 }

@@ -8,6 +8,7 @@ export interface WorkoutLog {
   reps: number;
   load_kg: number | null;
   notes: string | null;
+  image_url: string | null;
   created_at: string;
 }
 
@@ -18,6 +19,7 @@ export interface CreateWorkoutLogRequest {
   reps: number;
   load_kg?: number | null;
   notes?: string | null;
+  image_url?: string | null;
 }
 
 export interface FastingSession {
@@ -45,12 +47,19 @@ export interface DailyHealthLog {
   log_date: string;
   water_ml: number;
   water_goal_ml: number;
+  sleep_minutes: number;
+  sleep_goal_minutes: number;
   updated_at: string;
 }
 
 export interface UpsertWaterLogRequest {
   water_ml: number;
   water_goal_ml?: number;
+}
+
+export interface UpsertSleepLogRequest {
+  sleep_minutes: number;
+  sleep_goal_minutes?: number;
 }
 
 export interface MedicationItem {

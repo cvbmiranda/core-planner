@@ -18,6 +18,9 @@ const uuidSchema = z.string().uuid('ID inválido.');
 const prioritySchema = z.enum(['high', 'medium', 'low'], {
   errorMap: () => ({ message: 'Prioridade deve ser "high", "medium" ou "low".' }),
 });
+const taskStatusSchema = z.enum(['todo', 'in_progress', 'done'], {
+  errorMap: () => ({ message: 'Status deve ser "todo", "in_progress" ou "done".' }),
+});
 
 const listSessionsQuerySchema = z.object({
   date: z.string().optional(),
@@ -47,6 +50,13 @@ const createUrgentTaskSchema = z.object({
     .min(1, 'Título é obrigatório.')
     .max(160, 'Título deve ter no máximo 160 caracteres.'),
   priority: prioritySchema.optional(),
+  status: taskStatusSchema.optional(),
+  tag: z
+    .string()
+    .trim()
+    .max(40, 'Etiqueta deve ter no máximo 40 caracteres.')
+    .nullable()
+    .optional(),
   due_date: z.string().trim().min(1).nullable().optional(),
 });
 
@@ -58,6 +68,13 @@ const updateUrgentTaskSchema = z.object({
     .max(160, 'Título deve ter no máximo 160 caracteres.')
     .optional(),
   priority: prioritySchema.optional(),
+  status: taskStatusSchema.optional(),
+  tag: z
+    .string()
+    .trim()
+    .max(40, 'Etiqueta deve ter no máximo 40 caracteres.')
+    .nullable()
+    .optional(),
   due_date: z.string().trim().min(1).nullable().optional(),
   completed: z.boolean().optional(),
 });

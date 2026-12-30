@@ -8,6 +8,7 @@ interface MealEntryRow {
   meal_slot: MealSlot;
   title: string;
   notes: string | null;
+  image_url: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -20,6 +21,7 @@ function toMealEntry(row: MealEntryRow): MealEntry {
     meal_slot: row.meal_slot,
     title: row.title,
     notes: row.notes,
+    image_url: row.image_url ?? null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -27,7 +29,7 @@ function toMealEntry(row: MealEntryRow): MealEntry {
 
 export async function findMealEntriesByUser(userId: string): Promise<MealEntry[]> {
   const result = await pool.query<MealEntryRow>(
-    `SELECT id, user_id, day_of_week, meal_slot, title, notes, created_at, updated_at
+    `SELECT id, user_id, day_of_week, meal_slot, title, notes, image_url, created_at, updated_at
      FROM meal_entries
      WHERE user_id = $1
      ORDER BY
@@ -49,15 +51,20 @@ export async function upsertMealEntryForUser(
   dayOfWeek: number,
   mealSlot: MealSlot,
   title: string,
-  notes: string | null
+  notes: string | null,
+  imageUrl?: string | null
 ): Promise<MealEntry> {
+  const shouldUpdateImage = imageUrl !== undefined;
   const result = await pool.query<MealEntryRow>(
-    `INSERT INTO meal_entries (user_id, day_of_week, meal_slot, title, notes)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO meal_entries (user_id, day_of_week, meal_slot, title, notes, image_url)
+     VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (user_id, day_of_week, meal_slot)
-     DO UPDATE SET title = EXCLUDED.title, notes = EXCLUDED.notes, updated_at = NOW()
-     RETURNING id, user_id, day_of_week, meal_slot, title, notes, created_at, updated_at`,
-    [userId, dayOfWeek, mealSlot, title, notes]
+     DO UPDATE SET title = EXCLUDED.title,
+                   notes = EXCLUDED.notes,
+                   image_url = CASE WHEN $7::boolean THEN EXCLUDED.image_url ELSE meal_entries.image_url END,
+                   updated_at = NOW()
+     RETURNING id, user_id, day_of_week, meal_slot, title, notes, image_url, created_at, updated_at`,
+    [userId, dayOfWeek, mealSlot, title, notes, imageUrl ?? null, shouldUpdateImage]
   );
 
   return toMealEntry(result.rows[0]);

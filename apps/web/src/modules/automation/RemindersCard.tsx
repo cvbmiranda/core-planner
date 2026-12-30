@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Bell, CheckCircle2, Mail, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Bell, BellOff, BellRing, CheckCircle2, Mail, Plus, Trash2 } from 'lucide-react';
 import type {
   Reminder,
   ReminderChannel,
@@ -7,6 +7,12 @@ import type {
 } from '@core-planner/shared-types';
 import { getCached, setCached } from '../../shared/cache/memoryCache';
 import { formatLocalDatePtBR, getLocalTodayKey } from '../../shared/utils/date';
+import {
+  getBrowserNotificationState,
+  requestBrowserNotificationPermission,
+  showBrowserReminderNotification,
+  type BrowserNotificationState,
+} from '../../shared/utils/notifications';
 import { ApiError } from '../habits/habits.api';
 import {
   createReminderApi,
@@ -45,6 +51,10 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notifState, setNotifState] = useState<BrowserNotificationState>(
+    getBrowserNotificationState
+  );
+  const notifiedIdsRef = useRef<Set<string>>(new Set());
 
   const loadReminders = useCallback(async () => {
     try {
@@ -82,6 +92,43 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
   }, [token, onUnauthorized]);
 
   const pendingReminders = reminders.filter((r) => r.status === 'pending');
+
+  // Check due reminders for today when browser notifications are granted (deduplicated per session)
+  useEffect(() => {
+    if (notifState !== 'granted' || pendingReminders.length === 0) return;
+
+    const todayKey = getLocalTodayKey();
+    const now = new Date();
+    const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    for (const rem of pendingReminders) {
+      if (notifiedIdsRef.current.has(rem.id)) continue;
+      if (rem.remind_date === todayKey && rem.remind_time <= currentHHMM) {
+        notifiedIdsRef.current.add(rem.id);
+        void showBrowserReminderNotification(
+          `Core Planner: ${rem.title}`,
+          `Lembrete agendado para ${rem.remind_time}.`,
+          `reminder-${rem.id}`
+        );
+      }
+    }
+  }, [notifState, pendingReminders]);
+
+  const handleEnableNotifications = async () => {
+    const next = await requestBrowserNotificationPermission();
+    setNotifState(next);
+    if (next === 'granted') {
+      setNotice('Notificações do navegador ativadas para seus lembretes.');
+    } else if (next === 'denied') {
+      setNotice(
+        'Notificações bloqueadas pelo navegador. Os lembretes continuam funcionando normalmente no app e por e-mail.'
+      );
+    } else if (next === 'unsupported') {
+      setNotice(
+        'Este navegador não suporta notificações. Use os avisos no app ou envio por e-mail.'
+      );
+    }
+  };
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -153,10 +200,39 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
               Lembretes ({pendingReminders.length})
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Avisos no app com envio opcional por e-mail (sem dependência de push
-              nativo).
+              Avisos no app, notificações do navegador/PWA e envio opcional por e-mail.
             </p>
           </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {notifState === 'granted' ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <BellRing className="h-3 w-3" strokeWidth={1.75} />
+              Notificações ativas
+            </span>
+          ) : notifState === 'default' ? (
+            <button
+              type="button"
+              onClick={() => void handleEnableNotifications()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+            >
+              <BellRing className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Ativar notificações
+            </button>
+          ) : (
+            <span
+              title={
+                notifState === 'denied'
+                  ? 'Permissão negada no navegador; usando fallback no app e e-mail.'
+                  : 'Navegador sem suporte a notificações; usando fallback no app e e-mail.'
+              }
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+            >
+              <BellOff className="h-3 w-3" strokeWidth={1.75} />
+              {notifState === 'denied' ? 'Bloqueadas (fallback ativo)' : 'Apenas no app'}
+            </span>
+          )}
         </div>
       </div>
 
@@ -272,6 +348,30 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {notifState === 'granted' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        void showBrowserReminderNotification(
+                          `Core Planner: ${rem.title}`,
+                          `${moduleLabel} • ${formatLocalDatePtBR(rem.remind_date)} às ${rem.remind_time}`,
+                          `reminder-${rem.id}`
+                        ).then((shown) => {
+                          setNotice(
+                            shown
+                              ? `Notificação exibida para "${rem.title}".`
+                              : 'Não foi possível exibir notificação no navegador.'
+                          );
+                        });
+                      }}
+                      aria-label={`Notificar lembrete ${rem.title} agora`}
+                      title="Disparar notificação no navegador"
+                      className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-40 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300"
+                    >
+                      <BellRing className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy}

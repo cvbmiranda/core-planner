@@ -5,6 +5,7 @@ import type {
   CreateTransactionRequest,
   FinanceAnnualSummary,
   FinanceBill,
+  FinanceCashflowProjection,
   FinanceCategoryLimit,
   FinanceGoal,
   FinanceGoalEntry,
@@ -258,6 +259,18 @@ export async function fetchFinanceAnnual(
     { token }
   );
   return data.annual;
+}
+
+export async function fetchFinanceCashflowProjection(
+  token: string,
+  months = 6
+): Promise<FinanceCashflowProjection> {
+  const params = new URLSearchParams({ months: String(months) });
+  const data = await apiRequest<{ projection: FinanceCashflowProjection }>(
+    `/finance/cashflow-projection?${params.toString()}`,
+    { token }
+  );
+  return data.projection;
 }
 
 export async function fetchFinanceBills(

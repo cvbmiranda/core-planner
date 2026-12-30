@@ -3,6 +3,7 @@ import type {
   CreateFinanceGoalRequest,
   CreateFinanceInvestmentRequest,
   FinanceBill,
+  FinanceBillKind,
   FinanceCategoryLimit,
   FinanceGoal,
   FinanceGoalEntry,
@@ -58,6 +59,7 @@ interface GoalEntryRow {
 interface BillRow {
   id: string;
   user_id: string;
+  kind: FinanceBillKind;
   title: string;
   category: string;
   amount_cents: string | number;
@@ -128,6 +130,7 @@ function toBill(row: BillRow): FinanceBill {
   return {
     id: row.id,
     user_id: row.user_id,
+    kind: row.kind ?? 'payable',
     title: row.title,
     category: row.category,
     amount_cents: toSafeCents(row.amount_cents),
@@ -416,7 +419,7 @@ export async function deleteFinanceGoalForUser(
 // Bills
 export async function findFinanceBillsByUser(userId: string): Promise<FinanceBill[]> {
   const result = await pool.query<BillRow>(
-    `SELECT id, user_id, title, category, amount_cents,
+    `SELECT id, user_id, kind, title, category, amount_cents,
             TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
             paid_at, created_at, updated_at
      FROM finance_bills
@@ -432,12 +435,19 @@ export async function createFinanceBillForUser(
   input: CreateFinanceBillRequest
 ): Promise<FinanceBill> {
   const result = await pool.query<BillRow>(
-    `INSERT INTO finance_bills (user_id, title, category, amount_cents, due_date)
-     VALUES ($1, $2, $3, $4, $5::date)
-     RETURNING id, user_id, title, category, amount_cents,
+    `INSERT INTO finance_bills (user_id, kind, title, category, amount_cents, due_date)
+     VALUES ($1, $2, $3, $4, $5, $6::date)
+     RETURNING id, user_id, kind, title, category, amount_cents,
                TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
                paid_at, created_at, updated_at`,
-    [userId, input.title, input.category, input.amount_cents, input.due_date]
+    [
+      userId,
+      input.kind ?? 'payable',
+      input.title,
+      input.category,
+      input.amount_cents,
+      input.due_date,
+    ]
   );
   return toBill(result.rows[0]);
 }
@@ -450,6 +460,10 @@ export async function updateFinanceBillForUser(
   const sets: string[] = [];
   const values: unknown[] = [];
 
+  if (input.kind !== undefined) {
+    values.push(input.kind);
+    sets.push(`kind = $${values.length}`);
+  }
   if (input.title !== undefined) {
     values.push(input.title);
     sets.push(`title = $${values.length}`);
@@ -472,7 +486,7 @@ export async function updateFinanceBillForUser(
 
   if (sets.length === 0) {
     const existing = await pool.query<BillRow>(
-      `SELECT id, user_id, title, category, amount_cents,
+      `SELECT id, user_id, kind, title, category, amount_cents,
               TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
               paid_at, created_at, updated_at
        FROM finance_bills
@@ -489,7 +503,7 @@ export async function updateFinanceBillForUser(
     `UPDATE finance_bills
      SET ${sets.join(', ')}
      WHERE id = $${values.length - 1} AND user_id = $${values.length}
-     RETURNING id, user_id, title, category, amount_cents,
+     RETURNING id, user_id, kind, title, category, amount_cents,
                TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
                paid_at, created_at, updated_at`,
     values

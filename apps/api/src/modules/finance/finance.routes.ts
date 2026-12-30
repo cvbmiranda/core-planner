@@ -13,6 +13,7 @@ import {
   deleteTransaction,
   FinanceError,
   getFinanceAnnualSummary,
+  getFinanceCashflowProjection,
   getFinanceSummary,
   listCategoryLimits,
   listFinanceBills,
@@ -162,7 +163,16 @@ const annualQuerySchema = z.object({
     .optional(),
 });
 
+const billKindSchema = z.enum(['payable', 'receivable'], {
+  errorMap: () => ({ message: 'Tipo de conta deve ser "payable" ou "receivable".' }),
+});
+
+const projectionQuerySchema = z.object({
+  months: z.coerce.number().int().min(1).max(12).optional(),
+});
+
 const createBillSchema = z.object({
+  kind: billKindSchema.optional(),
   title: z
     .string({ required_error: 'Título da conta é obrigatório.' })
     .trim()
@@ -185,6 +195,7 @@ const createBillSchema = z.object({
 });
 
 const updateBillSchema = z.object({
+  kind: billKindSchema.optional(),
   title: z.string().trim().min(1).max(120).optional(),
   category: z.string().trim().min(1).max(60).optional(),
   amount_cents: z
@@ -571,6 +582,27 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       throw error;
     }
   });
+
+  // Cashflow projection
+  app.get(
+    '/finance/cashflow-projection',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const query = projectionQuerySchema.safeParse(request.query);
+      if (!query.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'Parâmetro "months" inválido (use 1 a 12).',
+        });
+      }
+
+      const projection = await getFinanceCashflowProjection(
+        request.userId,
+        query.data.months ?? 6
+      );
+      return reply.code(200).send({ projection });
+    }
+  );
 
   // Bills calendar
   app.get('/finance/bills', { preHandler: [authenticate] }, async (request, reply) => {

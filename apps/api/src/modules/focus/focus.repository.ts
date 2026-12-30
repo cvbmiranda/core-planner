@@ -7,6 +7,7 @@ import type {
   UpsertDailyCheckinRequest,
   UrgentTask,
   UrgentTaskPriority,
+  UrgentTaskStatus,
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
 
@@ -24,6 +25,8 @@ interface UrgentTaskRow {
   user_id: string;
   title: string;
   priority: UrgentTaskPriority;
+  status: UrgentTaskStatus;
+  tag: string | null;
   due_date: string | null;
   completed_at: Date | null;
   created_at: Date;
@@ -58,6 +61,8 @@ function toUrgentTask(row: UrgentTaskRow): UrgentTask {
     user_id: row.user_id,
     title: row.title,
     priority: row.priority,
+    status: row.status ?? (row.completed_at ? 'done' : 'todo'),
+    tag: row.tag ?? null,
     due_date: row.due_date,
     completed_at: row.completed_at ? row.completed_at.toISOString() : null,
     created_at: row.created_at.toISOString(),
@@ -124,7 +129,7 @@ export async function createFocusSessionForUser(
 
 export async function findUrgentTasksByUser(userId: string): Promise<UrgentTask[]> {
   const result = await pool.query<UrgentTaskRow>(
-    `SELECT id, user_id, title, priority,
+    `SELECT id, user_id, title, priority, status, tag,
             TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
             completed_at, created_at, updated_at
      FROM urgent_tasks
@@ -141,13 +146,23 @@ export async function createUrgentTaskForUser(
   userId: string,
   input: CreateUrgentTaskRequest
 ): Promise<UrgentTask> {
+  const status: UrgentTaskStatus = input.status ?? 'todo';
+  const completedAt = status === 'done' ? new Date() : null;
   const result = await pool.query<UrgentTaskRow>(
-    `INSERT INTO urgent_tasks (user_id, title, priority, due_date)
-     VALUES ($1, $2, $3, $4::date)
-     RETURNING id, user_id, title, priority,
+    `INSERT INTO urgent_tasks (user_id, title, priority, status, tag, due_date, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6::date, $7)
+     RETURNING id, user_id, title, priority, status, tag,
                TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
                completed_at, created_at, updated_at`,
-    [userId, input.title, input.priority ?? 'high', input.due_date ?? null]
+    [
+      userId,
+      input.title,
+      input.priority ?? 'high',
+      status,
+      input.tag ?? null,
+      input.due_date ?? null,
+      completedAt,
+    ]
   );
   return toUrgentTask(result.rows[0]);
 }
@@ -168,21 +183,34 @@ export async function updateUrgentTaskForUser(
     values.push(input.priority);
     sets.push(`priority = $${values.length}`);
   }
+  if (input.tag !== undefined) {
+    values.push(input.tag);
+    sets.push(`tag = $${values.length}`);
+  }
   if (input.due_date !== undefined) {
     values.push(input.due_date);
     sets.push(`due_date = $${values.length}::date`);
   }
-  if (input.completed !== undefined) {
+
+  if (input.status !== undefined) {
+    values.push(input.status);
+    sets.push(`status = $${values.length}`);
     sets.push(
-      input.completed
+      input.status === 'done'
         ? 'completed_at = COALESCE(completed_at, NOW())'
         : 'completed_at = NULL'
+    );
+  } else if (input.completed !== undefined) {
+    sets.push(
+      input.completed
+        ? `status = 'done', completed_at = COALESCE(completed_at, NOW())`
+        : `status = 'todo', completed_at = NULL`
     );
   }
 
   if (sets.length === 0) {
     const existing = await pool.query<UrgentTaskRow>(
-      `SELECT id, user_id, title, priority,
+      `SELECT id, user_id, title, priority, status, tag,
               TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
               completed_at, created_at, updated_at
        FROM urgent_tasks
@@ -199,7 +227,7 @@ export async function updateUrgentTaskForUser(
     `UPDATE urgent_tasks
      SET ${sets.join(', ')}
      WHERE id = $${values.length - 1} AND user_id = $${values.length}
-     RETURNING id, user_id, title, priority,
+     RETURNING id, user_id, title, priority, status, tag,
                TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
                completed_at, created_at, updated_at`,
     values

@@ -7,6 +7,7 @@ import type {
   MedicationItem,
   MedicationLog,
   StartFastingSessionRequest,
+  UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   WorkoutLog,
 } from '@core-planner/shared-types';
@@ -91,6 +92,33 @@ export async function upsertWaterLogApi(
 ): Promise<DailyHealthLog> {
   const data = await apiRequest<{ log: DailyHealthLog }>(
     `/wellness/water/${encodeURIComponent(date)}`,
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.log;
+}
+
+export async function fetchSleepLogs(
+  token: string,
+  days = 14
+): Promise<DailyHealthLog[]> {
+  const query = new URLSearchParams({ days: String(days) }).toString();
+  const data = await apiRequest<{ logs: DailyHealthLog[] }>(`/wellness/sleep?${query}`, {
+    token,
+  });
+  return data.logs;
+}
+
+export async function upsertSleepLogApi(
+  token: string,
+  date: string,
+  input: UpsertSleepLogRequest
+): Promise<DailyHealthLog> {
+  const data = await apiRequest<{ log: DailyHealthLog }>(
+    `/wellness/sleep/${encodeURIComponent(date)}`,
     {
       method: 'PUT',
       token,

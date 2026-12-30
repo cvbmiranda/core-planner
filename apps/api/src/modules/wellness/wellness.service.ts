@@ -8,6 +8,7 @@ import type {
   MedicationLog,
   StartFastingSessionRequest,
   UpdateMedicationItemRequest,
+  UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   WorkoutLog,
 } from '@core-planner/shared-types';
@@ -23,10 +24,12 @@ import {
   findFastingSessionsByUser,
   findMedicationItemsByUser,
   findMedicationLogsByUser,
+  findRecentSleepLogsByUser,
   findWaterLogByDateForUser,
   findWorkoutsByUser,
   updateMedicationItemForUser,
   upsertMedicationLogForUser,
+  upsertSleepLogForUser,
   upsertWaterLogForUser,
 } from './wellness.repository.js';
 
@@ -59,6 +62,7 @@ export async function createWorkout(
     reps: input.reps,
     load_kg: input.load_kg ?? null,
     notes: input.notes ? input.notes.trim() || null : null,
+    image_url: input.image_url ?? null,
   });
 }
 
@@ -151,6 +155,25 @@ export async function upsertWaterLog(
     throw new WellnessError(400, 'Data de hidratação inválida. Use YYYY-MM-DD.');
   }
   return upsertWaterLogForUser(userId, date, input);
+}
+
+export async function listSleepLogs(
+  userId: string,
+  days = 14
+): Promise<DailyHealthLog[]> {
+  const clamped = Math.min(90, Math.max(1, Math.trunc(days)));
+  return findRecentSleepLogsByUser(userId, clamped);
+}
+
+export async function upsertSleepLog(
+  userId: string,
+  date: string,
+  input: UpsertSleepLogRequest
+): Promise<DailyHealthLog> {
+  if (!isValidCalendarDate(date)) {
+    throw new WellnessError(400, 'Data de sono inválida. Use YYYY-MM-DD.');
+  }
+  return upsertSleepLogForUser(userId, date, input);
 }
 
 export async function listMedicationsWithLogs(

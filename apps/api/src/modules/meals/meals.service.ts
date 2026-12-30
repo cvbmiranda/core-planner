@@ -32,7 +32,14 @@ export async function upsertMeal(
   const trimmedTitle = input.title.trim();
   const trimmedNotes = input.notes ? input.notes.trim() : null;
 
-  return upsertMealEntryForUser(userId, dayOfWeek, mealSlot, trimmedTitle, trimmedNotes);
+  return upsertMealEntryForUser(
+    userId,
+    dayOfWeek,
+    mealSlot,
+    trimmedTitle,
+    trimmedNotes,
+    input.image_url
+  );
 }
 
 export async function deleteMeal(mealId: string, userId: string): Promise<void> {
