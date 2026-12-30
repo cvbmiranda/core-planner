@@ -267,6 +267,15 @@ export function App() {
     setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
   }, []);
 
+  const handlePlanOverviewUpdated = useCallback((overview: PlanOverviewResponse) => {
+    setPlanOverview(overview);
+    setUser((prev) =>
+      prev && prev.plan_tier !== overview.plan_tier
+        ? { ...prev, plan_tier: overview.plan_tier }
+        : prev
+    );
+  }, []);
+
   if (urlAction?.type === 'reset-password') {
     return (
       <ResetPasswordView
@@ -645,12 +654,7 @@ export function App() {
             preferences={preferences}
             onPreferencesUpdated={(updated) => setPreferences(updated)}
             onVaultStatusChanged={() => setFinanceVaultUnlocked(false)}
-            onPlanOverviewUpdated={(overview) => {
-              setPlanOverview(overview);
-              setUser((prev) =>
-                prev ? { ...prev, plan_tier: overview.plan_tier } : prev
-              );
-            }}
+            onPlanOverviewUpdated={handlePlanOverviewUpdated}
             onReopenOnboarding={() => setOnboardingReopened(true)}
             onTokenUpdated={(nextToken) => setToken(nextToken)}
             onUserEmailVerified={handleEmailVerified}

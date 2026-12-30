@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
   Lock,
@@ -65,12 +65,16 @@ export function WorkspacesSection({
 
   // Invite form per workspace
   const [inviteEmails, setInviteEmails] = useState<Record<string, string>>({});
+  const onPlanChangedRef = useRef(onPlanChanged);
+  useEffect(() => {
+    onPlanChangedRef.current = onPlanChanged;
+  }, [onPlanChanged]);
 
   const refreshAll = useCallback(async () => {
     try {
       const data = await fetchPlanOverview(token);
       setOverview(data);
-      onPlanChanged?.(data);
+      onPlanChangedRef.current?.(data);
 
       const overviews = await Promise.all(
         data.workspaces.map(async (ws) => {
@@ -94,7 +98,7 @@ export function WorkspacesSection({
       }
       setError(err instanceof Error ? err.message : 'Erro ao carregar planos.');
     }
-  }, [token, onPlanChanged, onUnauthorized]);
+  }, [token, onUnauthorized]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +106,7 @@ export function WorkspacesSection({
       .then((data) => {
         if (cancelled) return;
         setOverview(data);
-        onPlanChanged?.(data);
+        onPlanChangedRef.current?.(data);
         return Promise.all(
           data.workspaces.map(async (ws) => {
             try {
@@ -136,7 +140,7 @@ export function WorkspacesSection({
     return () => {
       cancelled = true;
     };
-  }, [token, onPlanChanged, onUnauthorized]);
+  }, [token, onUnauthorized]);
 
   const handleSelectPlan = async (tier: 'free' | 'couple' | 'family') => {
     if (busy || overview?.plan_tier === tier) return;
