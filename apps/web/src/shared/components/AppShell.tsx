@@ -159,44 +159,53 @@ export function AppShell({
             })}
           </div>
 
-          <div className="space-y-1">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              Estilo de Vida & Conta
-            </p>
-            {secondaryItems.map((item) => {
-              const active = item.id === activeSection;
-              const itemTheme = MODULE_THEMES[item.id];
-              const ItemIcon = itemTheme.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelect(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
-                    active
-                      ? itemTheme.navActive
-                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <ItemIcon
-                    aria-hidden="true"
-                    className={`h-4 w-4 shrink-0 ${active ? 'text-white' : itemTheme.accentText}`}
-                    strokeWidth={1.75}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {secondaryItems.some((item) => item.id !== 'account') && (
+            <div className="space-y-1">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Estilo de Vida
+              </p>
+              {secondaryItems
+                .filter((item) => item.id !== 'account')
+                .map((item) => {
+                  const active = item.id === activeSection;
+                  const itemTheme = MODULE_THEMES[item.id];
+                  const ItemIcon = itemTheme.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelect(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+                        active
+                          ? itemTheme.navActive
+                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <ItemIcon
+                        aria-hidden="true"
+                        className={`h-4 w-4 shrink-0 ${active ? 'text-white' : itemTheme.accentText}`}
+                        strokeWidth={1.75}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
         </nav>
 
         <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
           <button
             type="button"
             onClick={() => handleSelect('account')}
-            aria-label={`Abrir perfil de ${displayName}`}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800"
+            aria-current={activeSection === 'account' ? 'page' : undefined}
+            aria-label={`Conta e perfil de ${displayName}`}
+            className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+              activeSection === 'account'
+                ? 'bg-slate-100 ring-1 ring-slate-300 dark:bg-slate-800 dark:ring-slate-700'
+                : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
           >
             {avatarUrl ? (
               <img
