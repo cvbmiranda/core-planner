@@ -17,6 +17,9 @@ interface MediaItemRow {
   progress_current: number;
   progress_total: number;
   progress_unit: string;
+  season_number: number | null;
+  episode_number: number | null;
+  episode_minutes: number | null;
   rating: number | null;
   cover_image_url: string | null;
   notes: string | null;
@@ -35,6 +38,9 @@ function toMediaItem(row: MediaItemRow): MediaItem {
     progress_current: Number(row.progress_current),
     progress_total: Number(row.progress_total),
     progress_unit: row.progress_unit,
+    season_number: row.season_number === null ? null : Number(row.season_number),
+    episode_number: row.episode_number === null ? null : Number(row.episode_number),
+    episode_minutes: row.episode_minutes === null ? null : Number(row.episode_minutes),
     rating: row.rating === null ? null : Number(row.rating),
     cover_image_url: row.cover_image_url ?? null,
     notes: row.notes,
@@ -43,15 +49,20 @@ function toMediaItem(row: MediaItemRow): MediaItem {
   };
 }
 
+const MEDIA_COLUMNS = `
+  id, user_id, kind, title, subtitle, status,
+  progress_current, progress_total, progress_unit,
+  season_number, episode_number, episode_minutes,
+  rating, cover_image_url, notes, created_at, updated_at
+`;
+
 export async function findMediaItemsByUser(
   userId: string,
   kind?: MediaKind
 ): Promise<MediaItem[]> {
   if (kind) {
     const result = await pool.query<MediaItemRow>(
-      `SELECT id, user_id, kind, title, subtitle, status,
-              progress_current, progress_total, progress_unit,
-              rating, cover_image_url, notes, created_at, updated_at
+      `SELECT ${MEDIA_COLUMNS}
        FROM media_items
        WHERE user_id = $1 AND kind = $2
        ORDER BY
@@ -63,9 +74,7 @@ export async function findMediaItemsByUser(
   }
 
   const result = await pool.query<MediaItemRow>(
-    `SELECT id, user_id, kind, title, subtitle, status,
-            progress_current, progress_total, progress_unit,
-            rating, cover_image_url, notes, created_at, updated_at
+    `SELECT ${MEDIA_COLUMNS}
      FROM media_items
      WHERE user_id = $1
      ORDER BY updated_at DESC`,
@@ -91,12 +100,11 @@ export async function createMediaItemForUser(
     `INSERT INTO media_items (
        user_id, kind, title, subtitle, status,
        progress_current, progress_total, progress_unit,
+       season_number, episode_number, episode_minutes,
        rating, cover_image_url, notes
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-     RETURNING id, user_id, kind, title, subtitle, status,
-               progress_current, progress_total, progress_unit,
-               rating, cover_image_url, notes, created_at, updated_at`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     RETURNING ${MEDIA_COLUMNS}`,
     [
       userId,
       input.kind,
@@ -106,6 +114,9 @@ export async function createMediaItemForUser(
       current,
       total,
       input.progress_unit?.trim() || defaultUnit,
+      input.season_number ?? null,
+      input.episode_number ?? null,
+      input.episode_minutes ?? null,
       input.rating ?? null,
       input.cover_image_url ?? null,
       input.notes ? input.notes.trim() || null : null,
@@ -120,9 +131,7 @@ export async function updateMediaItemForUser(
   input: UpdateMediaItemRequest
 ): Promise<MediaItem | null> {
   const existingRes = await pool.query<MediaItemRow>(
-    `SELECT id, user_id, kind, title, subtitle, status,
-            progress_current, progress_total, progress_unit,
-            rating, cover_image_url, notes, created_at, updated_at
+    `SELECT ${MEDIA_COLUMNS}
      FROM media_items
      WHERE id = $1 AND user_id = $2`,
     [itemId, userId]
@@ -154,14 +163,15 @@ export async function updateMediaItemForUser(
          progress_current = $4,
          progress_total = $5,
          progress_unit = $6,
-         rating = $7,
-         cover_image_url = $8,
-         notes = $9,
+         season_number = $7,
+         episode_number = $8,
+         episode_minutes = $9,
+         rating = $10,
+         cover_image_url = $11,
+         notes = $12,
          updated_at = NOW()
-     WHERE id = $10 AND user_id = $11
-     RETURNING id, user_id, kind, title, subtitle, status,
-               progress_current, progress_total, progress_unit,
-               rating, cover_image_url, notes, created_at, updated_at`,
+     WHERE id = $13 AND user_id = $14
+     RETURNING ${MEDIA_COLUMNS}`,
     [
       input.title !== undefined ? input.title.trim() : existing.title,
       input.subtitle !== undefined
@@ -175,6 +185,11 @@ export async function updateMediaItemForUser(
       input.progress_unit !== undefined
         ? input.progress_unit.trim() || existing.progress_unit
         : existing.progress_unit,
+      input.season_number !== undefined ? input.season_number : existing.season_number,
+      input.episode_number !== undefined ? input.episode_number : existing.episode_number,
+      input.episode_minutes !== undefined
+        ? input.episode_minutes
+        : existing.episode_minutes,
       input.rating !== undefined ? input.rating : existing.rating,
       input.cover_image_url !== undefined
         ? input.cover_image_url

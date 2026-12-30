@@ -7,7 +7,7 @@ export interface MediaCoverSearchResult {
   progress_total: number | null;
   progress_unit: string | null;
   cover_url: string;
-  source: 'itunes' | 'tvmaze' | 'steam';
+  source: 'imdb' | 'itunes' | 'tvmaze' | 'steam';
 }
 
 export interface MediaItem {
@@ -20,6 +20,9 @@ export interface MediaItem {
   progress_current: number;
   progress_total: number;
   progress_unit: string;
+  season_number: number | null;
+  episode_number: number | null;
+  episode_minutes: number | null;
   rating: number | null;
   cover_image_url: string | null;
   notes: string | null;
@@ -35,6 +38,9 @@ export interface CreateMediaItemRequest {
   progress_current?: number;
   progress_total?: number;
   progress_unit?: string;
+  season_number?: number | null;
+  episode_number?: number | null;
+  episode_minutes?: number | null;
   rating?: number | null;
   cover_image_url?: string | null;
   notes?: string | null;
@@ -47,6 +53,9 @@ export interface UpdateMediaItemRequest {
   progress_current?: number;
   progress_total?: number;
   progress_unit?: string;
+  season_number?: number | null;
+  episode_number?: number | null;
+  episode_minutes?: number | null;
   rating?: number | null;
   cover_image_url?: string | null;
   notes?: string | null;

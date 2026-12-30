@@ -148,6 +148,8 @@ export function MediaLibraryPanel({
   const [progressCurrent, setProgressCurrent] = useState('0');
   const [progressTotal, setProgressTotal] = useState(meta.defaultTotal);
   const [progressUnit, setProgressUnit] = useState(meta.defaultUnit);
+  const [seasonNumber, setSeasonNumber] = useState('1');
+  const [episodeMinutes, setEpisodeMinutes] = useState('');
   const [rating, setRating] = useState('');
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
@@ -166,6 +168,8 @@ export function MediaLibraryPanel({
     setProgressCurrent('0');
     setProgressTotal(defaults.defaultTotal);
     setProgressUnit(defaults.defaultUnit);
+    setSeasonNumber('1');
+    setEpisodeMinutes('');
     setRating('');
     setCoverImage(null);
     setNotes('');
@@ -306,14 +310,33 @@ export function MediaLibraryPanel({
     setSaving(true);
     setError(null);
     try {
+      const currentVal = Math.max(0, Number(progressCurrent) || 0);
+      const totalVal = Math.max(1, Number(progressTotal) || Number(meta.defaultTotal));
+      const parsedSeason =
+        activeKind === 'series' && seasonNumber.trim()
+          ? Math.max(1, Math.trunc(Number(seasonNumber)))
+          : null;
+      const parsedEpMinutes =
+        activeKind === 'series' && episodeMinutes.trim()
+          ? Math.max(0, Math.trunc(Number(episodeMinutes)))
+          : null;
+
       const created = await createMediaItemApi(token, {
         kind: activeKind,
         title: trimmed,
         subtitle: subtitle.trim() || null,
         status,
-        progress_current: Math.max(0, Number(progressCurrent) || 0),
-        progress_total: Math.max(1, Number(progressTotal) || Number(meta.defaultTotal)),
-        progress_unit: progressUnit.trim() || meta.defaultUnit,
+        progress_current: currentVal,
+        progress_total: totalVal,
+        progress_unit:
+          activeKind === 'movie'
+            ? 'min'
+            : activeKind === 'series'
+              ? 'ep'
+              : progressUnit.trim() || meta.defaultUnit,
+        season_number: parsedSeason,
+        episode_number: activeKind === 'series' ? currentVal : null,
+        episode_minutes: parsedEpMinutes,
         rating: rating ? Number(rating) : null,
         cover_image_url: coverImage,
         notes: notes.trim() || null,
@@ -340,6 +363,9 @@ export function MediaLibraryPanel({
     try {
       const updated = await updateMediaItemApi(token, item.id, {
         progress_current: nextCurrent,
+        ...(item.kind === 'series'
+          ? { episode_number: nextCurrent, episode_minutes: 0 }
+          : {}),
       });
       setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
       invalidateCachePrefix('media:');
@@ -589,6 +615,22 @@ export function MediaLibraryPanel({
                         >
                           {stMeta.label}
                         </span>
+                        {item.kind === 'series' &&
+                          (item.season_number !== null ||
+                            item.episode_number !== null) && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              {item.season_number ? `T${item.season_number}` : ''}
+                              {item.season_number && item.episode_number !== null
+                                ? ' · '
+                                : ''}
+                              {item.episode_number !== null
+                                ? `Ep ${item.episode_number}`
+                                : ''}
+                              {item.episode_minutes !== null && item.episode_minutes > 0
+                                ? ` · ${item.episode_minutes} min`
+                                : ''}
+                            </span>
+                          )}
                         {item.rating !== null && (
                           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                             <Star className="h-2.5 w-2.5 fill-current" />
@@ -683,25 +725,52 @@ export function MediaLibraryPanel({
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="mt-4 space-y-3">
-              <input
-                ref={titleInputRef}
-                type="text"
-                required
-                maxLength={140}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={meta.titlePlaceholder}
-                className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-              />
-              <input
-                type="text"
-                maxLength={120}
-                value={subtitle}
-                onChange={(e) => setSubtitle(e.target.value)}
-                placeholder={meta.subtitlePlaceholder}
-                className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-              />
+            <form onSubmit={handleCreate} className="mt-4 space-y-3.5">
+              <div>
+                <label
+                  htmlFor="media-title"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {activeKind === 'movie'
+                    ? 'Título do filme'
+                    : activeKind === 'series'
+                      ? 'Título da série'
+                      : 'Nome do jogo / campanha'}
+                </label>
+                <input
+                  id="media-title"
+                  ref={titleInputRef}
+                  type="text"
+                  required
+                  maxLength={140}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={meta.titlePlaceholder}
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="media-subtitle"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {activeKind === 'movie'
+                    ? 'Diretor / Ano (opcional)'
+                    : activeKind === 'series'
+                      ? 'Ano, gênero ou streaming (opcional)'
+                      : 'Plataforma / modo (opcional)'}
+                </label>
+                <input
+                  id="media-subtitle"
+                  type="text"
+                  maxLength={120}
+                  value={subtitle}
+                  onChange={(e) => setSubtitle(e.target.value)}
+                  placeholder={meta.subtitlePlaceholder}
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                />
+              </div>
 
               {/* Busca automática de capa + upload manual */}
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
@@ -825,71 +894,232 @@ export function MediaLibraryPanel({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  value={progressCurrent}
-                  onChange={(e) => setProgressCurrent(e.target.value)}
-                  aria-label="Progresso atual"
-                  placeholder="Atual"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  value={progressTotal}
-                  onChange={(e) => setProgressTotal(e.target.value)}
-                  aria-label="Progresso total"
-                  placeholder="Total"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800"
-                />
-                <input
-                  type="text"
-                  maxLength={16}
-                  value={progressUnit}
-                  onChange={(e) => setProgressUnit(e.target.value)}
-                  aria-label="Unidade"
-                  placeholder="min / ep / %"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-                />
+              {activeKind === 'series' ? (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div>
+                    <label
+                      htmlFor="media-season"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Temporada
+                    </label>
+                    <input
+                      id="media-season"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={seasonNumber}
+                      onChange={(e) => setSeasonNumber(e.target.value)}
+                      placeholder="1"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="media-ep-current"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Episódio atual
+                    </label>
+                    <input
+                      id="media-ep-current"
+                      type="number"
+                      min={0}
+                      value={progressCurrent}
+                      onChange={(e) => setProgressCurrent(e.target.value)}
+                      placeholder="0"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="media-ep-total"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Total de eps
+                    </label>
+                    <input
+                      id="media-ep-total"
+                      type="number"
+                      min={1}
+                      value={progressTotal}
+                      onChange={(e) => setProgressTotal(e.target.value)}
+                      placeholder="10"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="media-ep-minutes"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Minutagem (min)
+                    </label>
+                    <input
+                      id="media-ep-minutes"
+                      type="number"
+                      min={0}
+                      max={600}
+                      value={episodeMinutes}
+                      onChange={(e) => setEpisodeMinutes(e.target.value)}
+                      placeholder="Ex.: 22"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                </div>
+              ) : activeKind === 'movie' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="media-movie-current"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Assistido (min)
+                    </label>
+                    <input
+                      id="media-movie-current"
+                      type="number"
+                      min={0}
+                      value={progressCurrent}
+                      onChange={(e) => setProgressCurrent(e.target.value)}
+                      placeholder="0"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="media-movie-total"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Duração total (min)
+                    </label>
+                    <input
+                      id="media-movie-total"
+                      type="number"
+                      min={1}
+                      value={progressTotal}
+                      onChange={(e) => setProgressTotal(e.target.value)}
+                      placeholder="120"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label
+                      htmlFor="media-game-current"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Progresso atual
+                    </label>
+                    <input
+                      id="media-game-current"
+                      type="number"
+                      min={0}
+                      value={progressCurrent}
+                      onChange={(e) => setProgressCurrent(e.target.value)}
+                      placeholder="0"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="media-game-total"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Meta total
+                    </label>
+                    <input
+                      id="media-game-total"
+                      type="number"
+                      min={1}
+                      value={progressTotal}
+                      onChange={(e) => setProgressTotal(e.target.value)}
+                      placeholder="100"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="media-game-unit"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Unidade
+                    </label>
+                    <input
+                      id="media-game-unit"
+                      type="text"
+                      maxLength={16}
+                      value={progressUnit}
+                      onChange={(e) => setProgressUnit(e.target.value)}
+                      placeholder="% / h / fases"
+                      className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="media-status"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Status
+                  </label>
+                  <select
+                    id="media-status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as MediaStatus)}
+                    className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <option value="backlog">Na fila</option>
+                    <option value="in_progress">Em andamento</option>
+                    <option value="completed">Concluído</option>
+                    <option value="dropped">Pausado</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="media-rating"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Avaliação
+                  </label>
+                  <select
+                    id="media-rating"
+                    value={rating}
+                    onChange={(e) => setRating(e.target.value)}
+                    className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <option value="">Sem nota</option>
+                    <option value="5">5 / 5</option>
+                    <option value="4">4 / 5</option>
+                    <option value="3">3 / 5</option>
+                    <option value="2">2 / 5</option>
+                    <option value="1">1 / 5</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as MediaStatus)}
-                  aria-label="Status inicial"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+              <div>
+                <label
+                  htmlFor="media-notes"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
-                  <option value="backlog">Na fila</option>
-                  <option value="in_progress">Em andamento</option>
-                  <option value="completed">Concluído</option>
-                  <option value="dropped">Pausado</option>
-                </select>
-                <select
-                  value={rating}
-                  onChange={(e) => setRating(e.target.value)}
-                  aria-label="Nota opcional"
-                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-                >
-                  <option value="">Sem nota</option>
-                  <option value="5">5 / 5</option>
-                  <option value="4">4 / 5</option>
-                  <option value="3">3 / 5</option>
-                  <option value="2">2 / 5</option>
-                  <option value="1">1 / 5</option>
-                </select>
+                  Notas rápidas (opcional)
+                </label>
+                <textarea
+                  id="media-notes"
+                  rows={2}
+                  maxLength={500}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Impressões, onde parou ou recomendação"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                />
               </div>
-
-              <textarea
-                rows={2}
-                maxLength={500}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Notas rápidas (opcional)"
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-              />
 
               <div className="flex justify-end gap-2 pt-1">
                 <button

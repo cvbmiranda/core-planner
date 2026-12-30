@@ -15,6 +15,7 @@ export function isTrustedMediaCoverUrl(rawUrl: string): boolean {
     const host = parsed.hostname.toLowerCase();
     if (/^is\d+-ssl\.mzstatic\.com$/.test(host)) return true;
     if (host === 'static.tvmaze.com') return true;
+    if (host === 'm.media-amazon.com') return true;
     if (host.endsWith('.steamstatic.com')) return true;
     return false;
   } catch {
@@ -28,47 +29,96 @@ function upgradeItunesArtwork(url: string): string {
     .replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, '/400x600bb.jpg');
 }
 
+function resizeImdbPoster(url: string): string {
+  const httpsUrl = url.replace(/^http:\/\//i, 'https://');
+  return httpsUrl.replace(/\._V1_\.(jpg|png|webp)$/i, '._V1_UX360_.jpg');
+}
+
 async function searchMovieCovers(query: string): Promise<MediaCoverSearchResult[]> {
   const results: MediaCoverSearchResult[] = [];
   const seen = new Set<string>();
-  const url = `https://itunes.apple.com/search?media=movie&country=BR&limit=6&term=${encodeURIComponent(query)}`;
 
+  // 1) IMDb Suggestion API (funciona com títulos em português e inglês, sem chave)
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      results?: Array<{
-        trackName?: string;
-        artistName?: string;
-        releaseDate?: string;
-        trackTimeMillis?: number;
-        artworkUrl100?: string;
-      }>;
-    };
-    for (const item of data.results ?? []) {
-      if (!item.trackName || !item.artworkUrl100) continue;
-      const coverUrl = upgradeItunesArtwork(item.artworkUrl100);
-      if (!isTrustedMediaCoverUrl(coverUrl) || seen.has(coverUrl)) continue;
-      seen.add(coverUrl);
-      const year = item.releaseDate ? item.releaseDate.slice(0, 4) : '';
-      const subtitleParts = [item.artistName?.trim(), year].filter(Boolean);
-      const minutes =
-        typeof item.trackTimeMillis === 'number' && item.trackTimeMillis > 60_000
-          ? Math.round(item.trackTimeMillis / 60_000)
-          : null;
-      results.push({
-        title: item.trackName.slice(0, 140),
-        subtitle: subtitleParts.join(' · ').slice(0, 120) || null,
-        progress_total: minutes,
-        progress_unit: minutes ? 'min' : null,
-        cover_url: coverUrl,
-        source: 'itunes',
-      });
-      if (results.length >= 6) break;
+    const imdbUrl = `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(query)}.json`;
+    const res = await fetch(imdbUrl, { signal: AbortSignal.timeout(4500) });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        d?: Array<{
+          l?: string;
+          qid?: string;
+          s?: string;
+          y?: number;
+          i?: { imageUrl?: string };
+        }>;
+      };
+      for (const item of data.d ?? []) {
+        if (!item.l || !item.i?.imageUrl) continue;
+        if (item.qid && item.qid !== 'movie' && item.qid !== 'tvMovie') continue;
+        const coverUrl = resizeImdbPoster(item.i.imageUrl);
+        if (!isTrustedMediaCoverUrl(coverUrl) || seen.has(coverUrl)) continue;
+        seen.add(coverUrl);
+        const subtitleParts = [
+          item.y ? String(item.y) : '',
+          item.s ? item.s.split(',').slice(0, 2).join(', ') : '',
+        ].filter(Boolean);
+        results.push({
+          title: item.l.slice(0, 140),
+          subtitle: subtitleParts.join(' · ').slice(0, 120) || null,
+          progress_total: null,
+          progress_unit: 'min',
+          cover_url: coverUrl,
+          source: 'imdb',
+        });
+        if (results.length >= 6) break;
+      }
     }
   } catch {
-    // Fallback silencioso
+    // Fallback para iTunes abaixo
   }
+
+  // 2) Fallback: iTunes Search API (US/BR)
+  if (results.length < 3) {
+    const url = `https://itunes.apple.com/search?media=movie&limit=6&term=${encodeURIComponent(query)}`;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{
+            trackName?: string;
+            artistName?: string;
+            releaseDate?: string;
+            trackTimeMillis?: number;
+            artworkUrl100?: string;
+          }>;
+        };
+        for (const item of data.results ?? []) {
+          if (!item.trackName || !item.artworkUrl100) continue;
+          const coverUrl = upgradeItunesArtwork(item.artworkUrl100);
+          if (!isTrustedMediaCoverUrl(coverUrl) || seen.has(coverUrl)) continue;
+          seen.add(coverUrl);
+          const year = item.releaseDate ? item.releaseDate.slice(0, 4) : '';
+          const subtitleParts = [item.artistName?.trim(), year].filter(Boolean);
+          const minutes =
+            typeof item.trackTimeMillis === 'number' && item.trackTimeMillis > 60_000
+              ? Math.round(item.trackTimeMillis / 60_000)
+              : null;
+          results.push({
+            title: item.trackName.slice(0, 140),
+            subtitle: subtitleParts.join(' · ').slice(0, 120) || null,
+            progress_total: minutes,
+            progress_unit: minutes ? 'min' : null,
+            cover_url: coverUrl,
+            source: 'itunes',
+          });
+          if (results.length >= 6) break;
+        }
+      }
+    } catch {
+      // Fallback silencioso
+    }
+  }
+
   return results;
 }
 
