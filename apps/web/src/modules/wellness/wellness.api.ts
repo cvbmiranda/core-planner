@@ -74,6 +74,13 @@ export async function endFastingApi(
   return data.session;
 }
 
+export async function deleteFastingApi(token: string, sessionId: string): Promise<void> {
+  await apiRequest<void>(`/wellness/fasting/${sessionId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
 export async function fetchWaterLog(
   token: string,
   date: string

@@ -236,6 +236,19 @@ export async function endFastingSessionForUser(
   return result.rows[0] ? toFasting(result.rows[0]) : null;
 }
 
+export async function deleteFastingSessionForUser(
+  sessionId: string,
+  userId: string
+): Promise<boolean> {
+  const result = await pool.query<{ id: string }>(
+    `DELETE FROM fasting_sessions
+     WHERE id = $1 AND user_id = $2
+     RETURNING id`,
+    [sessionId, userId]
+  );
+  return result.rowCount === 1;
+}
+
 // Hydration / Sleep / Daily health
 export async function findDailyHealthLogsByUser(
   userId: string

@@ -17,6 +17,7 @@ import {
   createFastingSessionForUser,
   createMedicationItemForUser,
   createWorkoutForUser,
+  deleteFastingSessionForUser,
   deleteMedicationItemForUser,
   deleteWorkoutForUser,
   endFastingSessionForUser,
@@ -134,6 +135,16 @@ export async function endFastingSession(
     throw new WellnessError(404, 'Sessão de jejum não encontrada.');
   }
   return updated;
+}
+
+export async function deleteFastingSession(
+  sessionId: string,
+  userId: string
+): Promise<void> {
+  const deleted = await deleteFastingSessionForUser(sessionId, userId);
+  if (!deleted) {
+    throw new WellnessError(404, 'Sessão de jejum não encontrada.');
+  }
 }
 
 export async function getWaterLog(

@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   Square,
+  Trash2,
 } from 'lucide-react';
 import type { DailyHealthLog, FastingSession } from '@core-planner/shared-types';
 import { ProgressBar } from '../../shared/components/ProgressBar';
@@ -27,6 +28,7 @@ import {
 import { ApiError } from '../habits/habits.api';
 import { SleepTrackerCard } from './SleepTrackerCard';
 import {
+  deleteFastingApi,
   endFastingApi,
   fetchFastingSessions,
   fetchWaterLog,
@@ -34,7 +36,7 @@ import {
   upsertWaterLogApi,
 } from './wellness.api';
 
-const FASTING_PRESETS = [14, 16, 18, 24] as const;
+const FASTING_PRESETS = [12, 14, 16, 18, 24] as const;
 const WATER_GOAL_PRESETS = [2000, 2500, 3000] as const;
 
 function formatElapsedMs(ms: number): string {
@@ -68,6 +70,7 @@ export function FastingHydrationPanel({
   );
   const [recentHealthLogs, setRecentHealthLogs] = useState<DailyHealthLog[]>([]);
   const [targetHours, setTargetHours] = useState<number>(16);
+  const [customStartAt, setCustomStartAt] = useState<string>('');
   const [goalInput, setGoalInput] = useState<string>(() =>
     String(cachedWater?.water_goal_ml ?? 2000)
   );
@@ -145,16 +148,51 @@ export function FastingHydrationPanel({
 
   const handleStartFasting = async () => {
     if (fastingBusy || activeSession) return;
+    if (!Number.isInteger(targetHours) || targetHours < 1 || targetHours > 72) {
+      setError('Informe uma meta de jejum entre 1h e 72h.');
+      return;
+    }
+
+    let startedAtIso: string | undefined;
+    if (customStartAt.trim()) {
+      const parsed = new Date(customStartAt);
+      if (Number.isNaN(parsed.getTime())) {
+        setError('Horário de início inválido.');
+        return;
+      }
+      startedAtIso = parsed.toISOString();
+    }
+
     setFastingBusy(true);
     setError(null);
     try {
-      const created = await startFastingApi(token, { target_hours: targetHours });
+      const created = await startFastingApi(token, {
+        target_hours: targetHours,
+        ...(startedAtIso ? { started_at: startedAtIso } : {}),
+      });
       setSessions((prev) => [created, ...prev]);
+      setCustomStartAt('');
       setNowMs(Date.now());
       invalidateCachePrefix('wellness:');
       invalidateCachePrefix('dashboard:');
     } catch (err: unknown) {
       handleApiError(err, 'Erro ao iniciar jejum.');
+    } finally {
+      setFastingBusy(false);
+    }
+  };
+
+  const handleDeleteFasting = async (sessionId: string) => {
+    if (fastingBusy) return;
+    setFastingBusy(true);
+    setError(null);
+    try {
+      await deleteFastingApi(token, sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      invalidateCachePrefix('wellness:');
+      invalidateCachePrefix('dashboard:');
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao excluir jejum.');
     } finally {
       setFastingBusy(false);
     }
@@ -550,7 +588,7 @@ export function FastingHydrationPanel({
         />
       </div>
 
-      {/* Jejum Intermitente — opcional e colapsável no final */}
+      {/* Jejum Intermitente — colapsável no final */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <button
           type="button"
@@ -566,13 +604,11 @@ export function FastingHydrationPanel({
               <Clock className="h-4 w-4" strokeWidth={1.75} />
             </span>
             <div>
-              <h2 className="text-sm font-semibold tracking-tight">
-                Jejum intermitente (opcional)
-              </h2>
+              <h2 className="text-sm font-semibold tracking-tight">Jejum intermitente</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {activeSession
                   ? `Em andamento · ${formatElapsedMs(activeElapsedMs)} (meta ${activeSession.target_hours}h)`
-                  : 'Toque para abrir o cronômetro de jejum quando precisar'}
+                  : 'Cronômetro de janela de jejum'}
               </p>
             </div>
           </div>
@@ -586,26 +622,58 @@ export function FastingHydrationPanel({
         {fastingExpanded && (
           <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
             {!activeSession && (
-              <div
-                className="flex flex-wrap justify-center gap-1.5"
-                role="group"
-                aria-label="Meta de jejum em horas"
-              >
-                {FASTING_PRESETS.map((hrs) => (
-                  <button
-                    key={hrs}
-                    type="button"
-                    disabled={fastingBusy}
-                    onClick={() => setTargetHours(hrs)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      targetHours === hrs
-                        ? 'bg-orange-600 text-white dark:bg-orange-500'
-                        : 'border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {hrs}h
-                  </button>
-                ))}
+              <div className="flex flex-col items-center gap-3">
+                <div
+                  className="flex flex-wrap items-center justify-center gap-1.5"
+                  role="group"
+                  aria-label="Meta de jejum em horas"
+                >
+                  {FASTING_PRESETS.map((hrs) => (
+                    <button
+                      key={hrs}
+                      type="button"
+                      disabled={fastingBusy}
+                      onClick={() => setTargetHours(hrs)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        targetHours === hrs
+                          ? 'bg-orange-600 text-white dark:bg-orange-500'
+                          : 'border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {hrs}h
+                    </button>
+                  ))}
+                  <label className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Outro:
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={72}
+                      value={targetHours}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v)) setTargetHours(Math.trunc(v));
+                      }}
+                      aria-label="Meta personalizada de jejum em horas"
+                      className="w-12 bg-transparent text-xs font-semibold tabular-nums focus:outline-none"
+                    />
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      h
+                    </span>
+                  </label>
+                </div>
+
+                <label className="inline-flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span>Início (vazio = agora):</span>
+                  <input
+                    type="datetime-local"
+                    value={customStartAt}
+                    onChange={(e) => setCustomStartAt(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  />
+                </label>
               </div>
             )}
 
@@ -636,15 +704,26 @@ export function FastingHydrationPanel({
                   {fastingBusy ? 'Iniciando...' : `Iniciar jejum (${targetHours}h)`}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  disabled={fastingBusy}
-                  onClick={() => void handleEndFasting()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                >
-                  <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {fastingBusy ? 'Encerrando...' : 'Encerrar jejum'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={fastingBusy}
+                    onClick={() => void handleEndFasting()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                  >
+                    <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {fastingBusy ? 'Encerrando...' : 'Encerrar jejum'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fastingBusy}
+                    onClick={() => void handleDeleteFasting(activeSession.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Descartar
+                  </button>
+                </div>
               )}
             </div>
 
@@ -668,9 +747,21 @@ export function FastingHydrationPanel({
                         <span className="text-slate-600 dark:text-slate-300">
                           Meta {fast.target_hours}h
                         </span>
-                        <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">
-                          {hrs}h concluídas
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                            {hrs}h concluídas
+                          </span>
+                          <button
+                            type="button"
+                            disabled={fastingBusy}
+                            onClick={() => void handleDeleteFasting(fast.id)}
+                            aria-label="Excluir registro de jejum"
+                            title="Excluir jejum"
+                            className="rounded p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                        </div>
                       </li>
                     );
                   })}

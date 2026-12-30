@@ -4,6 +4,7 @@ import { authenticate, requireCsrfHeader } from '../auth/auth.middleware.js';
 import {
   createMedication,
   createWorkout,
+  deleteFastingSession,
   deleteMedication,
   deleteWorkout,
   endFastingSession,
@@ -273,6 +274,34 @@ export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
           parsed.data ?? {}
         );
         return reply.code(200).send({ session });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/wellness/fasting/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de jejum inválido.',
+        });
+      }
+
+      try {
+        await deleteFastingSession(idParsed.data, request.userId);
+        return reply.code(204).send();
       } catch (error: unknown) {
         if (error instanceof WellnessError) {
           return reply.code(error.statusCode).send({
