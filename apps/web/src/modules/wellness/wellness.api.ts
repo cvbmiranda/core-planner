@@ -9,7 +9,9 @@ import type {
   StartFastingSessionRequest,
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
+  UpsertWorkoutScheduleRequest,
   WorkoutLog,
+  WorkoutSchedule,
 } from '@core-planner/shared-types';
 import { apiRequest } from '../../shared/api/http';
 
@@ -224,4 +226,27 @@ export async function upsertMedicationLogApi(
     }
   );
   return data.log;
+}
+
+export async function fetchWorkoutSchedule(token: string): Promise<WorkoutSchedule> {
+  const data = await apiRequest<{ schedule: WorkoutSchedule }>(
+    '/wellness/workout-schedule',
+    { token }
+  );
+  return data.schedule;
+}
+
+export async function upsertWorkoutScheduleApi(
+  token: string,
+  input: UpsertWorkoutScheduleRequest
+): Promise<WorkoutSchedule> {
+  const data = await apiRequest<{ schedule: WorkoutSchedule }>(
+    '/wellness/workout-schedule',
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.schedule;
 }

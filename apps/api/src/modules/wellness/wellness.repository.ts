@@ -10,6 +10,7 @@ import type {
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   WorkoutLog,
+  WorkoutSchedule,
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
 
@@ -533,4 +534,79 @@ export async function upsertMedicationLogForUser(
     [userId, medicationId, date, taken]
   );
   return toMedicationLog(result.rows[0]);
+}
+
+interface WorkoutScheduleRow {
+  user_id: string;
+  enabled: boolean;
+  days_mask: number;
+  scheduled_time: string;
+  day_splits: Record<string, string> | null;
+  linked_habit_id: string | null;
+  sync_habit: boolean;
+  updated_at: Date;
+}
+
+function toWorkoutSchedule(row: WorkoutScheduleRow): WorkoutSchedule {
+  return {
+    user_id: row.user_id,
+    enabled: row.enabled,
+    days_mask: Number(row.days_mask),
+    scheduled_time: row.scheduled_time,
+    day_splits:
+      row.day_splits && typeof row.day_splits === 'object' ? row.day_splits : {},
+    linked_habit_id: row.linked_habit_id,
+    sync_habit: row.sync_habit,
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+export async function findWorkoutScheduleByUser(
+  userId: string
+): Promise<WorkoutSchedule | null> {
+  const result = await pool.query<WorkoutScheduleRow>(
+    `SELECT user_id, enabled, days_mask, scheduled_time, day_splits, linked_habit_id, sync_habit, updated_at
+     FROM workout_schedules
+     WHERE user_id = $1`,
+    [userId]
+  );
+  return result.rows[0] ? toWorkoutSchedule(result.rows[0]) : null;
+}
+
+export async function upsertWorkoutScheduleForUser(
+  userId: string,
+  input: {
+    enabled: boolean;
+    days_mask: number;
+    scheduled_time: string;
+    day_splits: Record<string, string>;
+    linked_habit_id: string | null;
+    sync_habit: boolean;
+  }
+): Promise<WorkoutSchedule> {
+  const result = await pool.query<WorkoutScheduleRow>(
+    `INSERT INTO workout_schedules (
+       user_id, enabled, days_mask, scheduled_time, day_splits, linked_habit_id, sync_habit
+     )
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+     ON CONFLICT (user_id)
+     DO UPDATE SET enabled = EXCLUDED.enabled,
+                   days_mask = EXCLUDED.days_mask,
+                   scheduled_time = EXCLUDED.scheduled_time,
+                   day_splits = EXCLUDED.day_splits,
+                   linked_habit_id = EXCLUDED.linked_habit_id,
+                   sync_habit = EXCLUDED.sync_habit,
+                   updated_at = NOW()
+     RETURNING user_id, enabled, days_mask, scheduled_time, day_splits, linked_habit_id, sync_habit, updated_at`,
+    [
+      userId,
+      input.enabled,
+      input.days_mask,
+      input.scheduled_time,
+      JSON.stringify(input.day_splits),
+      input.linked_habit_id,
+      input.sync_habit,
+    ]
+  );
+  return toWorkoutSchedule(result.rows[0]);
 }

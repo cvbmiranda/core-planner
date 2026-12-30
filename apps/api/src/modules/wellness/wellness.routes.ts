@@ -9,6 +9,7 @@ import {
   deleteWorkout,
   endFastingSession,
   getWaterLog,
+  getWorkoutSchedule,
   listFastingSessions,
   listMedicationsWithLogs,
   listSleepLogs,
@@ -19,6 +20,7 @@ import {
   upsertMedicationLog,
   upsertSleepLog,
   upsertWaterLog,
+  upsertWorkoutSchedule,
   WellnessError,
 } from './wellness.service.js';
 import {
@@ -169,6 +171,23 @@ const upsertMedicationLogSchema = z.object({
 
 const listMedsQuerySchema = z.object({
   date: z.string().optional(),
+});
+
+const upsertWorkoutScheduleSchema = z.object({
+  enabled: z.boolean().optional(),
+  days_mask: z
+    .number({ required_error: 'Selecione os dias da semana.' })
+    .int('Dias da semana inválidos.')
+    .min(0, 'Dias da semana inválidos.')
+    .max(127, 'Dias da semana inválidos.'),
+  scheduled_time: z
+    .string({ required_error: 'Horário do treino é obrigatório.' })
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Informe o horário no formato HH:MM.'),
+  day_splits: z.record(z.string(), z.string().max(100)).optional(),
+  sync_habit: z.boolean().optional(),
+  linked_habit_id: z.string().uuid('ID de hábito inválido.').nullable().optional(),
+  habit_title: z.string().trim().min(1).max(80).optional(),
 });
 
 export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
@@ -621,6 +640,43 @@ export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
           parsed.data.taken
         );
         return reply.code(200).send({ log });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Workout schedule (days, time & optional habit link)
+  app.get(
+    '/wellness/workout-schedule',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const schedule = await getWorkoutSchedule(request.userId);
+      return reply.code(200).send({ schedule });
+    }
+  );
+
+  app.put(
+    '/wellness/workout-schedule',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = upsertWorkoutScheduleSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados da agenda inválidos.',
+        });
+      }
+
+      try {
+        const schedule = await upsertWorkoutSchedule(request.userId, parsed.data);
+        return reply.code(200).send({ schedule });
       } catch (error: unknown) {
         if (error instanceof WellnessError) {
           return reply.code(error.statusCode).send({

@@ -10,8 +10,15 @@ import type {
   UpdateMedicationItemRequest,
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
+  UpsertWorkoutScheduleRequest,
   WorkoutLog,
+  WorkoutSchedule,
 } from '@core-planner/shared-types';
+import {
+  createHabitForUser,
+  findHabitByIdForUser,
+  updateHabitForUser,
+} from '../habits/habits.repository.js';
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
   createFastingSessionForUser,
@@ -27,12 +34,14 @@ import {
   findMedicationLogsByUser,
   findRecentSleepLogsByUser,
   findWaterLogByDateForUser,
+  findWorkoutScheduleByUser,
   findWorkoutsByUser,
   updateMedicationItemForUser,
   updateWorkoutForUser,
   upsertMedicationLogForUser,
   upsertSleepLogForUser,
   upsertWaterLogForUser,
+  upsertWorkoutScheduleForUser,
 } from './wellness.repository.js';
 
 export class WellnessError extends Error {
@@ -280,4 +289,89 @@ export async function upsertMedicationLog(
     throw new WellnessError(404, 'Medicamento não encontrado.');
   }
   return log;
+}
+
+export async function getWorkoutSchedule(userId: string): Promise<WorkoutSchedule> {
+  const existing = await findWorkoutScheduleByUser(userId);
+  if (existing) {
+    return existing;
+  }
+  return {
+    user_id: userId,
+    enabled: false,
+    days_mask: 0,
+    scheduled_time: '07:00',
+    day_splits: {},
+    linked_habit_id: null,
+    sync_habit: false,
+    updated_at: new Date(0).toISOString(),
+  };
+}
+
+export async function upsertWorkoutSchedule(
+  userId: string,
+  input: UpsertWorkoutScheduleRequest
+): Promise<WorkoutSchedule> {
+  const daysMask = Math.trunc(input.days_mask);
+  const enabled = input.enabled ?? daysMask > 0;
+  const scheduledTime = input.scheduled_time.trim();
+  const cleanSplits: Record<string, string> = {};
+  if (input.day_splits) {
+    for (const [key, value] of Object.entries(input.day_splits)) {
+      if (!/^[0-6]$/.test(key)) continue;
+      const trimmed = value.trim();
+      if (trimmed) {
+        cleanSplits[key] = trimmed.slice(0, 100);
+      }
+    }
+  }
+
+  const syncHabit = Boolean(input.sync_habit) && daysMask > 0;
+  let linkedHabitId: string | null = null;
+
+  if (syncHabit) {
+    const requestedHabitId = input.linked_habit_id ?? null;
+    if (requestedHabitId) {
+      const owned = await findHabitByIdForUser(requestedHabitId, userId);
+      if (!owned) {
+        throw new WellnessError(404, 'Hábito vinculado não encontrado.');
+      }
+      await updateHabitForUser(owned.id, userId, {
+        days_mask: daysMask,
+        active: true,
+      });
+      linkedHabitId = owned.id;
+    } else {
+      const current = await findWorkoutScheduleByUser(userId);
+      const existingHabit = current?.linked_habit_id
+        ? await findHabitByIdForUser(current.linked_habit_id, userId)
+        : null;
+      if (existingHabit) {
+        await updateHabitForUser(existingHabit.id, userId, {
+          days_mask: daysMask,
+          description: `Treino agendado às ${scheduledTime}`,
+          active: true,
+        });
+        linkedHabitId = existingHabit.id;
+      } else {
+        const habitTitle = input.habit_title?.trim() || 'Ir para a academia';
+        const created = await createHabitForUser(userId, {
+          title: habitTitle.slice(0, 80),
+          description: `Treino agendado às ${scheduledTime}`,
+          days_mask: daysMask,
+          color: 'amber',
+        });
+        linkedHabitId = created.id;
+      }
+    }
+  }
+
+  return upsertWorkoutScheduleForUser(userId, {
+    enabled,
+    days_mask: daysMask,
+    scheduled_time: scheduledTime,
+    day_splits: cleanSplits,
+    linked_habit_id: linkedHabitId,
+    sync_habit: syncHabit,
+  });
 }

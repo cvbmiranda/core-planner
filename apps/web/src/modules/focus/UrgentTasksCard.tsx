@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Circle,
   Clock,
+  Dumbbell,
   Kanban,
   List,
   Plus,
@@ -18,12 +19,15 @@ import type {
   UrgentTask,
   UrgentTaskPriority,
   UrgentTaskStatus,
+  WorkoutSchedule,
 } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
   formatLocalDatePtBR,
   formatMonthPtBR,
+  getDayOfWeekFromKey,
   getLocalTodayKey,
+  isScheduledOnDay,
 } from '../../shared/utils/date';
 
 const PRIORITY_META: Record<UrgentTaskPriority, { label: string; badge: string }> = {
@@ -88,6 +92,7 @@ function buildCalendarCells(year: number, monthIndex: number): Array<string | nu
 
 interface UrgentTasksCardProps {
   urgencies: UrgentTask[];
+  workoutSchedule?: WorkoutSchedule | null;
   onCreate: (payload: CreateUrgentTaskRequest) => Promise<void>;
   onUpdate: (taskId: string, payload: UpdateUrgentTaskRequest) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
@@ -95,6 +100,7 @@ interface UrgentTasksCardProps {
 
 export function UrgentTasksCard({
   urgencies,
+  workoutSchedule,
   onCreate,
   onUpdate,
   onDelete,
@@ -657,6 +663,12 @@ export function UrgentTasksCard({
                 return <div key={`empty-${idx}`} className="h-11" />;
               }
               const dayTasks = tasksByDate.get(dateKey) ?? [];
+              const dayOfWeek = getDayOfWeekFromKey(dateKey);
+              const hasWorkout = Boolean(
+                workoutSchedule?.enabled &&
+                workoutSchedule.days_mask > 0 &&
+                isScheduledOnDay(workoutSchedule.days_mask, dayOfWeek)
+              );
               const isSelected = dateKey === selectedDay;
               const isToday = dateKey === todayKey;
               return (
@@ -673,12 +685,22 @@ export function UrgentTasksCard({
                   }`}
                 >
                   <span className="tabular-nums">{Number(dateKey.slice(8, 10))}</span>
-                  {dayTasks.length > 0 && (
-                    <span className="mt-0.5 flex items-center gap-0.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      <span className="text-[10px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                        {dayTasks.length}
-                      </span>
+                  {(dayTasks.length > 0 || hasWorkout) && (
+                    <span className="mt-0.5 flex items-center gap-1">
+                      {hasWorkout && (
+                        <span
+                          title={`Academia às ${workoutSchedule?.scheduled_time}`}
+                          className="h-1.5 w-1.5 rounded-full bg-orange-500"
+                        />
+                      )}
+                      {dayTasks.length > 0 && (
+                        <span className="flex items-center gap-0.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          <span className="text-[10px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                            {dayTasks.length}
+                          </span>
+                        </span>
+                      )}
                     </span>
                   )}
                 </button>
@@ -688,9 +710,34 @@ export function UrgentTasksCard({
 
           <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Agendadas para {formatLocalDatePtBR(selectedDay)} ({selectedDayTasks.length}
-              )
+              Agenda de {formatLocalDatePtBR(selectedDay)} ({selectedDayTasks.length})
             </p>
+            {(() => {
+              const selectedWeekday = getDayOfWeekFromKey(selectedDay);
+              const showGym = Boolean(
+                workoutSchedule?.enabled &&
+                workoutSchedule.days_mask > 0 &&
+                isScheduledOnDay(workoutSchedule.days_mask, selectedWeekday)
+              );
+              const splitForDay = workoutSchedule?.day_splits[String(selectedWeekday)];
+              if (!showGym) return null;
+              return (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-orange-200/80 bg-orange-50/80 px-2.5 py-2 text-xs dark:border-orange-900/50 dark:bg-orange-950/30">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Dumbbell
+                      className="h-3.5 w-3.5 shrink-0 text-orange-600 dark:text-orange-400"
+                      strokeWidth={1.75}
+                    />
+                    <span className="truncate font-semibold text-orange-900 dark:text-orange-200">
+                      Academia{splitForDay ? ` · ${splitForDay}` : ''}
+                    </span>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold tabular-nums text-orange-700 dark:bg-slate-900 dark:text-orange-300">
+                    {workoutSchedule?.scheduled_time}
+                  </span>
+                </div>
+              );
+            })()}
             {selectedDayTasks.length === 0 ? (
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                 Nenhuma tarefa agendada neste dia. Crie acima para agendar diretamente em{' '}

@@ -50,6 +50,7 @@ import { fetchShoppingItems, fetchShoppingLists } from '../shopping/shopping.api
 import {
   fetchFastingSessions,
   fetchWaterLog,
+  fetchWorkoutSchedule,
   upsertWaterLogApi,
 } from '../wellness/wellness.api';
 import { RemindersCard } from '../automation/RemindersCard';
@@ -88,6 +89,7 @@ interface WellnessSummaryData {
   waterMl: number;
   waterGoalMl: number;
   hasActiveFast: boolean;
+  todayWorkout: { time: string; split: string | null } | null;
 }
 
 interface DashboardSnapshot {
@@ -164,7 +166,11 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
           fetchUrgentTasks(token),
           fetchDailyCheckin(token, todayKey),
         ]),
-        Promise.all([fetchWaterLog(token, todayKey), fetchFastingSessions(token)]),
+        Promise.all([
+          fetchWaterLog(token, todayKey),
+          fetchFastingSessions(token),
+          fetchWorkoutSchedule(token).catch(() => null),
+        ]),
         fetchFinanceBills(token),
       ]);
 
@@ -338,12 +344,23 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         wellness:
           wellnessRes.status === 'fulfilled'
             ? (() => {
-                const [waterLog, fastingSessions] = wellnessRes.value;
+                const [waterLog, fastingSessions, workoutSchedule] = wellnessRes.value;
+                const todayWorkout =
+                  workoutSchedule &&
+                  workoutSchedule.enabled &&
+                  workoutSchedule.days_mask > 0 &&
+                  isScheduledOnDay(workoutSchedule.days_mask, todayDayIndex)
+                    ? {
+                        time: workoutSchedule.scheduled_time,
+                        split: workoutSchedule.day_splits[String(todayDayIndex)] ?? null,
+                      }
+                    : null;
                 return {
                   data: {
                     waterMl: waterLog?.water_ml ?? 0,
                     waterGoalMl: waterLog?.water_goal_ml ?? 2000,
                     hasActiveFast: fastingSessions.some((s) => s.ended_at === null),
+                    todayWorkout,
                   },
                   error: null,
                 };
@@ -472,6 +489,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
               waterMl: updated.water_ml,
               waterGoalMl: updated.water_goal_ml,
               hasActiveFast: prev.wellness?.data?.hasActiveFast ?? false,
+              todayWorkout: prev.wellness?.data?.todayWorkout ?? null,
             },
           },
         };
@@ -541,6 +559,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
             waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
             updatingWater={updatingWater}
             hasActiveFast={snapshot.wellness?.data?.hasActiveFast ?? false}
+            todayWorkout={snapshot.wellness?.data?.todayWorkout ?? null}
             onAddWater250={() => void handleAddWater250Today()}
             todayMeals={snapshot.meals.data?.todayMeals ?? []}
             currentBook={snapshot.reading.data?.currentBook ?? null}

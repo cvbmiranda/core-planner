@@ -7,6 +7,7 @@ import type {
   UpdateUrgentTaskRequest,
   UpsertDailyCheckinRequest,
   UrgentTask,
+  WorkoutSchedule,
 } from '@core-planner/shared-types';
 import {
   getCached,
@@ -15,6 +16,7 @@ import {
 } from '../../shared/cache/memoryCache';
 import { getActiveTimeZone, getLocalTodayKey } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { fetchWorkoutSchedule } from '../wellness/wellness.api';
 import { DailyCheckinCard } from './DailyCheckinCard';
 import {
   createFocusSessionApi,
@@ -51,6 +53,9 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
   const [checkin, setCheckin] = useState<DailyCheckin | null>(
     () => cachedCheckin ?? null
   );
+  const [workoutSchedule, setWorkoutSchedule] = useState<WorkoutSchedule | null>(() =>
+    getCached<WorkoutSchedule>('wellness:workout-schedule')
+  );
   const [loading, setLoading] = useState<boolean>(
     () => cachedSessions === null || cachedUrgencies === null
   );
@@ -74,13 +79,18 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
       fetchFocusSessions(token, todayKey),
       fetchUrgentTasks(token),
       fetchDailyCheckin(token, todayKey),
+      fetchWorkoutSchedule(token).catch(() => null),
     ])
-      .then(([loadedSessions, loadedUrgencies, loadedCheckin]) => {
+      .then(([loadedSessions, loadedUrgencies, loadedCheckin, loadedSchedule]) => {
         if (cancelled) return;
         setError(null);
         setCached(sessionsKey, loadedSessions);
         setCached(urgenciesKey, loadedUrgencies);
         setCached(checkinKey, loadedCheckin);
+        if (loadedSchedule) {
+          setCached('wellness:workout-schedule', loadedSchedule);
+          setWorkoutSchedule(loadedSchedule);
+        }
         setSessions(loadedSessions);
         setUrgencies(loadedUrgencies);
         setCheckin(loadedCheckin);
@@ -165,6 +175,7 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
 
       <UrgentTasksCard
         urgencies={urgencies}
+        workoutSchedule={workoutSchedule}
         onCreate={handleCreateUrgency}
         onUpdate={handleUpdateUrgency}
         onDelete={handleDeleteUrgency}

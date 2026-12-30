@@ -99,3 +99,27 @@ export interface MedicationLog {
 export interface UpsertMedicationLogRequest {
   taken: boolean;
 }
+
+export interface WorkoutSchedule {
+  user_id: string;
+  enabled: boolean;
+  /** Bitmask 0..127: Dom=1, Seg=2, Ter=4, Qua=8, Qui=16, Sex=32, Sab=64 */
+  days_mask: number;
+  /** HH:MM */
+  scheduled_time: string;
+  /** Optional map of weekday index ("0".."6") to workout split label */
+  day_splits: Record<string, string>;
+  linked_habit_id: string | null;
+  sync_habit: boolean;
+  updated_at: string;
+}
+
+export interface UpsertWorkoutScheduleRequest {
+  enabled?: boolean;
+  days_mask: number;
+  scheduled_time: string;
+  day_splits?: Record<string, string>;
+  sync_habit?: boolean;
+  linked_habit_id?: string | null;
+  habit_title?: string;
+}

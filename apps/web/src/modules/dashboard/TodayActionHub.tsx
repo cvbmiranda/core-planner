@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Circle,
   Droplets,
+  Dumbbell,
   Flame,
   Sparkles,
   Sun,
@@ -30,6 +31,7 @@ interface TodayActionHubProps {
   waterGoalMl: number;
   updatingWater: boolean;
   hasActiveFast: boolean;
+  todayWorkout?: { time: string; split: string | null } | null;
   onAddWater250: () => void;
   todayMeals: MealEntry[];
   currentBook: Book | null;
@@ -49,6 +51,7 @@ export function TodayActionHub({
   waterGoalMl,
   updatingWater,
   hasActiveFast,
+  todayWorkout,
   onAddWater250,
   todayMeals,
   currentBook,
@@ -258,6 +261,22 @@ export function TodayActionHub({
                 </span>
               )}
             </div>
+            {todayWorkout && (
+              <button
+                type="button"
+                onClick={() => onNavigate('meals')}
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-orange-200/80 bg-orange-50/70 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-orange-100/70 dark:border-orange-900/50 dark:bg-orange-950/30 dark:hover:bg-orange-950/50"
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-orange-800 dark:text-orange-200">
+                  <Dumbbell className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">
+                    Academia às {todayWorkout.time}
+                    {todayWorkout.split ? ` · ${todayWorkout.split}` : ''}
+                  </span>
+                </span>
+                <ArrowRight className="h-3 w-3 shrink-0 text-orange-600 dark:text-orange-400" />
+              </button>
+            )}
           </div>
         </div>
 

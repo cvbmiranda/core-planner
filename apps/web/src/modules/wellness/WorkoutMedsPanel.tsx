@@ -43,6 +43,7 @@ import {
 import { resizeImageFileToDataUrl } from '../../shared/utils/image';
 import { ApiError } from '../habits/habits.api';
 import { PdfPlanImporterModal } from './PdfPlanImporterModal';
+import { WorkoutScheduleCard } from './WorkoutScheduleCard';
 import {
   createMedicationApi,
   createWorkoutApi,
@@ -572,6 +573,13 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
             </button>
           </div>
         </div>
+
+        <WorkoutScheduleCard
+          token={token}
+          availableSplits={workoutGroups}
+          onSelectSplit={(split) => setSelectedWorkoutGroup(split)}
+          onUnauthorized={onUnauthorized}
+        />
 
         {/* Barra de divisão + cronômetro rápido de descanso */}
         {workouts.length > 0 && (
