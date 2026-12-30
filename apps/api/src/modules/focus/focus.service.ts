@@ -1,8 +1,11 @@
 import type {
   CreateFocusSessionRequest,
+  CreateStudyGoalRequest,
   CreateUrgentTaskRequest,
   DailyCheckin,
   FocusSession,
+  StudyGoal,
+  UpdateStudyGoalRequest,
   UpdateUrgentTaskRequest,
   UpsertDailyCheckinRequest,
   UrgentTask,
@@ -10,12 +13,16 @@ import type {
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
   createFocusSessionForUser,
+  createStudyGoalForUser,
   createUrgentTaskForUser,
+  deleteStudyGoalForUser,
   deleteUrgentTaskForUser,
   findDailyCheckinByDate,
   findDailyCheckinsByUser,
   findFocusSessionsByUser,
+  findStudyGoalsByUser,
   findUrgentTasksByUser,
+  updateStudyGoalForUser,
   updateUrgentTaskForUser,
   upsertDailyCheckinForUser,
 } from './focus.repository.js';
@@ -146,4 +153,75 @@ export async function upsertDailyCheckin(
     energy: input.energy,
     focus_note: input.focus_note ? input.focus_note.trim() || null : null,
   });
+}
+
+export async function listStudyGoals(userId: string): Promise<StudyGoal[]> {
+  return findStudyGoalsByUser(userId);
+}
+
+export async function createStudyGoal(
+  userId: string,
+  input: CreateStudyGoalRequest
+): Promise<StudyGoal> {
+  if (input.deadline && !isValidCalendarDate(input.deadline)) {
+    throw new FocusError(400, 'Prazo inválido. Use o formato YYYY-MM-DD.');
+  }
+  return createStudyGoalForUser(userId, {
+    title: input.title.trim(),
+    category: input.category ? input.category.trim() || null : null,
+    target_minutes: input.target_minutes ?? 600,
+    weekly_goal_minutes: input.weekly_goal_minutes ?? 180,
+    deadline: input.deadline ?? null,
+    notes: input.notes ? input.notes.trim() || null : null,
+  });
+}
+
+export async function updateStudyGoal(
+  goalId: string,
+  userId: string,
+  input: UpdateStudyGoalRequest
+): Promise<StudyGoal> {
+  if (input.deadline && !isValidCalendarDate(input.deadline)) {
+    throw new FocusError(400, 'Prazo inválido. Use o formato YYYY-MM-DD.');
+  }
+
+  const normalized: UpdateStudyGoalRequest = {};
+  if (input.title !== undefined) normalized.title = input.title.trim();
+  if (input.category !== undefined) {
+    normalized.category = input.category ? input.category.trim() || null : null;
+  }
+  if (input.target_minutes !== undefined) {
+    normalized.target_minutes = input.target_minutes;
+  }
+  if (input.logged_minutes !== undefined) {
+    normalized.logged_minutes = input.logged_minutes;
+  }
+  if (input.add_minutes !== undefined) {
+    normalized.add_minutes = input.add_minutes;
+  }
+  if (input.weekly_goal_minutes !== undefined) {
+    normalized.weekly_goal_minutes = input.weekly_goal_minutes;
+  }
+  if (input.deadline !== undefined) {
+    normalized.deadline = input.deadline;
+  }
+  if (input.notes !== undefined) {
+    normalized.notes = input.notes ? input.notes.trim() || null : null;
+  }
+  if (input.status !== undefined) {
+    normalized.status = input.status;
+  }
+
+  const updated = await updateStudyGoalForUser(goalId, userId, normalized);
+  if (!updated) {
+    throw new FocusError(404, 'Objetivo de estudo não encontrado.');
+  }
+  return updated;
+}
+
+export async function deleteStudyGoal(goalId: string, userId: string): Promise<void> {
+  const deleted = await deleteStudyGoalForUser(goalId, userId);
+  if (!deleted) {
+    throw new FocusError(404, 'Objetivo de estudo não encontrado.');
+  }
 }

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
   CreateFocusSessionRequest,
-  CreateUrgentTaskRequest,
+  CreateStudyGoalRequest,
   DailyCheckin,
   FocusSession,
-  UpdateUrgentTaskRequest,
+  StudyGoal,
+  UpdateStudyGoalRequest,
   UpsertDailyCheckinRequest,
-  UrgentTask,
-  WorkoutSchedule,
 } from '@core-planner/shared-types';
 import {
   getCached,
@@ -16,20 +15,19 @@ import {
 } from '../../shared/cache/memoryCache';
 import { getActiveTimeZone, getLocalTodayKey } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
-import { fetchWorkoutSchedule } from '../wellness/wellness.api';
 import { DailyCheckinCard } from './DailyCheckinCard';
 import {
   createFocusSessionApi,
-  createUrgentTaskApi,
-  deleteUrgentTaskApi,
+  createStudyGoalApi,
+  deleteStudyGoalApi,
   fetchDailyCheckin,
   fetchFocusSessions,
-  fetchUrgentTasks,
-  updateUrgentTaskApi,
+  fetchStudyGoals,
+  updateStudyGoalApi,
   upsertDailyCheckinApi,
 } from './focus.api';
 import { FocusTimerCard } from './FocusTimerCard';
-import { UrgentTasksCard } from './UrgentTasksCard';
+import { StudyGoalsCard } from './StudyGoalsCard';
 
 interface FocusRoutinePanelProps {
   token: string;
@@ -41,23 +39,21 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
   const tz = getActiveTimeZone();
 
   const sessionsKey = `focus:sessions:${todayKey}:${tz}`;
-  const urgenciesKey = 'focus:urgencies';
+  const goalsKey = 'focus:study-goals';
   const checkinKey = `focus:checkin:${todayKey}:${tz}`;
 
   const cachedSessions = getCached<FocusSession[]>(sessionsKey);
-  const cachedUrgencies = getCached<UrgentTask[]>(urgenciesKey);
+  const cachedGoals = getCached<StudyGoal[]>(goalsKey);
   const cachedCheckin = getCached<DailyCheckin | null>(checkinKey);
 
   const [sessions, setSessions] = useState<FocusSession[]>(() => cachedSessions ?? []);
-  const [urgencies, setUrgencies] = useState<UrgentTask[]>(() => cachedUrgencies ?? []);
+  const [goals, setGoals] = useState<StudyGoal[]>(() => cachedGoals ?? []);
+  const [selectedGoalId, setSelectedGoalId] = useState<string>('');
   const [checkin, setCheckin] = useState<DailyCheckin | null>(
     () => cachedCheckin ?? null
   );
-  const [workoutSchedule, setWorkoutSchedule] = useState<WorkoutSchedule | null>(() =>
-    getCached<WorkoutSchedule>('wellness:workout-schedule')
-  );
   const [loading, setLoading] = useState<boolean>(
-    () => cachedSessions === null || cachedUrgencies === null
+    () => cachedSessions === null || cachedGoals === null
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -77,27 +73,22 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
 
     Promise.all([
       fetchFocusSessions(token, todayKey),
-      fetchUrgentTasks(token),
+      fetchStudyGoals(token),
       fetchDailyCheckin(token, todayKey),
-      fetchWorkoutSchedule(token).catch(() => null),
     ])
-      .then(([loadedSessions, loadedUrgencies, loadedCheckin, loadedSchedule]) => {
+      .then(([loadedSessions, loadedGoals, loadedCheckin]) => {
         if (cancelled) return;
         setError(null);
         setCached(sessionsKey, loadedSessions);
-        setCached(urgenciesKey, loadedUrgencies);
+        setCached(goalsKey, loadedGoals);
         setCached(checkinKey, loadedCheckin);
-        if (loadedSchedule) {
-          setCached('wellness:workout-schedule', loadedSchedule);
-          setWorkoutSchedule(loadedSchedule);
-        }
         setSessions(loadedSessions);
-        setUrgencies(loadedUrgencies);
+        setGoals(loadedGoals);
         setCheckin(loadedCheckin);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          handleApiError(err, 'Não foi possível carregar dados de foco e rotina.');
+          handleApiError(err, 'Não foi possível carregar dados de foco e estudos.');
         }
       })
       .finally(() => {
@@ -109,35 +100,46 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
     return () => {
       cancelled = true;
     };
-  }, [token, todayKey, sessionsKey, urgenciesKey, checkinKey, handleApiError]);
+  }, [token, todayKey, sessionsKey, goalsKey, checkinKey, handleApiError]);
 
-  const handleCompleteSession = async (payload: CreateFocusSessionRequest) => {
+  const handleCompleteSession = async (
+    payload: CreateFocusSessionRequest,
+    linkedGoalId?: string
+  ) => {
     const created = await createFocusSessionApi(token, payload);
     setSessions((prev) => [created, ...prev]);
+
+    if (linkedGoalId) {
+      const updatedGoal = await updateStudyGoalApi(token, linkedGoalId, {
+        add_minutes: payload.duration_minutes,
+      });
+      setGoals((prev) => prev.map((g) => (g.id === updatedGoal.id ? updatedGoal : g)));
+    }
+
     invalidateCachePrefix('focus:');
     invalidateCachePrefix('dashboard:');
   };
 
-  const handleCreateUrgency = async (payload: CreateUrgentTaskRequest) => {
-    const created = await createUrgentTaskApi(token, payload);
-    setUrgencies((prev) => [created, ...prev]);
+  const handleCreateGoal = async (payload: CreateStudyGoalRequest) => {
+    const created = await createStudyGoalApi(token, payload);
+    setGoals((prev) => [created, ...prev]);
     invalidateCachePrefix('focus:');
     invalidateCachePrefix('dashboard:');
   };
 
-  const handleUpdateUrgency = async (
-    taskId: string,
-    payload: UpdateUrgentTaskRequest
-  ) => {
-    const updated = await updateUrgentTaskApi(token, taskId, payload);
-    setUrgencies((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+  const handleUpdateGoal = async (goalId: string, payload: UpdateStudyGoalRequest) => {
+    const updated = await updateStudyGoalApi(token, goalId, payload);
+    setGoals((prev) => prev.map((g) => (g.id === goalId ? updated : g)));
     invalidateCachePrefix('focus:');
     invalidateCachePrefix('dashboard:');
   };
 
-  const handleDeleteUrgency = async (taskId: string) => {
-    await deleteUrgentTaskApi(token, taskId);
-    setUrgencies((prev) => prev.filter((t) => t.id !== taskId));
+  const handleDeleteGoal = async (goalId: string) => {
+    await deleteStudyGoalApi(token, goalId);
+    setGoals((prev) => prev.filter((g) => g.id !== goalId));
+    if (selectedGoalId === goalId) {
+      setSelectedGoalId('');
+    }
     invalidateCachePrefix('focus:');
     invalidateCachePrefix('dashboard:');
   };
@@ -149,13 +151,21 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
     invalidateCachePrefix('dashboard:');
   };
 
+  const handleFocusGoal = (goalId: string) => {
+    setSelectedGoalId(goalId);
+    const el = document.getElementById('focus-timer-section');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   if (loading) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-        Carregando foco e rotina...
+        Carregando foco e estudos...
       </div>
     );
   }
+
+  const activeGoals = goals.filter((g) => g.status === 'active');
 
   return (
     <div className="space-y-5">
@@ -170,15 +180,19 @@ export function FocusRoutinePanel({ token, onUnauthorized }: FocusRoutinePanelPr
 
       <FocusTimerCard
         sessionsToday={sessions}
+        activeGoals={activeGoals}
+        selectedGoalId={selectedGoalId}
+        onSelectGoalId={setSelectedGoalId}
         onCompleteSession={handleCompleteSession}
       />
 
-      <UrgentTasksCard
-        urgencies={urgencies}
-        workoutSchedule={workoutSchedule}
-        onCreate={handleCreateUrgency}
-        onUpdate={handleUpdateUrgency}
-        onDelete={handleDeleteUrgency}
+      <StudyGoalsCard
+        goals={goals}
+        selectedGoalId={selectedGoalId}
+        onFocusGoal={handleFocusGoal}
+        onCreate={handleCreateGoal}
+        onUpdate={handleUpdateGoal}
+        onDelete={handleDeleteGoal}
       />
 
       <DailyCheckinCard

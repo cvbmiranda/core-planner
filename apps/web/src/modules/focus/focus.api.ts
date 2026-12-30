@@ -1,8 +1,11 @@
 import type {
   CreateFocusSessionRequest,
+  CreateStudyGoalRequest,
   CreateUrgentTaskRequest,
   DailyCheckin,
   FocusSession,
+  StudyGoal,
+  UpdateStudyGoalRequest,
   UpdateUrgentTaskRequest,
   UpsertDailyCheckinRequest,
   UrgentTask,
@@ -96,4 +99,43 @@ export async function upsertDailyCheckinApi(
     }
   );
   return data.checkin;
+}
+
+export async function fetchStudyGoals(token: string): Promise<StudyGoal[]> {
+  const data = await apiRequest<{ goals: StudyGoal[] }>('/focus/study-goals', {
+    token,
+  });
+  return data.goals;
+}
+
+export async function createStudyGoalApi(
+  token: string,
+  input: CreateStudyGoalRequest
+): Promise<StudyGoal> {
+  const data = await apiRequest<{ goal: StudyGoal }>('/focus/study-goals', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.goal;
+}
+
+export async function updateStudyGoalApi(
+  token: string,
+  goalId: string,
+  input: UpdateStudyGoalRequest
+): Promise<StudyGoal> {
+  const data = await apiRequest<{ goal: StudyGoal }>(`/focus/study-goals/${goalId}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.goal;
+}
+
+export async function deleteStudyGoalApi(token: string, goalId: string): Promise<void> {
+  await apiRequest<void>(`/focus/study-goals/${goalId}`, {
+    method: 'DELETE',
+    token,
+  });
 }

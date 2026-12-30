@@ -64,3 +64,42 @@ export interface UpsertDailyCheckinRequest {
   energy: number;
   focus_note?: string | null;
 }
+
+export type StudyGoalStatus = 'active' | 'completed' | 'paused';
+
+export interface StudyGoal {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string | null;
+  target_minutes: number;
+  logged_minutes: number;
+  weekly_goal_minutes: number;
+  /** Calendar date in YYYY-MM-DD format */
+  deadline: string | null;
+  notes: string | null;
+  status: StudyGoalStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateStudyGoalRequest {
+  title: string;
+  category?: string | null;
+  target_minutes?: number;
+  weekly_goal_minutes?: number;
+  deadline?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateStudyGoalRequest {
+  title?: string;
+  category?: string | null;
+  target_minutes?: number;
+  logged_minutes?: number;
+  add_minutes?: number;
+  weekly_goal_minutes?: number;
+  deadline?: string | null;
+  notes?: string | null;
+  status?: StudyGoalStatus;
+}

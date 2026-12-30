@@ -3,13 +3,17 @@ import { z } from 'zod';
 import { authenticate, requireCsrfHeader } from '../auth/auth.middleware.js';
 import {
   createFocusSession,
+  createStudyGoal,
   createUrgentTask,
+  deleteStudyGoal,
   deleteUrgentTask,
   FocusError,
   getDailyCheckin,
   listDailyCheckins,
   listFocusSessions,
+  listStudyGoals,
   listUrgentTasks,
+  updateStudyGoal,
   updateUrgentTask,
   upsertDailyCheckin,
 } from './focus.service.js';
@@ -101,6 +105,35 @@ const upsertCheckinSchema = z.object({
     .max(400, 'Nota de foco deve ter no máximo 400 caracteres.')
     .nullable()
     .optional(),
+});
+
+const studyGoalStatusSchema = z.enum(['active', 'completed', 'paused'], {
+  errorMap: () => ({ message: 'Status deve ser "active", "completed" ou "paused".' }),
+});
+
+const createStudyGoalSchema = z.object({
+  title: z
+    .string({ required_error: 'Título do objetivo é obrigatório.' })
+    .trim()
+    .min(1, 'Título do objetivo é obrigatório.')
+    .max(120, 'Título deve ter no máximo 120 caracteres.'),
+  category: z.string().trim().max(60).nullable().optional(),
+  target_minutes: z.number().int().min(15).max(100000).optional(),
+  weekly_goal_minutes: z.number().int().min(15).max(10080).optional(),
+  deadline: z.string().trim().min(1).nullable().optional(),
+  notes: z.string().trim().max(600).nullable().optional(),
+});
+
+const updateStudyGoalSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  category: z.string().trim().max(60).nullable().optional(),
+  target_minutes: z.number().int().min(15).max(100000).optional(),
+  logged_minutes: z.number().int().min(0).max(1000000).optional(),
+  add_minutes: z.number().int().min(-600).max(600).optional(),
+  weekly_goal_minutes: z.number().int().min(15).max(10080).optional(),
+  deadline: z.string().trim().min(1).nullable().optional(),
+  notes: z.string().trim().max(600).nullable().optional(),
+  status: studyGoalStatusSchema.optional(),
 });
 
 export async function focusRoutes(app: FastifyInstance): Promise<void> {
@@ -316,6 +349,108 @@ export async function focusRoutes(app: FastifyInstance): Promise<void> {
       try {
         const checkin = await upsertDailyCheckin(request.userId, date, parsed.data);
         return reply.code(200).send({ checkin });
+      } catch (error: unknown) {
+        if (error instanceof FocusError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Study goals
+  app.get(
+    '/focus/study-goals',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const goals = await listStudyGoals(request.userId);
+      return reply.code(200).send({ goals });
+    }
+  );
+
+  app.post(
+    '/focus/study-goals',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = createStudyGoalSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message:
+            parsed.error.issues[0]?.message ?? 'Dados de objetivo de estudo inválidos.',
+        });
+      }
+
+      try {
+        const goal = await createStudyGoal(request.userId, parsed.data);
+        return reply.code(201).send({ goal });
+      } catch (error: unknown) {
+        if (error instanceof FocusError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.patch(
+    '/focus/study-goals/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de objetivo inválido.',
+        });
+      }
+
+      const parsed = updateStudyGoalSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de atualização inválidos.',
+        });
+      }
+
+      try {
+        const goal = await updateStudyGoal(idParsed.data, request.userId, parsed.data);
+        return reply.code(200).send({ goal });
+      } catch (error: unknown) {
+        if (error instanceof FocusError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/focus/study-goals/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de objetivo inválido.',
+        });
+      }
+
+      try {
+        await deleteStudyGoal(idParsed.data, request.userId);
+        return reply.code(204).send();
       } catch (error: unknown) {
         if (error instanceof FocusError) {
           return reply.code(error.statusCode).send({

@@ -1,8 +1,12 @@
 import type {
   CreateFocusSessionRequest,
+  CreateStudyGoalRequest,
   CreateUrgentTaskRequest,
   DailyCheckin,
   FocusSession,
+  StudyGoal,
+  StudyGoalStatus,
+  UpdateStudyGoalRequest,
   UpdateUrgentTaskRequest,
   UpsertDailyCheckinRequest,
   UrgentTask,
@@ -311,4 +315,166 @@ export async function upsertDailyCheckinForUser(
     [userId, date, input.mood, input.energy, input.focus_note ?? null]
   );
   return toDailyCheckin(result.rows[0]);
+}
+
+interface StudyGoalRow {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string | null;
+  target_minutes: number;
+  logged_minutes: number;
+  weekly_goal_minutes: number;
+  deadline: string | null;
+  notes: string | null;
+  status: StudyGoalStatus;
+  created_at: Date;
+  updated_at: Date;
+}
+
+function toStudyGoal(row: StudyGoalRow): StudyGoal {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    title: row.title,
+    category: row.category,
+    target_minutes: Number(row.target_minutes),
+    logged_minutes: Number(row.logged_minutes),
+    weekly_goal_minutes: Number(row.weekly_goal_minutes),
+    deadline: row.deadline,
+    notes: row.notes,
+    status: row.status,
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+export async function findStudyGoalsByUser(userId: string): Promise<StudyGoal[]> {
+  const result = await pool.query<StudyGoalRow>(
+    `SELECT id, user_id, title, category, target_minutes, logged_minutes,
+            weekly_goal_minutes,
+            TO_CHAR(deadline, 'YYYY-MM-DD') AS deadline,
+            notes, status, created_at, updated_at
+     FROM study_goals
+     WHERE user_id = $1
+     ORDER BY
+       CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
+       deadline ASC NULLS LAST,
+       updated_at DESC`,
+    [userId]
+  );
+  return result.rows.map(toStudyGoal);
+}
+
+export async function createStudyGoalForUser(
+  userId: string,
+  input: CreateStudyGoalRequest
+): Promise<StudyGoal> {
+  const result = await pool.query<StudyGoalRow>(
+    `INSERT INTO study_goals (
+       user_id, title, category, target_minutes, weekly_goal_minutes, deadline, notes
+     )
+     VALUES ($1, $2, $3, $4, $5, $6::date, $7)
+     RETURNING id, user_id, title, category, target_minutes, logged_minutes,
+               weekly_goal_minutes,
+               TO_CHAR(deadline, 'YYYY-MM-DD') AS deadline,
+               notes, status, created_at, updated_at`,
+    [
+      userId,
+      input.title,
+      input.category ?? null,
+      input.target_minutes ?? 600,
+      input.weekly_goal_minutes ?? 180,
+      input.deadline ?? null,
+      input.notes ?? null,
+    ]
+  );
+  return toStudyGoal(result.rows[0]);
+}
+
+export async function updateStudyGoalForUser(
+  goalId: string,
+  userId: string,
+  input: UpdateStudyGoalRequest
+): Promise<StudyGoal | null> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+
+  if (input.title !== undefined) {
+    values.push(input.title);
+    sets.push(`title = $${values.length}`);
+  }
+  if (input.category !== undefined) {
+    values.push(input.category);
+    sets.push(`category = $${values.length}`);
+  }
+  if (input.target_minutes !== undefined) {
+    values.push(input.target_minutes);
+    sets.push(`target_minutes = $${values.length}`);
+  }
+  if (input.logged_minutes !== undefined) {
+    values.push(input.logged_minutes);
+    sets.push(`logged_minutes = $${values.length}`);
+  } else if (input.add_minutes !== undefined && input.add_minutes !== 0) {
+    values.push(input.add_minutes);
+    sets.push(`logged_minutes = GREATEST(0, logged_minutes + $${values.length})`);
+  }
+  if (input.weekly_goal_minutes !== undefined) {
+    values.push(input.weekly_goal_minutes);
+    sets.push(`weekly_goal_minutes = $${values.length}`);
+  }
+  if (input.deadline !== undefined) {
+    values.push(input.deadline);
+    sets.push(`deadline = $${values.length}::date`);
+  }
+  if (input.notes !== undefined) {
+    values.push(input.notes);
+    sets.push(`notes = $${values.length}`);
+  }
+  if (input.status !== undefined) {
+    values.push(input.status);
+    sets.push(`status = $${values.length}`);
+  }
+
+  if (sets.length === 0) {
+    const existing = await pool.query<StudyGoalRow>(
+      `SELECT id, user_id, title, category, target_minutes, logged_minutes,
+              weekly_goal_minutes,
+              TO_CHAR(deadline, 'YYYY-MM-DD') AS deadline,
+              notes, status, created_at, updated_at
+       FROM study_goals
+       WHERE id = $1 AND user_id = $2`,
+      [goalId, userId]
+    );
+    return existing.rows[0] ? toStudyGoal(existing.rows[0]) : null;
+  }
+
+  sets.push('updated_at = NOW()');
+  values.push(goalId, userId);
+
+  const result = await pool.query<StudyGoalRow>(
+    `UPDATE study_goals
+     SET ${sets.join(', ')}
+     WHERE id = $${values.length - 1} AND user_id = $${values.length}
+     RETURNING id, user_id, title, category, target_minutes, logged_minutes,
+               weekly_goal_minutes,
+               TO_CHAR(deadline, 'YYYY-MM-DD') AS deadline,
+               notes, status, created_at, updated_at`,
+    values
+  );
+
+  return result.rows[0] ? toStudyGoal(result.rows[0]) : null;
+}
+
+export async function deleteStudyGoalForUser(
+  goalId: string,
+  userId: string
+): Promise<boolean> {
+  const result = await pool.query<{ id: string }>(
+    `DELETE FROM study_goals
+     WHERE id = $1 AND user_id = $2
+     RETURNING id`,
+    [goalId, userId]
+  );
+  return result.rowCount === 1;
 }

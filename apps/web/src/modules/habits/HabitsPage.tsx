@@ -205,7 +205,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Hábitos e Rotina</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Acompanhe seu checklist diário, consistência e grade semanal.
+              Acompanhe seus hábitos diários, consistência, foco e objetivos de estudo.
             </p>
           </div>
         </div>
@@ -252,7 +252,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
           }`}
         >
           <Timer className="h-3.5 w-3.5" strokeWidth={1.75} />
-          Foco &amp; Rotina
+          Foco &amp; Estudos
         </button>
       </div>
 
