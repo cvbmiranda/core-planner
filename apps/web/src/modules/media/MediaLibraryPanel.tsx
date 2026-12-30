@@ -445,7 +445,7 @@ export function MediaLibraryPanel({
       {/* Accessible creation modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[2px] dark:bg-black/70"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/15 p-4 backdrop-blur-[3px] dark:bg-black/65"
           role="dialog"
           aria-modal="true"
           aria-labelledby="media-modal-title"

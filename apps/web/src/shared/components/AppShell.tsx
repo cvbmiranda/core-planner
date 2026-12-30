@@ -288,7 +288,7 @@ export function AppShell({
       {/* Mobile "Mais" accessible drawer */}
       {moreOpen && (
         <div
-          className="fixed inset-0 z-30 flex items-end bg-slate-900/35 backdrop-blur-[2px] dark:bg-black/70 md:hidden"
+          className="fixed inset-0 z-30 flex items-end bg-slate-900/15 backdrop-blur-[3px] dark:bg-black/65 md:hidden"
           onClick={() => setMoreOpen(false)}
         >
           <div
