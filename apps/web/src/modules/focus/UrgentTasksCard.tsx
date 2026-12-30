@@ -94,6 +94,7 @@ interface UrgentTasksCardProps {
   urgencies: UrgentTask[];
   workoutSchedule?: WorkoutSchedule | null;
   initialViewMode?: ViewMode;
+  onRequestCalendar?: () => void;
   onCreate: (payload: CreateUrgentTaskRequest) => Promise<void>;
   onUpdate: (taskId: string, payload: UpdateUrgentTaskRequest) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
@@ -103,6 +104,7 @@ export function UrgentTasksCard({
   urgencies,
   workoutSchedule,
   initialViewMode = 'list',
+  onRequestCalendar,
   onCreate,
   onUpdate,
   onDelete,
@@ -259,7 +261,7 @@ export function UrgentTasksCard({
           </div>
         </div>
 
-        {/* View switcher: List / Kanban / Calendar */}
+        {/* View switcher: Calendar / List / Kanban */}
         <div
           className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
           role="tablist"
@@ -267,9 +269,9 @@ export function UrgentTasksCard({
         >
           {(
             [
+              ['calendar', 'Calendário', CalendarIcon],
               ['list', 'Lista', List],
               ['kanban', 'Quadro', Kanban],
-              ['calendar', 'Calendário', CalendarIcon],
             ] as const
           ).map(([mode, label, Icon]) => (
             <button
@@ -277,7 +279,13 @@ export function UrgentTasksCard({
               type="button"
               role="tab"
               aria-selected={viewMode === mode}
-              onClick={() => setViewMode(mode)}
+              onClick={() => {
+                if (mode === 'calendar' && onRequestCalendar) {
+                  onRequestCalendar();
+                  return;
+                }
+                setViewMode(mode);
+              }}
               className={`inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                 viewMode === mode
                   ? 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500'
