@@ -1,10 +1,24 @@
 import type {
   CreateMediaItemRequest,
+  MediaCoverSearchResult,
   MediaItem,
   MediaKind,
   UpdateMediaItemRequest,
 } from '@core-planner/shared-types';
 import { apiRequest } from '../../shared/api/http';
+
+export async function searchMediaCoversApi(
+  token: string,
+  kind: MediaKind,
+  query: string
+): Promise<MediaCoverSearchResult[]> {
+  const params = new URLSearchParams({ kind, q: query.trim() });
+  const data = await apiRequest<{ results: MediaCoverSearchResult[] }>(
+    `/media/cover-search?${params.toString()}`,
+    { token }
+  );
+  return data.results;
+}
 
 export async function fetchMediaItems(
   token: string,

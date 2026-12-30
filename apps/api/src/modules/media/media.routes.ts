@@ -7,17 +7,29 @@ import {
   findMediaItemsByUser,
   updateMediaItemForUser,
 } from './media.repository.js';
+import { isTrustedMediaCoverUrl, searchMediaCovers } from './media-cover.service.js';
 
 const uuidSchema = z.string().uuid('ID inválido.');
-const kindSchema = z.enum(['movie', 'game']);
+const kindSchema = z.enum(['movie', 'series', 'game']);
 const statusSchema = z.enum(['backlog', 'in_progress', 'completed', 'dropped']);
-const imageDataUrlSchema = z
+const imageDataUrlOrTrustedSchema = z
   .string()
   .max(200_000, 'Capa excede o limite permitido.')
-  .regex(
-    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
-    'Formato de imagem inválido. Use PNG, JPEG ou WebP.'
-  );
+  .refine((val) => {
+    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(val)) {
+      return true;
+    }
+    return isTrustedMediaCoverUrl(val);
+  }, 'URL de capa inválida. Use a busca integrada ou envie PNG, JPEG ou WebP.');
+
+const coverSearchQuerySchema = z.object({
+  kind: kindSchema,
+  q: z
+    .string()
+    .trim()
+    .min(2, 'Informe pelo menos 2 caracteres para buscar capas.')
+    .max(120, 'Termo de busca muito longo.'),
+});
 
 const listQuerySchema = z.object({
   kind: kindSchema.optional(),
@@ -32,7 +44,7 @@ const createMediaSchema = z.object({
   progress_total: z.number().int().min(1).max(100000).optional(),
   progress_unit: z.string().trim().min(1).max(16).optional(),
   rating: z.number().int().min(1).max(5).nullable().optional(),
-  cover_image_url: imageDataUrlSchema.nullable().optional(),
+  cover_image_url: imageDataUrlOrTrustedSchema.nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
 });
 
@@ -44,17 +56,33 @@ const updateMediaSchema = z.object({
   progress_total: z.number().int().min(1).max(100000).optional(),
   progress_unit: z.string().trim().min(1).max(16).optional(),
   rating: z.number().int().min(1).max(5).nullable().optional(),
-  cover_image_url: imageDataUrlSchema.nullable().optional(),
+  cover_image_url: imageDataUrlOrTrustedSchema.nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
 });
 
 export async function mediaRoutes(app: FastifyInstance): Promise<void> {
+  app.get(
+    '/media/cover-search',
+    { preHandler: [authenticate] },
+    async (request, reply) => {
+      const parsed = coverSearchQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Parâmetros de busca inválidos.',
+        });
+      }
+      const results = await searchMediaCovers(parsed.data.kind, parsed.data.q);
+      return reply.code(200).send({ results });
+    }
+  );
+
   app.get('/media', { preHandler: [authenticate] }, async (request, reply) => {
     const query = listQuerySchema.safeParse(request.query);
     if (!query.success) {
       return reply.code(400).send({
         error: 'ValidationError',
-        message: 'Parâmetro "kind" inválido (use movie ou game).',
+        message: 'Parâmetro "kind" inválido (use movie, series ou game).',
       });
     }
     const items = await findMediaItemsByUser(request.userId, query.data.kind);

@@ -339,7 +339,7 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
         {(
           [
             ['books', 'Livros', BookOpen],
-            ['movies', 'Filmes', Film],
+            ['movies', 'Filmes & Séries', Film],
             ['games', 'Jogos / Campanhas', Gamepad2],
           ] as const
         ).map(([key, label, TabIcon]) => (
@@ -363,9 +363,10 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
 
       {mediaSubTab === 'movies' ? (
         <MediaLibraryPanel
-          key="movie"
+          key="movies-series"
           token={token}
           kind="movie"
+          allowSeriesSplit
           onUnauthorized={onUnauthorized}
         />
       ) : mediaSubTab === 'games' ? (

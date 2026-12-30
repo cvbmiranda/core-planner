@@ -1,5 +1,14 @@
-export type MediaKind = 'movie' | 'game';
+export type MediaKind = 'movie' | 'series' | 'game';
 export type MediaStatus = 'backlog' | 'in_progress' | 'completed' | 'dropped';
+
+export interface MediaCoverSearchResult {
+  title: string;
+  subtitle: string | null;
+  progress_total: number | null;
+  progress_unit: string | null;
+  cover_url: string;
+  source: 'itunes' | 'tvmaze' | 'steam';
+}
 
 export interface MediaItem {
   id: string;

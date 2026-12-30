@@ -78,9 +78,11 @@ export async function createMediaItemForUser(
   userId: string,
   input: CreateMediaItemRequest
 ): Promise<MediaItem> {
-  const total = Math.max(1, input.progress_total ?? (input.kind === 'movie' ? 120 : 100));
+  const defaultTotal = input.kind === 'movie' ? 120 : input.kind === 'series' ? 10 : 100;
+  const total = Math.max(1, input.progress_total ?? defaultTotal);
   const current = Math.min(total, Math.max(0, input.progress_current ?? 0));
-  const defaultUnit = input.kind === 'movie' ? 'min' : '%';
+  const defaultUnit =
+    input.kind === 'movie' ? 'min' : input.kind === 'series' ? 'ep' : '%';
   const status: MediaStatus =
     input.status ??
     (current >= total ? 'completed' : current > 0 ? 'in_progress' : 'backlog');

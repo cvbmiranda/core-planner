@@ -6,8 +6,25 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { Film, Gamepad2, ImagePlus, Plus, Star, Trash2, X } from 'lucide-react';
-import type { MediaItem, MediaKind, MediaStatus } from '@core-planner/shared-types';
+import {
+  Check,
+  Film,
+  Gamepad2,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  Tv,
+  X,
+} from 'lucide-react';
+import type {
+  MediaCoverSearchResult,
+  MediaItem,
+  MediaKind,
+  MediaStatus,
+} from '@core-planner/shared-types';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import {
   getCached,
@@ -21,6 +38,7 @@ import {
   createMediaItemApi,
   deleteMediaItemApi,
   fetchMediaItems,
+  searchMediaCoversApi,
   updateMediaItemApi,
 } from './media.api';
 
@@ -43,40 +61,136 @@ const STATUS_META: Record<MediaStatus, { label: string; badge: string }> = {
   },
 };
 
+const KIND_DEFAULTS: Record<
+  MediaKind,
+  {
+    singular: string;
+    plural: string;
+    addLabel: string;
+    modalTitle: string;
+    titlePlaceholder: string;
+    subtitlePlaceholder: string;
+    defaultTotal: string;
+    defaultUnit: string;
+    emptyTitle: string;
+  }
+> = {
+  movie: {
+    singular: 'filme',
+    plural: 'filmes',
+    addLabel: 'Novo filme',
+    modalTitle: 'Adicionar filme',
+    titlePlaceholder: 'Ex.: Interestelar',
+    subtitlePlaceholder: 'Diretor ou ano (opcional)',
+    defaultTotal: '120',
+    defaultUnit: 'min',
+    emptyTitle: 'Nenhum filme cadastrado neste filtro',
+  },
+  series: {
+    singular: 'série',
+    plural: 'séries',
+    addLabel: 'Nova série',
+    modalTitle: 'Adicionar série',
+    titlePlaceholder: 'Ex.: Severance',
+    subtitlePlaceholder: 'Ano, gênero ou streaming (opcional)',
+    defaultTotal: '10',
+    defaultUnit: 'ep',
+    emptyTitle: 'Nenhuma série cadastrada neste filtro',
+  },
+  game: {
+    singular: 'jogo',
+    plural: 'jogos',
+    addLabel: 'Novo jogo / campanha',
+    modalTitle: 'Adicionar jogo / campanha',
+    titlePlaceholder: 'Ex.: Hollow Knight',
+    subtitlePlaceholder: 'Plataforma / modo (opcional)',
+    defaultTotal: '100',
+    defaultUnit: '%',
+    emptyTitle: 'Nenhum jogo ou campanha cadastrado neste filtro',
+  },
+};
+
 interface MediaLibraryPanelProps {
   token: string;
   kind: MediaKind;
+  allowSeriesSplit?: boolean;
   onUnauthorized: () => void;
 }
 
 export function MediaLibraryPanel({
   token,
   kind,
+  allowSeriesSplit = false,
   onUnauthorized,
 }: MediaLibraryPanelProps) {
-  const isMovie = kind === 'movie';
-  const cacheKey = `media:${kind}`;
-  const initial = getCached<MediaItem[]>(cacheKey);
+  const [activeKind, setActiveKind] = useState<MediaKind>(kind);
+  const meta = KIND_DEFAULTS[activeKind];
+  const cacheKey = `media:${activeKind}`;
 
-  const [items, setItems] = useState<MediaItem[]>(() => initial ?? []);
+  const [items, setItems] = useState<MediaItem[]>(
+    () => getCached<MediaItem[]>(cacheKey) ?? []
+  );
   const [statusFilter, setStatusFilter] = useState<'all' | MediaStatus>('all');
-  const [loading, setLoading] = useState<boolean>(() => initial === null);
+  const [loading, setLoading] = useState<boolean>(
+    () => getCached<MediaItem[]>(cacheKey) === null
+  );
   const [error, setError] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [status, setStatus] = useState<MediaStatus>('in_progress');
   const [progressCurrent, setProgressCurrent] = useState('0');
-  const [progressTotal, setProgressTotal] = useState(isMovie ? '120' : '100');
-  const [progressUnit, setProgressUnit] = useState(isMovie ? 'min' : '%');
+  const [progressTotal, setProgressTotal] = useState(meta.defaultTotal);
+  const [progressUnit, setProgressUnit] = useState(meta.defaultUnit);
   const [rating, setRating] = useState('');
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Online cover search state
+  const [searchingCovers, setSearchingCovers] = useState(false);
+  const [coverResults, setCoverResults] = useState<MediaCoverSearchResult[]>([]);
+  const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
+
+  const resetModalFields = useCallback((targetKind: MediaKind) => {
+    const defaults = KIND_DEFAULTS[targetKind];
+    setTitle('');
+    setSubtitle('');
+    setStatus('in_progress');
+    setProgressCurrent('0');
+    setProgressTotal(defaults.defaultTotal);
+    setProgressUnit(defaults.defaultUnit);
+    setRating('');
+    setCoverImage(null);
+    setNotes('');
+    setCoverResults([]);
+    setSearchFeedback(null);
+  }, []);
+
+  const handleSwitchKind = (nextKind: MediaKind) => {
+    if (nextKind === activeKind) return;
+    setActiveKind(nextKind);
+    setStatusFilter('all');
+    const cached = getCached<MediaItem[]>(`media:${nextKind}`);
+    setItems(cached ?? []);
+    setLoading(cached === null);
+    resetModalFields(nextKind);
+  };
+
+  const openModal = (trigger: HTMLButtonElement | null) => {
+    lastTriggerRef.current = trigger;
+    resetModalFields(activeKind);
+    setModalOpen(true);
+    requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+    });
+  };
 
   const closeModal = useCallback(() => {
     setModalOpen(false);
@@ -99,7 +213,7 @@ export function MediaLibraryPanel({
 
   useEffect(() => {
     let cancelled = false;
-    fetchMediaItems(token, kind)
+    fetchMediaItems(token, activeKind)
       .then((loaded) => {
         if (cancelled) return;
         setCached(cacheKey, loaded);
@@ -120,7 +234,55 @@ export function MediaLibraryPanel({
     return () => {
       cancelled = true;
     };
-  }, [token, kind, cacheKey, onUnauthorized]);
+  }, [token, activeKind, cacheKey, onUnauthorized]);
+
+  const handleSearchCovers = async () => {
+    const query = title.trim();
+    if (query.length < 2) {
+      setSearchFeedback(`Digite o nome (${meta.singular}) antes de buscar a capa.`);
+      titleInputRef.current?.focus();
+      return;
+    }
+
+    setSearchingCovers(true);
+    setSearchFeedback(null);
+    setError(null);
+    try {
+      const results = await searchMediaCoversApi(token, activeKind, query);
+      setCoverResults(results);
+      if (results.length === 0) {
+        setSearchFeedback(
+          'Nenhuma capa encontrada para esse título. Você pode enviar uma foto manualmente.'
+        );
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setSearchFeedback(
+        err instanceof Error ? err.message : 'Não foi possível buscar capas agora.'
+      );
+    } finally {
+      setSearchingCovers(false);
+    }
+  };
+
+  const handleSelectCoverResult = (item: MediaCoverSearchResult) => {
+    setCoverImage(item.cover_url);
+    if (!title.trim() && item.title) {
+      setTitle(item.title);
+    }
+    if (!subtitle.trim() && item.subtitle) {
+      setSubtitle(item.subtitle);
+    }
+    if (item.progress_total && progressTotal === meta.defaultTotal) {
+      setProgressTotal(String(item.progress_total));
+    }
+    if (item.progress_unit && progressUnit === meta.defaultUnit) {
+      setProgressUnit(item.progress_unit);
+    }
+  };
 
   const handleCoverChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -128,7 +290,7 @@ export function MediaLibraryPanel({
     if (!file) return;
     setError(null);
     try {
-      const dataUrl = await resizeImageFileToDataUrl(file, 260);
+      const dataUrl = await resizeImageFileToDataUrl(file, 360);
       setCoverImage(dataUrl);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Erro ao processar capa.');
@@ -145,25 +307,20 @@ export function MediaLibraryPanel({
     setError(null);
     try {
       const created = await createMediaItemApi(token, {
-        kind,
+        kind: activeKind,
         title: trimmed,
         subtitle: subtitle.trim() || null,
         status,
         progress_current: Math.max(0, Number(progressCurrent) || 0),
-        progress_total: Math.max(1, Number(progressTotal) || (isMovie ? 120 : 100)),
-        progress_unit: progressUnit.trim() || (isMovie ? 'min' : '%'),
+        progress_total: Math.max(1, Number(progressTotal) || Number(meta.defaultTotal)),
+        progress_unit: progressUnit.trim() || meta.defaultUnit,
         rating: rating ? Number(rating) : null,
         cover_image_url: coverImage,
         notes: notes.trim() || null,
       });
       setItems((prev) => [created, ...prev]);
       invalidateCachePrefix('media:');
-      setTitle('');
-      setSubtitle('');
-      setProgressCurrent('0');
-      setRating('');
-      setCoverImage(null);
-      setNotes('');
+      resetModalFields(activeKind);
       closeModal();
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) {
@@ -177,7 +334,7 @@ export function MediaLibraryPanel({
   };
 
   const handleQuickStep = async (item: MediaItem) => {
-    const step = item.progress_unit === 'min' ? 15 : 10;
+    const step = item.progress_unit === 'min' ? 15 : item.progress_unit === 'ep' ? 1 : 10;
     const nextCurrent = Math.min(item.progress_total, item.progress_current + step);
     setBusyIds((prev) => new Set(prev).add(item.id));
     try {
@@ -250,10 +407,46 @@ export function MediaLibraryPanel({
     statusFilter === 'all' ? true : item.status === statusFilter
   );
 
-  const Icon = isMovie ? Film : Gamepad2;
+  const Icon = activeKind === 'movie' ? Film : activeKind === 'series' ? Tv : Gamepad2;
+  const isLandscapeCover = activeKind === 'game';
 
   return (
     <div className="space-y-4">
+      {/* Divisão explícita Filmes | Séries */}
+      {allowSeriesSplit && (
+        <div
+          role="tablist"
+          aria-label="Alternar entre Filmes e Séries"
+          className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900"
+        >
+          {(
+            [
+              ['movie', 'Filmes', Film],
+              ['series', 'Séries', Tv],
+            ] as const
+          ).map(([key, label, SubIcon]) => {
+            const active = activeKind === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSwitchKind(key)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                  active
+                    ? 'bg-white text-violet-700 shadow-xs dark:bg-slate-800 dark:text-violet-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                }`}
+              >
+                <SubIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           className="flex flex-wrap gap-1.5"
@@ -288,14 +481,11 @@ export function MediaLibraryPanel({
 
         <button
           type="button"
-          onClick={(e) => {
-            lastTriggerRef.current = e.currentTarget;
-            setModalOpen(true);
-          }}
+          onClick={(e) => openModal(e.currentTarget)}
           className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-          {isMovie ? 'Novo filme' : 'Novo jogo / campanha'}
+          {meta.addLabel}
         </button>
       </div>
 
@@ -310,7 +500,7 @@ export function MediaLibraryPanel({
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          Carregando {isMovie ? 'filmes' : 'jogos'}...
+          Carregando {meta.plural}...
         </div>
       ) : visibleItems.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
@@ -321,12 +511,10 @@ export function MediaLibraryPanel({
             <Icon className="h-5 w-5" strokeWidth={1.75} />
           </span>
           <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {isMovie
-              ? 'Nenhum filme cadastrado neste filtro'
-              : 'Nenhum jogo ou campanha cadastrado neste filtro'}
+            {meta.emptyTitle}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Adicione títulos com capa, progresso e avaliação para acompanhar sua fila.
+            Adicione títulos com busca automática de capa, progresso e avaliação.
           </p>
         </div>
       ) : (
@@ -334,7 +522,14 @@ export function MediaLibraryPanel({
           {visibleItems.map((item) => {
             const busy = busyIds.has(item.id);
             const stMeta = STATUS_META[item.status];
-            const stepLabel = item.progress_unit === 'min' ? '+15 min' : '+10';
+            const stepLabel =
+              item.progress_unit === 'min'
+                ? '+15 min'
+                : item.progress_unit === 'ep'
+                  ? '+1 ep'
+                  : '+10';
+            const showCover =
+              Boolean(item.cover_image_url) && !failedCovers[item.cover_image_url!];
             return (
               <article
                 key={item.id}
@@ -342,16 +537,27 @@ export function MediaLibraryPanel({
               >
                 <div>
                   <div className="flex items-start gap-3">
-                    {item.cover_image_url ? (
+                    {showCover ? (
                       <img
-                        src={item.cover_image_url}
+                        src={item.cover_image_url!}
                         alt={`Capa de ${item.title}`}
-                        className="h-20 w-14 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedCovers((prev) => ({
+                            ...prev,
+                            [item.cover_image_url!]: true,
+                          }))
+                        }
+                        className={`shrink-0 rounded-lg border border-slate-200 object-cover shadow-xs dark:border-slate-700 ${
+                          isLandscapeCover ? 'h-16 w-28' : 'h-24 w-16'
+                        }`}
                       />
                     ) : (
                       <span
                         aria-hidden="true"
-                        className={`flex h-20 w-14 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.reading.iconPill}`}
+                        className={`flex shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.reading.iconPill} ${
+                          isLandscapeCover ? 'h-16 w-28' : 'h-24 w-16'
+                        }`}
                       >
                         <Icon className="h-5 w-5" strokeWidth={1.75} />
                       </span>
@@ -442,7 +648,7 @@ export function MediaLibraryPanel({
         </div>
       )}
 
-      {/* Accessible creation modal */}
+      {/* Accessible creation modal with automatic cover search */}
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/15 p-4 backdrop-blur-[3px] dark:bg-black/65"
@@ -453,11 +659,19 @@ export function MediaLibraryPanel({
             if (e.target === e.currentTarget && !saving) closeModal();
           }}
         >
-          <div className="cp-section-enter w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div className="cp-section-enter max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between gap-2">
-              <h2 id="media-modal-title" className="text-base font-semibold">
-                {isMovie ? 'Adicionar filme' : 'Adicionar jogo / campanha'}
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.reading.iconPill}`}
+                >
+                  <Icon className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <h2 id="media-modal-title" className="text-base font-semibold">
+                  {meta.modalTitle}
+                </h2>
+              </div>
               <button
                 type="button"
                 disabled={saving}
@@ -471,12 +685,13 @@ export function MediaLibraryPanel({
 
             <form onSubmit={handleCreate} className="mt-4 space-y-3">
               <input
+                ref={titleInputRef}
                 type="text"
                 required
                 maxLength={140}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder={isMovie ? 'Título do filme' : 'Nome do jogo / campanha'}
+                placeholder={meta.titlePlaceholder}
                 className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
               />
               <input
@@ -484,11 +699,132 @@ export function MediaLibraryPanel({
                 maxLength={120}
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
-                placeholder={
-                  isMovie ? 'Diretor ou ano (opcional)' : 'Plataforma / modo (opcional)'
-                }
+                placeholder={meta.subtitlePlaceholder}
                 className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
               />
+
+              {/* Busca automática de capa + upload manual */}
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Capa (opcional)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={searchingCovers || saving}
+                      onClick={() => void handleSearchCovers()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 disabled:opacity-50 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300 dark:hover:bg-violet-500/25"
+                    >
+                      {searchingCovers ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      )}
+                      {searchingCovers ? 'Buscando...' : 'Buscar capa'}
+                    </button>
+
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                      <ImagePlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Enviar foto</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => void handleCoverChange(e)}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {coverImage && (
+                  <div className="mt-2.5 flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+                    <img
+                      src={coverImage}
+                      alt="Prévia da capa selecionada"
+                      referrerPolicy="no-referrer"
+                      className={`shrink-0 rounded-md object-cover shadow-xs ${
+                        isLandscapeCover ? 'h-12 w-22' : 'h-16 w-11'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-slate-800 dark:text-slate-100">
+                        Capa selecionada
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Será exibida no card deste item.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCoverImage(null)}
+                      aria-label="Remover capa"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Remover
+                    </button>
+                  </div>
+                )}
+
+                {searchFeedback && (
+                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    {searchFeedback}
+                  </p>
+                )}
+
+                {coverResults.length > 0 && (
+                  <div className="mt-2.5">
+                    <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      Clique em uma capa para selecionar:
+                    </p>
+                    <div
+                      className={`grid gap-2 ${
+                        isLandscapeCover
+                          ? 'grid-cols-2 sm:grid-cols-3'
+                          : 'grid-cols-3 sm:grid-cols-6'
+                      }`}
+                    >
+                      {coverResults.map((item) => {
+                        const selected = coverImage === item.cover_url;
+                        return (
+                          <button
+                            key={item.cover_url}
+                            type="button"
+                            onClick={() => handleSelectCoverResult(item)}
+                            title={`${item.title}${item.subtitle ? ` — ${item.subtitle}` : ''}`}
+                            className={`group relative overflow-hidden rounded-lg border p-1 text-left transition-all ${
+                              selected
+                                ? 'border-violet-500 bg-violet-50 ring-2 ring-violet-500/30 dark:bg-violet-950/40'
+                                : 'border-slate-200 bg-white hover:border-violet-300 dark:border-slate-700 dark:bg-slate-900'
+                            }`}
+                          >
+                            <img
+                              src={item.cover_url}
+                              alt={item.title}
+                              referrerPolicy="no-referrer"
+                              className={`w-full rounded object-cover ${
+                                isLandscapeCover ? 'aspect-[460/215]' : 'aspect-[2/3]'
+                              }`}
+                            />
+                            {isLandscapeCover && (
+                              <p className="mt-1 truncate text-[10px] font-medium text-slate-700 dark:text-slate-200">
+                                {item.title}
+                              </p>
+                            )}
+                            {selected && (
+                              <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-violet-600 text-white shadow-xs">
+                                <Check className="h-3 w-3" strokeWidth={2.5} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-3 gap-2">
                 <input
                   type="number"
@@ -514,7 +850,7 @@ export function MediaLibraryPanel({
                   value={progressUnit}
                   onChange={(e) => setProgressUnit(e.target.value)}
                   aria-label="Unidade"
-                  placeholder="min / h / %"
+                  placeholder="min / ep / %"
                   className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
@@ -544,26 +880,6 @@ export function MediaLibraryPanel({
                   <option value="2">2 / 5</option>
                   <option value="1">1 / 5</option>
                 </select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  <ImagePlus className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{coverImage ? 'Trocar capa' : 'Capa (opcional)'}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => void handleCoverChange(e)}
-                    className="sr-only"
-                  />
-                </label>
-                {coverImage && (
-                  <img
-                    src={coverImage}
-                    alt="Prévia da capa"
-                    className="h-10 w-8 rounded border border-slate-200 object-cover dark:border-slate-700"
-                  />
-                )}
               </div>
 
               <textarea
