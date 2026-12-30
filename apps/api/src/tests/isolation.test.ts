@@ -1971,6 +1971,753 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(reportB.json().report.transaction_count, 0);
   });
 
+  it('persists V2 profile preferences (avatar, visible_modules, focuses) and Finance Vault PIN with CSRF and isolation', async () => {
+    const ip = '127.0.0.18';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // Invalid avatar URL (non-data URL) -> 400
+    const badAvatar = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { avatar_url: 'https://example.com/avatar.png' },
+    });
+    assert.equal(badAvatar.statusCode, 400);
+
+    // Valid avatar data URL, visible_modules and multiple focuses
+    const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+    const prefUpdate = await app.inject({
+      method: 'PATCH',
+      url: '/me/preferences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        avatar_url: sampleDataUrl,
+        visible_modules: ['habits', 'finances', 'shopping'],
+        onboarding_focuses: ['finances', 'habits'],
+      },
+    });
+    assert.equal(prefUpdate.statusCode, 200);
+    const updatedPrefs = prefUpdate.json().preferences;
+    assert.equal(updatedPrefs.avatar_url, sampleDataUrl);
+    assert.deepEqual(updatedPrefs.visible_modules, ['habits', 'finances', 'shopping']);
+    assert.deepEqual(updatedPrefs.onboarding_focuses, ['finances', 'habits']);
+    assert.equal(updatedPrefs.onboarding_focus, 'finances');
+    assert.equal(updatedPrefs.finance_vault_enabled, false);
+    assert.equal('finance_pin_hash' in updatedPrefs, false);
+
+    // Finance Vault: missing CSRF -> 403
+    const vaultNoCsrf = await app.inject({
+      method: 'PUT',
+      url: '/me/finance-vault',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { pin: '1234' },
+    });
+    assert.equal(vaultNoCsrf.statusCode, 403);
+
+    // Set PIN for User A -> 200
+    const vaultSet = await app.inject({
+      method: 'PUT',
+      url: '/me/finance-vault',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { pin: '2468' },
+    });
+    assert.equal(vaultSet.statusCode, 200);
+    assert.equal(vaultSet.json().preferences.finance_vault_enabled, true);
+    assert.equal('finance_pin_hash' in vaultSet.json().preferences, false);
+
+    // Verify wrong PIN -> 401
+    const verifyWrong = await app.inject({
+      method: 'POST',
+      url: '/me/finance-vault/verify',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { pin: '9999' },
+    });
+    assert.equal(verifyWrong.statusCode, 401);
+
+    // Verify correct PIN -> 200
+    const verifyOk = await app.inject({
+      method: 'POST',
+      url: '/me/finance-vault/verify',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { pin: '2468' },
+    });
+    assert.equal(verifyOk.statusCode, 200);
+    assert.equal(verifyOk.json().unlocked, true);
+
+    // User B stays isolated (vault disabled, no avatar)
+    const prefsB = await app.inject({
+      method: 'GET',
+      url: '/me/preferences',
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(prefsB.statusCode, 200);
+    assert.equal(prefsB.json().preferences.finance_vault_enabled, false);
+    assert.equal(prefsB.json().preferences.avatar_url, null);
+
+    // Disable with wrong PIN -> 401
+    const disableWrong = await app.inject({
+      method: 'DELETE',
+      url: '/me/finance-vault',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { pin: '0000' },
+    });
+    assert.equal(disableWrong.statusCode, 401);
+
+    // Disable with correct PIN -> 200
+    const disableOk = await app.inject({
+      method: 'DELETE',
+      url: '/me/finance-vault',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { pin: '2468' },
+    });
+    assert.equal(disableOk.statusCode, 200);
+    assert.equal(disableOk.json().preferences.finance_vault_enabled, false);
+  });
+
+  it('supports V3 task status/tag, bills receivable + cashflow projection, sleep tracking and workout/meal images with isolation', async () => {
+    const ip = '127.0.0.19';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // 1. Task with status & tag
+    const taskCreated = await app.inject({
+      method: 'POST',
+      url: '/focus/urgencies',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        title: 'Revisar planejamento',
+        priority: 'medium',
+        status: 'in_progress',
+        tag: 'trabalho',
+        due_date: '2026-08-15',
+      },
+    });
+    assert.equal(taskCreated.statusCode, 201);
+    const task = taskCreated.json().urgency;
+    assert.equal(task.status, 'in_progress');
+    assert.equal(task.tag, 'trabalho');
+    assert.equal(task.completed_at, null);
+
+    // Move to done -> sets completed_at
+    const taskDone = await app.inject({
+      method: 'PATCH',
+      url: `/focus/urgencies/${task.id}`,
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { status: 'done' },
+    });
+    assert.equal(taskDone.statusCode, 200);
+    assert.equal(taskDone.json().urgency.status, 'done');
+    assert.ok(taskDone.json().urgency.completed_at);
+
+    // Delete test task to keep export counts predictable
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/focus/urgencies/${task.id}`,
+          remoteAddress: ip,
+          headers: headersA,
+        })
+      ).statusCode,
+      204
+    );
+
+    // 2. Receivable bill & cashflow projection (use dynamic next month so test is date-independent)
+    const nowDate = new Date();
+    const nextMonthDate = new Date(
+      Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() + 1, 15)
+    );
+    const nextMonthDueDate = `${nextMonthDate.getUTCFullYear()}-${String(
+      nextMonthDate.getUTCMonth() + 1
+    ).padStart(2, '0')}-15`;
+
+    const recBill = await app.inject({
+      method: 'POST',
+      url: '/finance/bills',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        kind: 'receivable',
+        title: 'Projeto cliente',
+        category: 'Freelance',
+        amount_cents: 250000,
+        due_date: nextMonthDueDate,
+      },
+    });
+    assert.equal(recBill.statusCode, 201);
+    assert.equal(recBill.json().bill.kind, 'receivable');
+    const recBillId = recBill.json().bill.id as string;
+
+    const projA = await app.inject({
+      method: 'GET',
+      url: '/finance/cashflow-projection?months=3',
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(projA.statusCode, 200);
+    assert.equal(projA.json().projection.months.length, 3);
+    assert.equal(
+      projA.json().projection.months[0].scheduled_bills_receivable_cents,
+      250000
+    );
+
+    const projB = await app.inject({
+      method: 'GET',
+      url: '/finance/cashflow-projection?months=3',
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(projB.statusCode, 200);
+    assert.equal(projB.json().projection.months[0].scheduled_bills_receivable_cents, 0);
+
+    // Clean up extra bill
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/finance/bills/${recBillId}`,
+          remoteAddress: ip,
+          headers: headersA,
+        })
+      ).statusCode,
+      204
+    );
+
+    // 3. Sleep tracking (CSRF + isolation)
+    const sleepNoCsrf = await app.inject({
+      method: 'PUT',
+      url: '/wellness/sleep/2026-06-15',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: { sleep_minutes: 450, sleep_goal_minutes: 480 },
+    });
+    assert.equal(sleepNoCsrf.statusCode, 403);
+
+    const sleepOk = await app.inject({
+      method: 'PUT',
+      url: '/wellness/sleep/2026-06-15',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { sleep_minutes: 450, sleep_goal_minutes: 480 },
+    });
+    assert.equal(sleepOk.statusCode, 200);
+    assert.equal(sleepOk.json().log.sleep_minutes, 450);
+    assert.equal(sleepOk.json().log.sleep_goal_minutes, 480);
+
+    const sleepListB = await app.inject({
+      method: 'GET',
+      url: '/wellness/sleep?days=7',
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(sleepListB.statusCode, 200);
+    assert.equal(sleepListB.json().logs.length, 0);
+
+    // 4. Illustrative image validation on workout & meal
+    const sampleImg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+    const badWorkoutImg = await app.inject({
+      method: 'POST',
+      url: '/wellness/workouts',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        performed_date: '2026-06-15',
+        exercise: 'Remada',
+        sets: 3,
+        reps: 10,
+        image_url: 'https://evil.example/img.png',
+      },
+    });
+    assert.equal(badWorkoutImg.statusCode, 400);
+
+    const goodWorkoutImg = await app.inject({
+      method: 'POST',
+      url: '/wellness/workouts',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        performed_date: '2026-06-15',
+        exercise: 'Remada',
+        sets: 3,
+        reps: 10,
+        image_url: sampleImg,
+      },
+    });
+    assert.equal(goodWorkoutImg.statusCode, 201);
+    assert.equal(goodWorkoutImg.json().workout.image_url, sampleImg);
+    const extraWorkoutId = goodWorkoutImg.json().workout.id as string;
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/wellness/workouts/${extraWorkoutId}`,
+          remoteAddress: ip,
+          headers: headersA,
+        })
+      ).statusCode,
+      204
+    );
+
+    const goodMealImg = await app.inject({
+      method: 'PUT',
+      url: '/meals/1/breakfast',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        title: 'Ovos e frutas',
+        image_url: sampleImg,
+      },
+    });
+    assert.equal(goodMealImg.statusCode, 200);
+    assert.equal(goodMealImg.json().meal.image_url, sampleImg);
+  });
+
+  it('isolates V4 media (movies/games), languages, spirituality, Spotify status and News/Trends with CSRF', async () => {
+    const ip = '127.0.0.20';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const sampleImg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+
+    // 1. Media: CSRF 403, invalid cover 400, CRUD, cross-user 404
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/media',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { kind: 'movie', title: 'Interestelar' },
+        })
+      ).statusCode,
+      403
+    );
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/media',
+          remoteAddress: ip,
+          headers: headersA,
+          payload: {
+            kind: 'movie',
+            title: 'Interestelar',
+            cover_image_url: 'https://evil.example/poster.jpg',
+          },
+        })
+      ).statusCode,
+      400
+    );
+
+    const movieRes = await app.inject({
+      method: 'POST',
+      url: '/media',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        kind: 'movie',
+        title: 'Interestelar',
+        subtitle: 'Christopher Nolan',
+        progress_current: 60,
+        progress_total: 169,
+        progress_unit: 'min',
+        rating: 5,
+        cover_image_url: sampleImg,
+      },
+    });
+    assert.equal(movieRes.statusCode, 201);
+    const movieId = movieRes.json().item.id as string;
+
+    const gameRes = await app.inject({
+      method: 'POST',
+      url: '/media',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        kind: 'game',
+        title: 'Zelda TOTK',
+        subtitle: 'Switch',
+        progress_current: 40,
+        progress_total: 100,
+        progress_unit: '%',
+      },
+    });
+    assert.equal(gameRes.statusCode, 201);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/media/${movieId}`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { status: 'completed' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/media/${movieId}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+
+    // 2. Languages: profile + entry + cross-user profile_id 404
+    const langProfile = await app.inject({
+      method: 'POST',
+      url: '/languages/profiles',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { language_name: 'Inglês', level: 'B1', daily_goal_minutes: 30 },
+    });
+    assert.equal(langProfile.statusCode, 201);
+    const profileIdA = langProfile.json().profile.id as string;
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/languages/entries',
+          remoteAddress: ip,
+          headers: headersB,
+          payload: {
+            profile_id: profileIdA,
+            kind: 'practice',
+            entry_date: '2026-06-15',
+            minutes: 20,
+          },
+        })
+      ).statusCode,
+      404
+    );
+
+    const langEntry = await app.inject({
+      method: 'POST',
+      url: '/languages/entries',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        profile_id: profileIdA,
+        kind: 'vocab',
+        entry_date: '2026-06-15',
+        term: 'resilience',
+        translation: 'resiliência',
+      },
+    });
+    assert.equal(langEntry.statusCode, 201);
+
+    // 3. Spirituality: settings, daily passage, history entry + cross-user 404
+    const spSet = await app.inject({
+      method: 'PUT',
+      url: '/spirituality/settings',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { tradition: 'stoic' },
+    });
+    assert.equal(spSet.statusCode, 200);
+    assert.equal(spSet.json().settings.tradition, 'stoic');
+
+    const spDaily = await app.inject({
+      method: 'GET',
+      url: '/spirituality/daily?date=2026-06-15',
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(spDaily.statusCode, 200);
+    assert.equal(spDaily.json().daily.tradition, 'stoic');
+    assert.ok(spDaily.json().daily.passage.length > 10);
+
+    const spEntry = await app.inject({
+      method: 'POST',
+      url: '/spirituality/entries',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        entry_date: '2026-06-15',
+        reference: spDaily.json().daily.reference,
+        passage: spDaily.json().daily.passage,
+        reflection: 'Focar no que posso controlar hoje.',
+      },
+    });
+    assert.equal(spEntry.statusCode, 201);
+    const spEntryId = spEntry.json().entry.id as string;
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/spirituality/entries/${spEntryId}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+
+    // 4. Spotify status fallback & News/Trends preferences + feed
+    const spStatus = await app.inject({
+      method: 'GET',
+      url: '/integrations/spotify/status',
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(spStatus.statusCode, 200);
+    assert.equal(spStatus.json().spotify.connected, false);
+    assert.ok(spStatus.json().spotify.fallback_message);
+
+    const newsPrefs = await app.inject({
+      method: 'PUT',
+      url: '/integrations/news/preferences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { topics: ['tecnologia', 'ciencia'] },
+    });
+    assert.equal(newsPrefs.statusCode, 200);
+    assert.deepEqual(newsPrefs.json().topics, ['tecnologia', 'ciencia']);
+
+    const newsFeed = await app.inject({
+      method: 'GET',
+      url: '/integrations/news',
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(newsFeed.statusCode, 200);
+    assert.deepEqual(newsFeed.json().feed.topics, ['tecnologia', 'ciencia']);
+    assert.ok(newsFeed.json().feed.articles.length >= 1);
+    assert.ok(newsFeed.json().feed.trends.length >= 1);
+  });
+
+  it('enforces V5 workspace permissions, outsider isolation, Finance Vault privacy and cascades', async () => {
+    const ip = '127.0.0.21';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // Register outsider User C (cleaned up at end of test)
+    const emailC = `user-c-${randomUUID()}@example.com`;
+    const userBEmailRes = await pool.query<{ email: string }>(
+      `SELECT email FROM users WHERE id = $1`,
+      [userIdB]
+    );
+    const emailB = userBEmailRes.rows[0].email;
+    const regC = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      remoteAddress: ip,
+      payload: { name: 'User C', email: emailC, password: 'password123' },
+    });
+    assert.equal(regC.statusCode, 201);
+    const tokenC = regC.json().token as string;
+    const headersC = {
+      authorization: `Bearer ${tokenC}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // 1. CSRF check on workspace creation -> 403
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/workspaces',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { name: 'Casa A', plan_tier: 'couple' },
+        })
+      ).statusCode,
+      403
+    );
+
+    // 2. User A creates a Couple workspace (max 2 members)
+    const wsRes = await app.inject({
+      method: 'POST',
+      url: '/workspaces',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        name: 'Casa A',
+        plan_tier: 'couple',
+        shared_modules: ['shopping', 'finances'],
+      },
+    });
+    assert.equal(wsRes.statusCode, 201);
+    const wsId = wsRes.json().workspace.id as string;
+
+    // User A invites User B
+    const invRes = await app.inject({
+      method: 'POST',
+      url: `/workspaces/${wsId}/invites`,
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { email: emailB },
+    });
+    assert.equal(invRes.statusCode, 201);
+    const inviteId = invRes.json().invite.id as string;
+
+    // 3. Outsider User C cannot inspect shared-overview, accept B's invite, or mutate modules
+    assert.equal(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/workspaces/${wsId}/shared-overview`,
+          remoteAddress: ip,
+          headers: headersC,
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/workspaces/invites/${inviteId}/accept`,
+          remoteAddress: ip,
+          headers: headersC,
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/workspaces/${wsId}/modules`,
+          remoteAddress: ip,
+          headers: headersC,
+          payload: { shared_modules: ['shopping'] },
+        })
+      ).statusCode,
+      404
+    );
+
+    // 4. User B accepts invite and becomes member
+    const acceptB = await app.inject({
+      method: 'POST',
+      url: `/workspaces/invites/${inviteId}/accept`,
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(acceptB.statusCode, 200);
+
+    // Non-owner User B cannot change shared_modules or delete workspace -> 403
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/workspaces/${wsId}/modules`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { shared_modules: ['shopping'] },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/workspaces/${wsId}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      403
+    );
+
+    // 5. Finance Vault privacy: User A enables PIN -> User B sees finance_vault_protected=true and NO transaction count
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/me/finance-vault',
+          remoteAddress: ip,
+          headers: headersA,
+          payload: { pin: '5678' },
+        })
+      ).statusCode,
+      200
+    );
+
+    const overviewB = await app.inject({
+      method: 'GET',
+      url: `/workspaces/${wsId}/shared-overview`,
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(overviewB.statusCode, 200);
+    const memberAStats = overviewB
+      .json()
+      .overview.members.find((m: { user_id: string }) => m.user_id === userIdA);
+    assert.equal(memberAStats.finance_vault_protected, true);
+    assert.equal(memberAStats.finance_transactions_count, undefined);
+
+    // Disable User A's vault PIN and delete outsider User C cleanly
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: '/me/finance-vault',
+          remoteAddress: ip,
+          headers: headersA,
+          payload: { pin: '5678' },
+        })
+      ).statusCode,
+      200
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: '/me',
+          remoteAddress: ip,
+          headers: headersC,
+          payload: { password: 'password123' },
+        })
+      ).statusCode,
+      204
+    );
+  });
+
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
     // Create one record for User B to confirm User A's deletion does not affect User B
     const habitB = await app.inject({
@@ -2008,7 +2755,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.meal_entries.length, 7);
     assert.equal(dataA.workout_logs.length, 1);
     assert.equal(dataA.fasting_sessions.length, 1);
-    assert.equal(dataA.daily_health_logs.length, 1);
+    assert.equal(dataA.daily_health_logs.length, 2);
     assert.equal(dataA.medication_items.length, 1);
     assert.equal(dataA.medication_logs.length, 1);
     assert.equal(dataA.personal_notes.length, 2);
@@ -2089,6 +2836,14 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'recurrence_occurrences',
       'reminders',
       'finance_categorization_rules',
+      'media_items',
+      'language_profiles',
+      'language_entries',
+      'spirituality_settings',
+      'spirituality_entries',
+      'spotify_connections',
+      'news_preferences',
+      'workspace_members',
       'refresh_tokens',
     ]) {
       const res = await pool.query<{ c: number }>(
