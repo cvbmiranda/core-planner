@@ -37,9 +37,12 @@ export function OnboardingFlow({
   onComplete,
 }: OnboardingFlowProps) {
   const [step, setStep] = useState<number>(1);
-  const [focus, setFocus] = useState<OnboardingFocus>(
-    initialPreferences?.onboarding_focus ?? 'habits'
-  );
+  const [focuses, setFocuses] = useState<OnboardingFocus[]>(() => {
+    if (initialPreferences?.onboarding_focuses?.length) {
+      return initialPreferences.onboarding_focuses;
+    }
+    return [initialPreferences?.onboarding_focus ?? 'habits'];
+  });
   const [goal, setGoal] = useState<string>(initialPreferences?.onboarding_goal ?? '');
   const [timezone, setTimezone] = useState<string>(
     initialPreferences?.timezone ?? 'America/Sao_Paulo'
@@ -47,9 +50,22 @@ export function OnboardingFlow({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const focusMeta = FOCUS_OPTIONS.find((item) => item.id === focus) ?? FOCUS_OPTIONS[0];
+  const primaryFocus: OnboardingFocus = focuses[0] ?? 'habits';
+  const selectedFocusLabels = FOCUS_OPTIONS.filter((item) =>
+    focuses.includes(item.id)
+  ).map((item) => item.label);
   const tzMeta =
     COMMON_TIMEZONES.find((item) => item.value === timezone)?.label ?? timezone;
+
+  const toggleFocus = (id: OnboardingFocus) => {
+    setFocuses((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((item) => item !== id);
+      }
+      return [...prev, id];
+    });
+  };
 
   const handleFinish = async () => {
     setSaving(true);
@@ -57,7 +73,8 @@ export function OnboardingFlow({
     try {
       const updated = await updateMyPreferencesApi(token, {
         timezone,
-        onboarding_focus: focus,
+        onboarding_focus: primaryFocus,
+        onboarding_focuses: focuses,
         onboarding_goal: goal.trim() || null,
         onboarding_completed: true,
       });
@@ -91,31 +108,31 @@ export function OnboardingFlow({
           completed={step}
           total={TOTAL_STEPS}
           label={`Passo ${step} de ${TOTAL_STEPS}`}
-          barClassName={MODULE_THEMES[focus].progressBar}
+          barClassName={MODULE_THEMES[primaryFocus].progressBar}
         />
 
         {step === 1 && (
           <div className="mt-5 space-y-4">
             <div>
               <h1 className="text-lg font-semibold tracking-tight">
-                Qual é o seu foco principal agora?
+                Quais são seus focos principais agora?
               </h1>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Todos os módulos ficam disponíveis gratuitamente; isso apenas define seu
-                ponto de partida.
+                Selecione um ou mais módulos. Todos ficam disponíveis gratuitamente e você
+                pode personalizar a barra lateral depois em Conta.
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {FOCUS_OPTIONS.map((option) => {
-                const selected = option.id === focus;
+                const selected = focuses.includes(option.id);
                 const theme = MODULE_THEMES[option.id];
                 return (
                   <button
                     key={option.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setFocus(option.id)}
+                    onClick={() => toggleFocus(option.id)}
                     className={`flex flex-col items-start rounded-xl border p-3 text-left transition-colors ${
                       selected
                         ? 'border-indigo-500 bg-indigo-50/60 dark:border-indigo-400 dark:bg-indigo-950/40'
@@ -231,9 +248,11 @@ export function OnboardingFlow({
             <dl className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-sm dark:border-slate-800 dark:bg-slate-950/50">
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-xs text-slate-500 dark:text-slate-400">
-                  Foco inicial
+                  Focos selecionados
                 </dt>
-                <dd className="font-semibold">{focusMeta.label}</dd>
+                <dd className="text-right font-semibold">
+                  {selectedFocusLabels.join(', ')}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-xs text-slate-500 dark:text-slate-400">

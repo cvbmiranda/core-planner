@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, MonitorOff, X } from 'lucide-react';
+import { PasswordInput } from '../../shared/components/PasswordInput';
 
 export type AccountConfirmModalMode = 'logout-all' | 'delete-account';
 
@@ -144,16 +145,15 @@ export function AccountConfirmModal({
                 >
                   Senha atual
                 </label>
-                <input
-                  ref={passwordInputRef}
+                <PasswordInput
+                  inputRef={passwordInputRef}
                   id="delete-account-password"
-                  type="password"
                   required
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Informe sua senha atual"
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>
 

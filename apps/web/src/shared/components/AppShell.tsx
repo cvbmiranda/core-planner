@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MoreHorizontal, X } from 'lucide-react';
+import type { ToggleableModuleId, User } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../theme/moduleTheme';
 import { BrandMark } from './BrandMark';
-import { ThemeToggle } from './ThemeToggle';
 
 export type NavSection =
   | 'home'
@@ -33,10 +33,34 @@ const SECONDARY_ITEMS: NavItem[] = [
   { id: 'account', label: 'Conta' },
 ];
 
+const GRID_COLS_CLASS: Record<number, string> = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+};
+
+function getInitials(name?: string): string {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function isModuleVisible(id: NavSection, visibleModules?: ToggleableModuleId[]): boolean {
+  if (id === 'home' || id === 'account') return true;
+  if (!visibleModules) return true;
+  return visibleModules.includes(id);
+}
+
 interface AppShellProps {
   activeSection: NavSection;
   onSelectSection: (section: NavSection) => void;
   title?: string;
+  user?: User | null;
+  avatarUrl?: string | null;
+  visibleModules?: ToggleableModuleId[];
   children: ReactNode;
 }
 
@@ -44,11 +68,29 @@ export function AppShell({
   activeSection,
   onSelectSection,
   title = 'Core Planner',
+  user,
+  avatarUrl,
+  visibleModules,
   children,
 }: AppShellProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const activeTheme = MODULE_THEMES[activeSection];
-  const isSecondaryActive = SECONDARY_ITEMS.some((item) => item.id === activeSection);
+
+  const primaryItems = useMemo(
+    () => PRIMARY_ITEMS.filter((item) => isModuleVisible(item.id, visibleModules)),
+    [visibleModules]
+  );
+
+  const secondaryItems = useMemo(
+    () => SECONDARY_ITEMS.filter((item) => isModuleVisible(item.id, visibleModules)),
+    [visibleModules]
+  );
+
+  const isSecondaryActive = secondaryItems.some((item) => item.id === activeSection);
+  const mobileGridClass =
+    GRID_COLS_CLASS[Math.min(5, Math.max(2, primaryItems.length + 1))] ?? 'grid-cols-5';
+  const initials = getInitials(user?.name);
+  const displayName = user?.name?.trim() || 'Minha conta';
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -87,7 +129,7 @@ export function AppShell({
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Essenciais
             </p>
-            {PRIMARY_ITEMS.map((item) => {
+            {primaryItems.map((item) => {
               const active = item.id === activeSection;
               const itemTheme = MODULE_THEMES[item.id];
               const ItemIcon = itemTheme.icon;
@@ -118,7 +160,7 @@ export function AppShell({
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Estilo de Vida & Conta
             </p>
-            {SECONDARY_ITEMS.map((item) => {
+            {secondaryItems.map((item) => {
               const active = item.id === activeSection;
               const itemTheme = MODULE_THEMES[item.id];
               const ItemIcon = itemTheme.icon;
@@ -146,8 +188,36 @@ export function AppShell({
           </div>
         </nav>
 
-        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-          <ThemeToggle />
+        <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => handleSelect('account')}
+            aria-label={`Abrir perfil de ${displayName}`}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:hover:bg-slate-800"
+          >
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={`Foto de ${displayName}`}
+                className="h-9 w-9 shrink-0 rounded-full border border-slate-200 object-cover dark:border-slate-700"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300"
+              >
+                {initials}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                {displayName}
+              </p>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                Perfil, tema e preferências
+              </p>
+            </div>
+          </button>
         </div>
       </aside>
 
@@ -169,9 +239,28 @@ export function AppShell({
               {activeTheme.label}
             </span>
           </div>
-          <div className="shrink-0">
-            <ThemeToggle />
-          </div>
+          <button
+            type="button"
+            onClick={() => handleSelect('account')}
+            aria-label={`Abrir perfil de ${displayName}`}
+            className="inline-flex min-h-11 max-w-36 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pr-2.5 pl-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={`Foto de ${displayName}`}
+                className="h-7 w-7 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300"
+              >
+                {initials}
+              </span>
+            )}
+            <span className="truncate">{displayName.split(' ')[0]}</span>
+          </button>
         </header>
 
         <main
@@ -212,7 +301,7 @@ export function AppShell({
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {SECONDARY_ITEMS.map((item) => {
+              {secondaryItems.map((item) => {
                 const active = item.id === activeSection;
                 const itemTheme = MODULE_THEMES[item.id];
                 const ItemIcon = itemTheme.icon;
@@ -242,13 +331,13 @@ export function AppShell({
         </div>
       )}
 
-      {/* Mobile bottom navigation (fixed 5-column grid, zero horizontal overflow) */}
+      {/* Mobile bottom navigation (zero horizontal overflow) */}
       <nav
         aria-label="Navegação inferior"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 md:hidden"
       >
-        <ul className="grid grid-cols-5">
-          {PRIMARY_ITEMS.map((item) => {
+        <ul className={`grid ${mobileGridClass}`}>
+          {primaryItems.map((item) => {
             const active = item.id === activeSection && !moreOpen;
             const itemTheme = MODULE_THEMES[item.id];
             const ItemIcon = itemTheme.icon;
@@ -281,7 +370,7 @@ export function AppShell({
               onClick={() => setMoreOpen((prev) => !prev)}
               aria-expanded={moreOpen}
               aria-label="Abrir mais módulos"
-              className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-indigo-500 ${
+              className={`flex min-h-11 w-full min-w-0 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                 moreOpen || isSecondaryActive
                   ? activeTheme.mobileActive
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'

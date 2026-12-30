@@ -1,4 +1,4 @@
-import type { UserDataExport } from '@core-planner/shared-types';
+import type { UserDataExport, UserPreferences } from '@core-planner/shared-types';
 import {
   apiRequest,
   broadcastSessionLogout,
@@ -41,4 +41,43 @@ export async function logoutAllSessionsApi(token: string): Promise<void> {
     token,
   });
   broadcastSessionLogout();
+}
+
+export async function setFinanceVaultPinApi(
+  token: string,
+  pin: string,
+  currentPin?: string
+): Promise<UserPreferences> {
+  const data = await apiRequest<{ preferences: UserPreferences }>('/me/finance-vault', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({
+      pin,
+      ...(currentPin ? { current_pin: currentPin } : {}),
+    }),
+  });
+  return data.preferences;
+}
+
+export function verifyFinanceVaultPinApi(
+  token: string,
+  pin: string
+): Promise<{ unlocked: boolean }> {
+  return apiRequest<{ unlocked: boolean }>('/me/finance-vault/verify', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ pin }),
+  });
+}
+
+export async function disableFinanceVaultPinApi(
+  token: string,
+  pin: string
+): Promise<UserPreferences> {
+  const data = await apiRequest<{ preferences: UserPreferences }>('/me/finance-vault', {
+    method: 'DELETE',
+    token,
+    body: JSON.stringify({ pin }),
+  });
+  return data.preferences;
 }

@@ -9,11 +9,15 @@ import {
 } from '../auth/auth.service.js';
 import {
   deleteUserAccount,
+  disableFinanceVaultPin,
   exportUserData,
+  FinanceVaultError,
   getUserPreferences,
   getUserProfile,
   isValidIanaTimeZone,
+  setFinanceVaultPin,
   updateUserPreferences,
+  verifyFinanceVaultPin,
 } from './account.service.js';
 
 const changePasswordSchema = z.object({
@@ -32,6 +36,17 @@ const deleteAccountSchema = z.object({
     .min(1, 'Senha atual é obrigatória para excluir a conta.'),
 });
 
+const MODULE_IDS = [
+  'habits',
+  'finances',
+  'shopping',
+  'reading',
+  'meals',
+  'personal',
+] as const;
+
+const AVATAR_DATA_URL_REGEX = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
 const updatePreferencesSchema = z.object({
   timezone: z
     .string()
@@ -47,8 +62,32 @@ const updatePreferencesSchema = z.object({
       errorMap: () => ({ message: 'Paleta de destaque inválida.' }),
     })
     .optional(),
+  avatar_url: z
+    .string()
+    .max(200_000, 'Imagem de perfil excede o limite de tamanho.')
+    .refine((val) => AVATAR_DATA_URL_REGEX.test(val), {
+      message: 'Formato de avatar inválido. Use PNG, JPEG ou WebP.',
+    })
+    .nullable()
+    .optional(),
+  visible_modules: z
+    .array(
+      z.enum(MODULE_IDS, {
+        errorMap: () => ({ message: 'Módulo inválido na lista de visibilidade.' }),
+      })
+    )
+    .max(6)
+    .optional(),
+  onboarding_focuses: z
+    .array(
+      z.enum(MODULE_IDS, {
+        errorMap: () => ({ message: 'Foco inválido.' }),
+      })
+    )
+    .max(6)
+    .optional(),
   onboarding_focus: z
-    .enum(['habits', 'finances', 'shopping', 'reading', 'meals', 'personal'], {
+    .enum(MODULE_IDS, {
       errorMap: () => ({ message: 'Foco inicial inválido.' }),
     })
     .nullable()
@@ -60,6 +99,21 @@ const updatePreferencesSchema = z.object({
     .nullable()
     .optional(),
   onboarding_completed: z.boolean().optional(),
+});
+
+const setFinanceVaultSchema = z.object({
+  pin: z
+    .string({ required_error: 'Informe o PIN ou senha do cofre.' })
+    .min(4, 'O PIN do cofre deve ter pelo menos 4 caracteres.')
+    .max(32, 'O PIN do cofre deve ter no máximo 32 caracteres.'),
+  current_pin: z.string().min(1).max(32).optional(),
+});
+
+const verifyFinanceVaultSchema = z.object({
+  pin: z
+    .string({ required_error: 'Informe o PIN do cofre.' })
+    .min(1, 'Informe o PIN do cofre.')
+    .max(32),
 });
 
 export async function accountRoutes(app: FastifyInstance): Promise<void> {
@@ -108,6 +162,148 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
       }
 
       return reply.code(200).send({ preferences });
+    }
+  );
+
+  app.put(
+    '/me/finance-vault',
+    {
+      preHandler: [requireCsrfHeader, authenticate],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) =>
+            request.userId
+              ? `finance-vault-set:${request.userId}:${request.ip}`
+              : `finance-vault-set:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas no cofre financeiro. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = setFinanceVaultSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'PIN inválido.',
+        });
+      }
+
+      try {
+        const preferences = await setFinanceVaultPin(
+          request.userId,
+          parsed.data.pin,
+          parsed.data.current_pin
+        );
+        return reply.code(200).send({ preferences });
+      } catch (error: unknown) {
+        if (error instanceof FinanceVaultError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.post(
+    '/me/finance-vault/verify',
+    {
+      preHandler: [requireCsrfHeader, authenticate],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) =>
+            request.userId
+              ? `finance-vault-verify:${request.userId}:${request.ip}`
+              : `finance-vault-verify:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas de desbloqueio. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = verifyFinanceVaultSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Informe o PIN do cofre.',
+        });
+      }
+
+      try {
+        const valid = await verifyFinanceVaultPin(request.userId, parsed.data.pin);
+        if (!valid) {
+          return reply.code(401).send({
+            error: 'Unauthorized',
+            message: 'PIN do cofre financeiro incorreto.',
+          });
+        }
+        return reply.code(200).send({ unlocked: true });
+      } catch (error: unknown) {
+        if (error instanceof FinanceVaultError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/me/finance-vault',
+    {
+      preHandler: [requireCsrfHeader, authenticate],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) =>
+            request.userId
+              ? `finance-vault-del:${request.userId}:${request.ip}`
+              : `finance-vault-del:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas no cofre financeiro. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = verifyFinanceVaultSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Informe o PIN atual do cofre.',
+        });
+      }
+
+      try {
+        const preferences = await disableFinanceVaultPin(request.userId, parsed.data.pin);
+        return reply.code(200).send({ preferences });
+      } catch (error: unknown) {
+        if (error instanceof FinanceVaultError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
     }
   );
 

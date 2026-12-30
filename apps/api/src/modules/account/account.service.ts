@@ -1,7 +1,9 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type {
   AccentColor,
   OnboardingFocus,
   PlanTier,
+  ToggleableModuleId,
   UpdateUserPreferencesRequest,
   User,
   UserDataExport,
@@ -51,6 +53,10 @@ interface PublicUserRow {
   email_verified_at: Date | null;
   timezone: string;
   accent_color: AccentColor;
+  avatar_url: string | null;
+  visible_modules: ToggleableModuleId[] | null;
+  onboarding_focuses: OnboardingFocus[] | null;
+  finance_pin_hash: string | null;
   onboarding_completed_at: Date | null;
   onboarding_focus: OnboardingFocus | null;
   onboarding_goal: string | null;
@@ -61,15 +67,92 @@ interface PublicUserRow {
 interface UserPreferencesRow {
   timezone: string;
   accent_color: AccentColor;
+  avatar_url: string | null;
+  visible_modules: ToggleableModuleId[] | null;
+  onboarding_focuses: OnboardingFocus[] | null;
+  finance_pin_hash: string | null;
   onboarding_completed_at: Date | null;
   onboarding_focus: OnboardingFocus | null;
   onboarding_goal: string | null;
 }
 
+const DEFAULT_VISIBLE_MODULES: ToggleableModuleId[] = [
+  'habits',
+  'finances',
+  'shopping',
+  'reading',
+  'meals',
+  'personal',
+];
+
+const VAULT_SCRYPT_PARAMS = {
+  N: 131072,
+  r: 8,
+  p: 1,
+  keylen: 64,
+  maxmem: 256 * 1024 * 1024,
+};
+
+export class FinanceVaultError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'FinanceVaultError';
+  }
+}
+
+function hashVaultPin(pin: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(pin, salt, VAULT_SCRYPT_PARAMS.keylen, {
+    N: VAULT_SCRYPT_PARAMS.N,
+    r: VAULT_SCRYPT_PARAMS.r,
+    p: VAULT_SCRYPT_PARAMS.p,
+    maxmem: VAULT_SCRYPT_PARAMS.maxmem,
+  }).toString('hex');
+  return `v1$${VAULT_SCRYPT_PARAMS.N}$${VAULT_SCRYPT_PARAMS.r}$${VAULT_SCRYPT_PARAMS.p}$${salt}$${derived}`;
+}
+
+function verifyVaultPinHash(pin: string, storedHash: string): boolean {
+  const parts = storedHash.split('$');
+  if (parts.length !== 6 || parts[0] !== 'v1') {
+    return false;
+  }
+  const N = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  const salt = parts[4];
+  const expectedHex = parts[5];
+  if (!Number.isSafeInteger(N) || !Number.isSafeInteger(r) || !Number.isSafeInteger(p)) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const derivedBuf = scryptSync(pin, salt, expectedBuf.length, {
+    N,
+    r,
+    p,
+    maxmem: 256 * 1024 * 1024,
+  });
+  return (
+    derivedBuf.length === expectedBuf.length && timingSafeEqual(derivedBuf, expectedBuf)
+  );
+}
+
 function toPreferences(row: UserPreferencesRow): UserPreferences {
+  const focuses =
+    row.onboarding_focuses && row.onboarding_focuses.length > 0
+      ? row.onboarding_focuses
+      : row.onboarding_focus
+        ? [row.onboarding_focus]
+        : [];
   return {
     timezone: row.timezone,
     accent_color: row.accent_color,
+    avatar_url: row.avatar_url ?? null,
+    visible_modules: row.visible_modules ?? DEFAULT_VISIBLE_MODULES,
+    onboarding_focuses: focuses,
+    finance_vault_enabled: row.finance_pin_hash !== null,
     onboarding_completed_at: row.onboarding_completed_at
       ? row.onboarding_completed_at.toISOString()
       : null,
@@ -91,7 +174,8 @@ export async function getUserPreferences(
   userId: string
 ): Promise<UserPreferences | null> {
   const result = await pool.query<UserPreferencesRow>(
-    `SELECT timezone, accent_color, onboarding_completed_at, onboarding_focus, onboarding_goal
+    `SELECT timezone, accent_color, avatar_url, visible_modules, onboarding_focuses,
+            finance_pin_hash, onboarding_completed_at, onboarding_focus, onboarding_goal
      FROM users
      WHERE id = $1`,
     [userId]
@@ -114,6 +198,24 @@ export async function updateUserPreferences(
   if (input.accent_color !== undefined) {
     values.push(input.accent_color);
     sets.push(`accent_color = $${values.length}`);
+  }
+  if (input.avatar_url !== undefined) {
+    values.push(input.avatar_url);
+    sets.push(`avatar_url = $${values.length}`);
+  }
+  if (input.visible_modules !== undefined) {
+    const deduped = Array.from(new Set(input.visible_modules));
+    values.push(deduped);
+    sets.push(`visible_modules = $${values.length}::text[]`);
+  }
+  if (input.onboarding_focuses !== undefined) {
+    const dedupedFocuses = Array.from(new Set(input.onboarding_focuses));
+    values.push(dedupedFocuses);
+    sets.push(`onboarding_focuses = $${values.length}::text[]`);
+    if (input.onboarding_focus === undefined) {
+      values.push(dedupedFocuses[0] ?? null);
+      sets.push(`onboarding_focus = $${values.length}`);
+    }
   }
   if (input.onboarding_focus !== undefined) {
     values.push(input.onboarding_focus);
@@ -140,11 +242,92 @@ export async function updateUserPreferences(
     `UPDATE users
      SET ${sets.join(', ')}
      WHERE id = $${values.length}
-     RETURNING timezone, accent_color, onboarding_completed_at, onboarding_focus, onboarding_goal`,
+     RETURNING timezone, accent_color, avatar_url, visible_modules, onboarding_focuses,
+               finance_pin_hash, onboarding_completed_at, onboarding_focus, onboarding_goal`,
     values
   );
 
   return result.rows[0] ? toPreferences(result.rows[0]) : null;
+}
+
+export async function setFinanceVaultPin(
+  userId: string,
+  newPin: string,
+  currentPin?: string
+): Promise<UserPreferences> {
+  const existing = await pool.query<{ finance_pin_hash: string | null }>(
+    `SELECT finance_pin_hash FROM users WHERE id = $1`,
+    [userId]
+  );
+  const row = existing.rows[0];
+  if (!row) {
+    throw new FinanceVaultError(404, 'Conta de usuário não encontrada.');
+  }
+
+  if (row.finance_pin_hash !== null) {
+    if (!currentPin || !verifyVaultPinHash(currentPin, row.finance_pin_hash)) {
+      throw new FinanceVaultError(401, 'PIN atual do cofre financeiro incorreto.');
+    }
+  }
+
+  const nextHash = hashVaultPin(newPin);
+  const updated = await pool.query<UserPreferencesRow>(
+    `UPDATE users
+     SET finance_pin_hash = $1
+     WHERE id = $2
+     RETURNING timezone, accent_color, avatar_url, visible_modules, onboarding_focuses,
+               finance_pin_hash, onboarding_completed_at, onboarding_focus, onboarding_goal`,
+    [nextHash, userId]
+  );
+  return toPreferences(updated.rows[0]);
+}
+
+export async function verifyFinanceVaultPin(
+  userId: string,
+  pin: string
+): Promise<boolean> {
+  const existing = await pool.query<{ finance_pin_hash: string | null }>(
+    `SELECT finance_pin_hash FROM users WHERE id = $1`,
+    [userId]
+  );
+  const row = existing.rows[0];
+  if (!row) {
+    throw new FinanceVaultError(404, 'Conta de usuário não encontrada.');
+  }
+  if (!row.finance_pin_hash) {
+    return true;
+  }
+  return verifyVaultPinHash(pin, row.finance_pin_hash);
+}
+
+export async function disableFinanceVaultPin(
+  userId: string,
+  currentPin: string
+): Promise<UserPreferences> {
+  const existing = await pool.query<{ finance_pin_hash: string | null }>(
+    `SELECT finance_pin_hash FROM users WHERE id = $1`,
+    [userId]
+  );
+  const row = existing.rows[0];
+  if (!row) {
+    throw new FinanceVaultError(404, 'Conta de usuário não encontrada.');
+  }
+  if (
+    row.finance_pin_hash !== null &&
+    !verifyVaultPinHash(currentPin, row.finance_pin_hash)
+  ) {
+    throw new FinanceVaultError(401, 'PIN atual do cofre financeiro incorreto.');
+  }
+
+  const updated = await pool.query<UserPreferencesRow>(
+    `UPDATE users
+     SET finance_pin_hash = NULL
+     WHERE id = $1
+     RETURNING timezone, accent_color, avatar_url, visible_modules, onboarding_focuses,
+               finance_pin_hash, onboarding_completed_at, onboarding_focus, onboarding_goal`,
+    [userId]
+  );
+  return toPreferences(updated.rows[0]);
 }
 
 export async function getUserProfile(userId: string): Promise<User | null> {
@@ -185,6 +368,7 @@ export async function getUserProfile(userId: string): Promise<User | null> {
 export async function exportUserData(userId: string): Promise<UserDataExport | null> {
   const result = await pool.query<PublicUserRow>(
     `SELECT id, email, name, plan_tier, email_verified_at, timezone, accent_color,
+            avatar_url, visible_modules, onboarding_focuses, finance_pin_hash,
             onboarding_completed_at, onboarding_focus, onboarding_goal,
             created_at, updated_at
      FROM users

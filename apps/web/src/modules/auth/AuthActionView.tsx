@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, CheckCircle2, KeyRound, MailCheck } from 'lucide-react';
+import { PasswordInput } from '../../shared/components/PasswordInput';
 import { ThemeToggle } from '../../shared/components/ThemeToggle';
 import { resetPasswordApi, verifyEmailApi } from './auth.api';
 
@@ -94,9 +95,8 @@ export function ResetPasswordView({ token, onDone }: ResetPasswordViewProps) {
               >
                 Nova senha (mínimo 8 caracteres)
               </label>
-              <input
+              <PasswordInput
                 id="reset-new-password"
-                type="password"
                 required
                 minLength={8}
                 maxLength={128}
@@ -104,7 +104,7 @@ export function ResetPasswordView({ token, onDone }: ResetPasswordViewProps) {
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
@@ -115,9 +115,8 @@ export function ResetPasswordView({ token, onDone }: ResetPasswordViewProps) {
               >
                 Confirmar nova senha
               </label>
-              <input
+              <PasswordInput
                 id="reset-confirm-password"
-                type="password"
                 required
                 minLength={8}
                 maxLength={128}
@@ -125,7 +124,7 @@ export function ResetPasswordView({ token, onDone }: ResetPasswordViewProps) {
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 

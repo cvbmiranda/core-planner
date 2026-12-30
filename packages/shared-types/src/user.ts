@@ -22,10 +22,12 @@ import type {
   WorkoutLog,
 } from './wellness.js';
 
-export type PlanTier = 'free' | 'pro';
+export type PlanTier = 'free' | 'couple' | 'family' | 'pro';
 
 export type OnboardingFocus =
   'habits' | 'finances' | 'shopping' | 'reading' | 'meals' | 'personal';
+
+export type ToggleableModuleId = OnboardingFocus;
 
 export type AccentColor =
   'indigo' | 'emerald' | 'sky' | 'amber' | 'violet' | 'rose' | 'slate';
@@ -33,6 +35,10 @@ export type AccentColor =
 export interface UserPreferences {
   timezone: string;
   accent_color?: AccentColor;
+  avatar_url?: string | null;
+  visible_modules?: ToggleableModuleId[];
+  onboarding_focuses?: OnboardingFocus[];
+  finance_vault_enabled?: boolean;
   onboarding_completed_at: string | null;
   onboarding_focus: OnboardingFocus | null;
   onboarding_goal: string | null;
@@ -41,6 +47,9 @@ export interface UserPreferences {
 export interface UpdateUserPreferencesRequest {
   timezone?: string;
   accent_color?: AccentColor;
+  avatar_url?: string | null;
+  visible_modules?: ToggleableModuleId[];
+  onboarding_focuses?: OnboardingFocus[];
   onboarding_focus?: OnboardingFocus | null;
   onboarding_goal?: string | null;
   onboarding_completed?: boolean;

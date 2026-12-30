@@ -1,32 +1,81 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'core-planner-theme';
+const THEME_EVENT = 'core-planner-theme-change';
 
-function getInitialTheme(): Theme {
+function readStoredTheme(): Theme | null {
   if (typeof window === 'undefined') {
-    return 'light';
+    return null;
   }
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === 'light' || stored === 'dark') {
-    return stored;
+  return stored === 'light' || stored === 'dark' ? stored : null;
+}
+
+function readSystemTheme(): Theme {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'light';
   }
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [storedTheme, setStoredTheme] = useState<Theme | null>(readStoredTheme);
+  const [systemTheme, setSystemTheme] = useState<Theme>(readSystemTheme);
+
+  const theme: Theme = storedTheme ?? systemTheme;
+  const isSystemTheme = storedTheme === null;
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
-    window.localStorage.setItem(STORAGE_KEY, theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
 
-  return { theme, setTheme, toggleTheme };
+    const mediaQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      setSystemTheme(event.matches ? 'dark' : 'light');
+    };
+
+    const handleSync = () => {
+      setStoredTheme(readStoredTheme());
+      setSystemTheme(readSystemTheme());
+    };
+
+    mediaQuery?.addEventListener('change', handleMediaChange);
+    window.addEventListener(THEME_EVENT, handleSync);
+    window.addEventListener('storage', handleSync);
+
+    return () => {
+      mediaQuery?.removeEventListener('change', handleMediaChange);
+      window.removeEventListener(THEME_EVENT, handleSync);
+      window.removeEventListener('storage', handleSync);
+    };
+  }, []);
+
+  const setTheme = useCallback((next: Theme) => {
+    window.localStorage.setItem(STORAGE_KEY, next);
+    setStoredTheme(next);
+    window.dispatchEvent(new Event(THEME_EVENT));
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+  }, [theme, setTheme]);
+
+  const useSystemTheme = useCallback(() => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    setStoredTheme(null);
+    setSystemTheme(readSystemTheme());
+    window.dispatchEvent(new Event(THEME_EVENT));
+  }, []);
+
+  return { theme, isSystemTheme, setTheme, toggleTheme, useSystemTheme };
 }
