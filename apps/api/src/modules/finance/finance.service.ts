@@ -183,7 +183,10 @@ function buildAlerts(
   return alerts;
 }
 
-function getTodayPartsInTimeZone(timeZone: string): {
+export function getTodayPartsInTimeZone(
+  timeZone: string,
+  referenceDate: Date = new Date()
+): {
   year: number;
   month: number;
   day: number;
@@ -194,7 +197,7 @@ function getTodayPartsInTimeZone(timeZone: string): {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).formatToParts(new Date());
+    }).formatToParts(referenceDate);
     const year = Number(parts.find((p) => p.type === 'year')?.value);
     const month = Number(parts.find((p) => p.type === 'month')?.value);
     const day = Number(parts.find((p) => p.type === 'day')?.value);
@@ -204,19 +207,23 @@ function getTodayPartsInTimeZone(timeZone: string): {
   } catch {
     // Fallback to UTC/server clock
   }
-  const now = new Date();
-  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  return {
+    year: referenceDate.getFullYear(),
+    month: referenceDate.getMonth() + 1,
+    day: referenceDate.getDate(),
+  };
 }
 
-function computeFinanceForecast(
+export function computeFinanceForecast(
   targetYear: number,
   targetMonth: number,
   incomeCents: number,
   expenseCents: number,
-  timeZone: string
+  timeZone: string,
+  referenceDate: Date = new Date()
 ): FinanceForecast {
   const daysInMonth = Math.max(1, new Date(targetYear, targetMonth, 0).getDate());
-  const today = getTodayPartsInTimeZone(timeZone);
+  const today = getTodayPartsInTimeZone(timeZone, referenceDate);
   const targetOrd = targetYear * 12 + targetMonth;
   const todayOrd = today.year * 12 + today.month;
 
@@ -261,7 +268,7 @@ function computeFinanceForecast(
   };
 }
 
-function computeFinanceScore(
+export function computeFinanceScore(
   incomeCents: number,
   expenseCents: number,
   limits: FinanceCategoryLimit[],

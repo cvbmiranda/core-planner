@@ -96,6 +96,7 @@ export function App() {
     setVerificationBannerDismissed(false);
     setBannerFeedback(null);
     setSection('home');
+    setAuthMode('login');
   }, []);
 
   const handleAuthSuccess = useCallback((nextToken: string, nextUser: User) => {

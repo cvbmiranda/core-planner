@@ -1,6 +1,8 @@
 node_modules/
 dist/
 backups/
+playwright-report/
+test-results/
 .env
 .env.local
 *.log

@@ -16,12 +16,15 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test:unit": "npm run test:unit --workspace=@core-planner/api",
     "test:isolation": "npm run test:isolation --workspace=@core-planner/api",
     "test:security": "npm run test:security --workspace=@core-planner/api",
-    "test:session": "npm run test:session --workspace=@core-planner/api"
+    "test:session": "npm run test:session --workspace=@core-planner/api",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",

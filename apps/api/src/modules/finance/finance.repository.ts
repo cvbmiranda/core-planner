@@ -33,7 +33,7 @@ interface CategoryExpenseRow {
   amount_cents: string | number;
 }
 
-function toSafeCents(value: string | number | null | undefined): number {
+export function toSafeCents(value: string | number | null | undefined): number {
   const num = Number(value ?? 0);
   if (!Number.isSafeInteger(num)) {
     throw new Error('Monetary value exceeds safe integer bounds.');
@@ -60,7 +60,7 @@ function toTransaction(row: TransactionRow): Transaction {
   };
 }
 
-function addMonthsClamped(dateKey: string, deltaMonths: number): string {
+export function addMonthsClamped(dateKey: string, deltaMonths: number): string {
   const [year, month, day] = dateKey.split('-').map(Number);
   const totalMonths = year * 12 + (month - 1) + deltaMonths;
   const targetYear = Math.floor(totalMonths / 12);
@@ -68,6 +68,27 @@ function addMonthsClamped(dateKey: string, deltaMonths: number): string {
   const maxDay = new Date(targetYear, targetMonth, 0).getDate();
   const clampedDay = Math.min(day, maxDay);
   return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+/**
+ * Splits a positive integer amount in cents across `installments` parts.
+ * Any remainder cents are added to the first installment so the sum matches exactly.
+ */
+export function splitInstallmentCents(
+  amountCents: number,
+  installments: number
+): number[] {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    throw new Error('amountCents must be a positive safe integer.');
+  }
+  if (!Number.isInteger(installments) || installments < 1) {
+    throw new Error('installments must be an integer >= 1.');
+  }
+  const baseCents = Math.floor(amountCents / installments);
+  const remainderCents = amountCents - baseCents * installments;
+  return Array.from({ length: installments }, (_, idx) =>
+    idx === 0 ? baseCents + remainderCents : baseCents
+  );
 }
 
 export interface FindTransactionsFilter {
@@ -140,8 +161,7 @@ export async function createInstallmentTransactionsForUser(
   installments: number
 ): Promise<Transaction[]> {
   const groupId = randomUUID();
-  const baseCents = Math.floor(input.amount_cents / installments);
-  const remainderCents = input.amount_cents - baseCents * installments;
+  const parts = splitInstallmentCents(input.amount_cents, installments);
 
   const client = await pool.connect();
   try {
@@ -149,7 +169,7 @@ export async function createInstallmentTransactionsForUser(
     const created: Transaction[] = [];
 
     for (let i = 1; i <= installments; i += 1) {
-      const partCents = i === 1 ? baseCents + remainderCents : baseCents;
+      const partCents = parts[i - 1];
       const occurredAt = addMonthsClamped(input.occurred_at, i - 1);
       const description = `${input.description} (${i}/${installments})`.slice(0, 160);
 

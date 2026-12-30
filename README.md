@@ -1,41 +1,44 @@
 # Core Planner
 
-Monorepo de planejamento pessoal com backend em Fastify + PostgreSQL e frontend em React + Vite + Tailwind CSS v4. Inclui isolamento estrito por `user_id`, sessões com cookies `httpOnly`, proteção CSRF, recuperação de senha, verificação de e-mail, tema claro/escuro e suporte a PWA leve.
+Monorepo de planejamento pessoal com backend em Fastify + PostgreSQL e frontend em React + Vite + Tailwind CSS v4. Inclui isolamento estrito por `user_id`, sessões com cookies `httpOnly`, proteção CSRF, recuperação de senha, verificação de e-mail, tema claro/escuro, personalização de destaque, CSP restritiva para scripts e suporte a PWA leve.
 
 ## Estrutura do Monorepo
 
 - `packages/shared-types`: contratos e DTOs TypeScript compartilhados entre API e Web.
 - `apps/api`: API REST em Fastify + TypeScript + PostgreSQL (`pg` com SQL parametrizado e migrações SQL em `apps/api/src/db/migrations/`).
 - `apps/web`: SPA mobile-first em React + Vite + TypeScript + Tailwind CSS v4 com iconografia `lucide-react` e tema claro/escuro.
+- `e2e`: testes ponta a ponta com Playwright (`playwright.config.ts`).
+- `docs`: guias técnicos ([ARCHITECTURE.md](docs/ARCHITECTURE.md) e [DEPLOY_AND_BACKUP.md](docs/DEPLOY_AND_BACKUP.md)).
+- `scripts`: utilitários operacionais (`scripts/backup-db.sh`).
 - `docker-compose.yml`: PostgreSQL 16 local publicado apenas em `127.0.0.1`.
 
 ## Módulos da Aplicação
 
 A interface utiliza navegação responsiva (barra lateral no desktop e barra inferior + gaveta "Mais" no mobile), ícones `lucide-react` consistentes, tokens de cor por módulo e tema claro/escuro:
 
-- **Início**: dashboard com resumo dos módulos ativos, estados vazios com CTA e atalhos rápidos.
-- **Hábitos**: CRUD de hábitos por dia da semana, checklist diário, grade semanal e mapa de consistência em 12 semanas alinhado ao fuso horário ativo.
-- **Finanças**: receitas, despesas e patrimônio em centavos inteiros (`BIGINT`), alertas de concentração por categoria, gráficos SVG de fluxo mensal/patrimônio, edição inline e modal acessível para nova transação.
+- **Início**: dashboard com resumo dos módulos ativos (hábitos, foco/urgências, finanças, compras, leitura, hidratação/saúde e frase do dia), estados vazios com CTA e atalhos rápidos.
+- **Hábitos e Foco & Rotina**: CRUD de hábitos por dia da semana, checklist diário, grade semanal, mapa de consistência em 12 semanas alinhado ao fuso horário ativo, timer de foco (baseado em `Date.now()`), lista de urgências e check-in diário de humor/energia.
+- **Finanças**: receitas, despesas e patrimônio em centavos inteiros (`BIGINT`), entrada rápida determinística por frase, parcelamentos com soma exata em centavos, limites por categoria, score financeiro, previsão mensal com "livre para gastar/dia", metas e lista de desejos com aportes/retiradas atômicas e histórico, visão anual (12 meses + categorias), calendário de contas e investimentos simples.
 - **Compras**: listas múltiplas agrupadas por categoria, progresso por grupo, status pendente/no carrinho e adição/edição rápida de itens.
 - **Leitura**: destaque do livro atual, atualização rápida de página, cálculo de ritmo e previsão de término, citações por livro e modal acessível para cadastro de livros.
-- **Alimentação**: cardápio semanal por dia e horário (café da manhã, almoço, lanche e jantar), destaque do dia atual conforme o fuso ativo e resumo semanal.
-- **Desenvolvimento Pessoal**: motivações, afirmações, forças, fraquezas, frase do dia determinística em português e modal acessível para novos registros.
-- **Conta**: perfil, status de verificação de e-mail com reenvio, preferências de fuso horário/onboarding, troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
+- **Alimentação, Jejum, Hidratação, Treino e Remédios**: cardápio semanal por dia e horário, controle de jejum (com bloqueio de sessões ativas simultâneas), meta de hidratação diária, registro de treinos e acompanhamento de medicamentos por dia.
+- **Desenvolvimento Pessoal**: motivações, afirmações, forças, fraquezas, diário de gratidão, respiração guiada local (respeitando `prefers-reduced-motion`) e frase do dia determinística em português.
+- **Conta**: perfil, status de verificação de e-mail com reenvio, fuso horário, paleta de destaque (`accent_color`), frases próprias, reabertura do onboarding, troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
 
 No primeiro acesso após o cadastro, um onboarding leve (sem paywall) permite escolher foco inicial, meta opcional e fuso horário (padrão `America/Sao_Paulo`), podendo ser pulado ou reaberto posteriormente em **Conta**.
 
 ## Segurança e Autenticação
 
 - **Sessões**: access token JWT (`HS256`, duração curta, padrão `15m`) mantido apenas em memória no frontend (sem `localStorage`/`sessionStorage`), combinado com refresh token opaco em cookie `httpOnly` (`SameSite`, `Secure` em produção), armazenado apenas como hash SHA-256 em `refresh_tokens`, com rotação a cada uso e revogação da família em caso de reutilização.
+- **Coordenação entre abas**: renovação de sessão serializada via Web Locks (`navigator.locks`) e sincronizada entre abas com `BroadcastChannel`, reduzindo logouts falsos por corrida e propagando logout imediatamente.
 - **Proteção CSRF e CORS**: rotas mutáveis que dependem de cookie/sessão exigem o cabeçalho customizado `X-Requested-With: CorePlanner`, e `CORS_ORIGIN` exige origem explícita (wildcard `*` é rejeitado na inicialização quando `credentials: true` está ativo).
 - **Senhas (`scrypt`)**: hashes versionados com parâmetros recomendados pela OWASP (`N=131072, r=8, p=1`), rehash automático no login para formatos legados e verificação contra hash falso pré-calculado para evitar enumeração por tempo de resposta.
 - **Isolamento por `user_id`**: todas as consultas e mutações autenticadas utilizam `request.userId` extraído do JWT validado (junto com `token_version`), retornando `401` após revogação/exclusão de conta e removendo dados dependentes via `ON DELETE CASCADE`.
 - **Recuperação de senha e verificação de e-mail (`011_email_actions.sql`)**:
   - `POST /auth/forgot-password`: resposta sempre `200` genérica (sem enumeração de e-mails), com rate limit e token `password_reset` (TTL de 30 minutos).
   - `POST /auth/reset-password`: valida `token_hash` (SHA-256 único), expiração e uso único em transação SQL (`FOR UPDATE`), atualiza `password_hash`, marca `used_at`, incrementa `token_version` e revoga todos os `refresh_tokens` ativos na mesma transação.
-  - `POST /auth/verify-email` e `POST /auth/resend-verification` (autenticada, com CSRF e rate limit): geram e validam token `email_verification` (TTL de 24 horas) e atualizam `users.email_verified_at`. O uso da aplicação não é bloqueado enquanto o e-mail estiver pendente.
-  - No frontend, tokens recebidos em `/reset-password?token=...` e `/verify-email?token=...` são mantidos apenas em memória e removidos imediatamente da URL via `history.replaceState`.
-- **Endurecimento de rede e produção**: `@fastify/helmet`, `@fastify/rate-limit` (global e limites rígidos em autenticação/recuperação), configuração documentada de `TRUST_PROXY` e bloqueio de inicialização em `NODE_ENV=production` caso `DATABASE_URL` utilize a senha padrão `coreplanner`.
+  - `POST /auth/verify-email` e `POST /auth/resend-verification`: geram e validam token `email_verification` (TTL de 24 horas) e atualizam `users.email_verified_at` sem bloquear o uso do app enquanto pendente.
+- **Endurecimento operacional**: `@fastify/helmet`, `@fastify/rate-limit` (global e limites rígidos em autenticação, recuperação, `POST /me/password` e `DELETE /me`), limpeza idempotente de tokens expirados (`npm run db:cleanup-tokens`), CSP base sem `'unsafe-inline'` em scripts (`apps/web/public/_headers` + `apps/web/public/theme-init.js`) e bloqueio de inicialização em `NODE_ENV=production` caso `DATABASE_URL` utilize a senha padrão `coreplanner`.
 
 ## Pré-requisitos
 
@@ -63,7 +66,7 @@ cp .env.example .env
 docker compose up -d --wait
 ```
 
-4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, incluindo `001` a `011_email_actions.sql`):
+4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, cobrindo `001` a `015_finance_advanced_and_personalization.sql`):
 
 ```bash
 npm run db:migrate
@@ -83,23 +86,27 @@ npm run dev:web
 
 - `npm run dev:api`: inicia a API em modo watch.
 - `npm run dev:web`: inicia o servidor de desenvolvimento do Vite.
-- `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/`.
+- `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/` (`001` a `015`).
+- `npm run db:cleanup-tokens`: remove de forma idempotente apenas `refresh_tokens` expirados (`expires_at <= NOW()`).
 - `npm run build`: compila `shared-types`, `api` e `web`.
 - `npm run typecheck`: compila `shared-types` e valida a tipagem TypeScript nos 3 workspaces.
 - `npm run lint`: executa o ESLint em todo o monorepo.
 - `npm run lint:fix`: corrige automaticamente problemas suportados pelo ESLint.
 - `npm run format:check`: verifica a formatação com Prettier.
 - `npm run format`: aplica formatação com Prettier.
+- `npm run test:unit`: executa os testes unitários de dinheiro em centavos, parcelas, projeções, score, fuso horário e retirada de metas.
 - `npm run test:isolation`: executa a suíte de isolamento por `user_id` em todos os módulos e cascata de `DELETE /me`.
 - `npm run test:security`: executa os testes de rate limit, proteção contra timing attack, algoritmo JWT (`HS256`) e rehash automático de senhas.
-- `npm run test:session`: executa os testes de refresh token com rotação, detecção de reutilização, CSRF, logout, troca de senha, exclusão de conta, recuperação de senha e verificação de e-mail.
+- `npm run test:session`: executa os testes de refresh token com rotação, detecção de reutilização, CSRF, logout, troca de senha, rate limit em rotas sensíveis, limpeza de tokens, exclusão de conta, recuperação de senha e verificação de e-mail.
+- `npm run test:e2e`: executa os fluxos críticos ponta a ponta no Chromium via Playwright.
 
 ## Integração Contínua (GitHub Actions)
 
-O workflow `.github/workflows/ci.yml` é executado em todo `push` e `pull_request` para `main` com dois jobs:
+O workflow `.github/workflows/ci.yml` é executado em todo `push` e `pull_request` para `main` com três jobs:
 
 - `quality`: executa `npm run lint`, `npm run format:check`, `npm run typecheck` e `npm run build`.
-- `integration-tests`: sobe um serviço temporário `postgres:16-alpine` com credenciais exclusivas de teste, compila `shared-types` e `api`, executa `npm run db:migrate` duas vezes (validando idempotência) e roda `test:isolation`, `test:security` e `test:session`.
+- `integration-tests`: sobe `postgres:16-alpine`, compila `shared-types` e `api`, executa `npm run db:migrate` duas vezes (idempotência) e roda `test:unit`, `test:isolation`, `test:security` e `test:session`.
+- `e2e-tests`: sobe `postgres:16-alpine`, instala o Chromium do Playwright, aplica as migrations e executa `npm run test:e2e`.
 
 ## Variáveis de Ambiente
 
@@ -121,6 +128,11 @@ Todas as variáveis abaixo estão documentadas em `.env.example`:
 - `MAIL_FROM`: remetente usado no envio de e-mails.
 - `RESEND_API_KEY`: chave de API obrigatória apenas quando `MAIL_PROVIDER=resend`.
 - `VITE_API_URL` (opcional no `apps/web`): URL base da API consumida pelo frontend (padrão `http://localhost:3001`).
+
+## Deploy, Backup e Arquitetura
+
+- Arquitetura e decisões técnicas: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Deploy em free tier, ajuste de CSP por provedor e backup/restauração (`pg_dump` / `pg_restore`): [docs/DEPLOY_AND_BACKUP.md](docs/DEPLOY_AND_BACKUP.md).
 
 ## Instalação como PWA
 

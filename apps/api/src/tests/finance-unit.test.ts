@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, describe, it } from 'node:test';
+import type { FinanceCategoryLimit } from '@core-planner/shared-types';
+import { pool } from '../db/pool.js';
+import {
+  addMonthsClamped,
+  splitInstallmentCents,
+  toSafeCents,
+} from '../modules/finance/finance.repository.js';
+import {
+  createFinanceGoalForUser,
+  InsufficientGoalBalanceError,
+  updateFinanceGoalForUser,
+} from '../modules/finance/finance-planning.repository.js';
+import {
+  computeFinanceForecast,
+  computeFinanceScore,
+  getTodayPartsInTimeZone,
+} from '../modules/finance/finance.service.js';
+
+describe('Finance unit tests: cents, installments, forecast, score, timezone and goals', () => {
+  const createdUserIds: string[] = [];
+
+  after(async () => {
+    if (createdUserIds.length > 0) {
+      await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [createdUserIds]);
+    }
+    await pool.end();
+  });
+
+  it('splits installment cents with exact sum and remainder on first installment', () => {
+    const three = splitInstallmentCents(10000, 3);
+    assert.deepEqual(three, [3334, 3333, 3333]);
+    assert.equal(
+      three.reduce((a, b) => a + b, 0),
+      10000
+    );
+
+    const seven = splitInstallmentCents(1000, 7);
+    assert.deepEqual(seven, [148, 142, 142, 142, 142, 142, 142]);
+    assert.equal(
+      seven.reduce((a, b) => a + b, 0),
+      1000
+    );
+
+    const exact = splitInstallmentCents(12000, 4);
+    assert.deepEqual(exact, [3000, 3000, 3000, 3000]);
+
+    assert.throws(() => splitInstallmentCents(0, 3));
+    assert.throws(() => splitInstallmentCents(1000, 0));
+  });
+
+  it('clamps monthly installment dates across short months, leap years and year rollover', () => {
+    assert.equal(addMonthsClamped('2026-01-31', 0), '2026-01-31');
+    assert.equal(addMonthsClamped('2026-01-31', 1), '2026-02-28');
+    assert.equal(addMonthsClamped('2026-01-31', 2), '2026-03-31');
+    assert.equal(addMonthsClamped('2026-01-31', 3), '2026-04-30');
+    // Leap year 2028
+    assert.equal(addMonthsClamped('2028-01-31', 1), '2028-02-29');
+    // Year rollover
+    assert.equal(addMonthsClamped('2026-11-30', 2), '2027-01-30');
+  });
+
+  it('parses pg BIGINT strings safely and rejects unsafe integer bounds', () => {
+    assert.equal(toSafeCents('0'), 0);
+    assert.equal(toSafeCents('1234567890123'), 1234567890123);
+    assert.equal(toSafeCents(String(Number.MAX_SAFE_INTEGER)), Number.MAX_SAFE_INTEGER);
+    assert.equal(toSafeCents(null), 0);
+    assert.equal(toSafeCents(undefined), 0);
+
+    // 2^53 (9007199254740992) exceeds MAX_SAFE_INTEGER
+    assert.throws(
+      () => toSafeCents('9007199254740992'),
+      /Monetary value exceeds safe integer bounds/
+    );
+    assert.throws(() => toSafeCents('not-a-number'));
+  });
+
+  it('handles UTC midnight boundary correctly across timezones', () => {
+    // 2026-03-01 01:30:00Z is still 2026-02-28 22:30 in America/Sao_Paulo (UTC-3),
+    // already 2026-03-01 in UTC, and 2026-03-01 10:30 in Asia/Tokyo (UTC+9).
+    const boundary = new Date('2026-03-01T01:30:00.000Z');
+
+    assert.deepEqual(getTodayPartsInTimeZone('America/Sao_Paulo', boundary), {
+      year: 2026,
+      month: 2,
+      day: 28,
+    });
+    assert.deepEqual(getTodayPartsInTimeZone('UTC', boundary), {
+      year: 2026,
+      month: 3,
+      day: 1,
+    });
+    assert.deepEqual(getTodayPartsInTimeZone('Asia/Tokyo', boundary), {
+      year: 2026,
+      month: 3,
+      day: 1,
+    });
+  });
+
+  it('computes monthly forecast and safe_to_spend_daily_cents without division by zero', () => {
+    // 2026-04-10 in America/Sao_Paulo (April has 30 days -> 10 elapsed, 21 remaining incl. today)
+    const ref = new Date('2026-04-10T15:00:00.000Z');
+    const current = computeFinanceForecast(
+      2026,
+      4,
+      300000,
+      90000,
+      'America/Sao_Paulo',
+      ref
+    );
+    assert.equal(current.is_current_month, true);
+    assert.equal(current.days_in_month, 30);
+    assert.equal(current.days_elapsed, 10);
+    assert.equal(current.remaining_days_in_month, 21);
+    assert.equal(current.daily_expense_avg_cents, 9000);
+    assert.equal(current.projected_expense_cents, 270000);
+    assert.equal(current.projected_balance_cents, 30000);
+    assert.equal(current.safe_to_spend_daily_cents, Math.floor(210000 / 21));
+
+    // Negative balance clamps safe_to_spend_daily_cents to 0
+    const deficit = computeFinanceForecast(
+      2026,
+      4,
+      50000,
+      120000,
+      'America/Sao_Paulo',
+      ref
+    );
+    assert.equal(deficit.safe_to_spend_daily_cents, 0);
+
+    // Future month: 0 days elapsed, no division by zero
+    const future = computeFinanceForecast(2026, 5, 310000, 0, 'America/Sao_Paulo', ref);
+    assert.equal(future.is_current_month, false);
+    assert.equal(future.days_elapsed, 0);
+    assert.equal(future.daily_expense_avg_cents, 0);
+    assert.equal(future.remaining_days_in_month, 31);
+    assert.equal(future.safe_to_spend_daily_cents, 10000);
+
+    // Past month: 0 remaining days, safe_to_spend_daily_cents = 0
+    const past = computeFinanceForecast(
+      2026,
+      3,
+      200000,
+      100000,
+      'America/Sao_Paulo',
+      ref
+    );
+    assert.equal(past.is_current_month, false);
+    assert.equal(past.days_elapsed, 31);
+    assert.equal(past.remaining_days_in_month, 0);
+    assert.equal(past.safe_to_spend_daily_cents, 0);
+  });
+
+  it('computes finance score across empty, deficit and healthy scenarios without NaN', () => {
+    const empty = computeFinanceScore(0, 0, [], new Map());
+    assert.equal(empty.value, null);
+    assert.equal(empty.level, 'no_data');
+    assert.equal(empty.savings_rate_pct, null);
+
+    const zeroIncome = computeFinanceScore(0, 50000, [], new Map());
+    assert.equal(zeroIncome.savings_rate_pct, null);
+    assert.ok(zeroIncome.value !== null && Number.isFinite(zeroIncome.value));
+    assert.equal(zeroIncome.level, 'critical');
+
+    const limits: FinanceCategoryLimit[] = [
+      {
+        id: 'lim-1',
+        user_id: 'u-1',
+        category: 'Alimentação',
+        monthly_limit_cents: 100000,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ];
+    const healthy = computeFinanceScore(
+      500000,
+      200000,
+      limits,
+      new Map([['Alimentação', 80000]])
+    );
+    assert.equal(healthy.savings_rate_pct, 60);
+    assert.equal(healthy.limits_within_count, 1);
+    assert.equal(healthy.limits_total_count, 1);
+    assert.equal(healthy.value, 100);
+    assert.equal(healthy.level, 'excellent');
+  });
+
+  it('enforces goal withdrawal bounds and recalculates completed_at atomically', async () => {
+    const suffix = randomUUID();
+    const userRes = await pool.query<{ id: string }>(
+      `INSERT INTO users (name, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [
+        'Unit Goal User',
+        `unit-goal-${suffix}@coreplanner.test`,
+        'scrypt$test$placeholder',
+      ]
+    );
+    const userId = userRes.rows[0].id;
+    createdUserIds.push(userId);
+
+    const goal = await createFinanceGoalForUser(userId, {
+      kind: 'goal',
+      title: 'Reserva',
+      target_cents: 10000,
+      saved_cents: 10000,
+      target_date: null,
+    });
+    assert.ok(goal.completed_at, 'Expected goal created at target to have completed_at');
+
+    // Withdraw above saved_cents throws InsufficientGoalBalanceError
+    await assert.rejects(
+      () => updateFinanceGoalForUser(goal.id, userId, { withdraw_cents: 10001 }),
+      InsufficientGoalBalanceError
+    );
+
+    // Withdraw below target clears completed_at
+    const afterWithdraw = await updateFinanceGoalForUser(goal.id, userId, {
+      withdraw_cents: 2500,
+      entry_note: 'Imprevisto',
+    });
+    assert.ok(afterWithdraw);
+    assert.equal(afterWithdraw.saved_cents, 7500);
+    assert.equal(afterWithdraw.completed_at, null);
+
+    // Deposit back to target restores completed_at
+    const afterDeposit = await updateFinanceGoalForUser(goal.id, userId, {
+      add_cents: 2500,
+      entry_note: 'Reposição',
+    });
+    assert.ok(afterDeposit);
+    assert.equal(afterDeposit.saved_cents, 10000);
+    assert.ok(afterDeposit.completed_at);
+  });
+});

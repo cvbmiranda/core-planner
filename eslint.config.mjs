@@ -6,15 +6,27 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '.git/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '.git/**',
+      'playwright-report/**',
+      'test-results/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['packages/shared-types/**/*.{ts,mts,cts}', 'apps/api/**/*.{ts,mts,cts}'],
+    files: [
+      'packages/shared-types/**/*.{ts,mts,cts}',
+      'apps/api/**/*.{ts,mts,cts}',
+      'playwright.config.ts',
+      'e2e/**/*.ts',
+    ],
     languageOptions: {
       globals: {
         ...globals.node,
+        ...globals.browser,
       },
     },
   },

@@ -31,12 +31,14 @@ export async function buildApp() {
     origin: env.CORS_ORIGIN,
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    maxAge: 600,
   });
 
   await app.register(rateLimit, {
     global: true,
-    max: 100,
+    max: 200,
     timeWindow: '1 minute',
+    allowList: (request) => request.method === 'OPTIONS',
     errorResponseBuilder: (_request, context) => ({
       statusCode: 429,
       error: 'TooManyRequests',
@@ -44,7 +46,7 @@ export async function buildApp() {
     }),
   });
 
-  app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/health', { config: { rateLimit: false } }, async () => ({ status: 'ok' }));
 
   await app.register(authRoutes);
   await app.register(accountRoutes);
