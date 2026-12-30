@@ -300,18 +300,10 @@ export function parseDietSuggestionsFromText(
 
   flushBlock();
 
-  // Distribute option-based blocks cleanly across days Mon(1)..Sun(0) per slot
   const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
-  const slotDayCursor: Record<MealSlot, number> = {
-    breakfast: 0,
-    lunch: 0,
-    snack: 0,
-    dinner: 0,
-  };
-
   const results: ParsedMealSuggestion[] = [];
 
-  for (const block of blocks) {
+  const formatBlockContent = (block: RawMealBlock) => {
     const summarizedFoods = block.foodLines.map(summarizeFoodLine);
     const shortTitle = summarizedFoods.join(' + ');
     const prefix =
@@ -328,23 +320,59 @@ export function parseDietSuggestionsFromText(
       .join(' — ')
       .slice(0, 400);
 
-    for (const slot of block.slots) {
-      let dayOfWeek: number;
-      if (block.day !== null) {
-        dayOfWeek = block.day;
-      } else {
-        const cursor = slotDayCursor[slot];
-        dayOfWeek = WEEK_ORDER[cursor % WEEK_ORDER.length];
-        slotDayCursor[slot] = cursor + 1;
-      }
+    return { title, notes: fullDetails };
+  };
 
+  if (hasExplicitWeekdays) {
+    for (const block of blocks) {
+      const { title, notes } = formatBlockContent(block);
+      for (const slot of block.slots) {
+        results.push({
+          id: `meal-${results.length + 1}`,
+          selected: true,
+          day_of_week: block.day ?? defaultDay,
+          meal_slot: slot,
+          title,
+          notes,
+        });
+      }
+    }
+    return results.slice(0, 28);
+  }
+
+  // Option-based plan (no weekdays): distribute & rotate cleanly across all 7 days
+  // without overwriting earlier options (e.g. Lanche 1 on Monday).
+  const optionsBySlot: Record<MealSlot, RawMealBlock[]> = {
+    breakfast: [],
+    lunch: [],
+    snack: [],
+    dinner: [],
+  };
+
+  for (const block of blocks) {
+    for (const slot of block.slots) {
+      optionsBySlot[slot].push(block);
+    }
+  }
+
+  const slotOrder: MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner'];
+  for (const slot of slotOrder) {
+    const options = optionsBySlot[slot];
+    if (options.length === 0) continue;
+
+    // Offset dinner by +1 so lunch and dinner on the same day get different options
+    const offset = slot === 'dinner' && options.length > 1 ? 1 : 0;
+
+    for (let dayPos = 0; dayPos < WEEK_ORDER.length; dayPos += 1) {
+      const chosen = options[(dayPos + offset) % options.length];
+      const { title, notes } = formatBlockContent(chosen);
       results.push({
         id: `meal-${results.length + 1}`,
-        selected: results.length < 28,
-        day_of_week: dayOfWeek,
+        selected: true,
+        day_of_week: WEEK_ORDER[dayPos],
         meal_slot: slot,
         title,
-        notes: fullDetails,
+        notes,
       });
     }
   }

@@ -15,7 +15,6 @@ import type {
   MealSlot,
   UpsertMealEntryRequest,
 } from '@core-planner/shared-types';
-import { EditableCard } from '../../shared/components/EditableCard';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import {
   getCached,
@@ -213,22 +212,81 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
               );
             }
 
+            const notesParts = entry.notes ? entry.notes.split(' — ') : [];
+            const foodItems =
+              notesParts[0] && notesParts[0].includes(' | ')
+                ? notesParts[0]
+                    .split(' | ')
+                    .map((item) => item.trim())
+                    .filter(Boolean)
+                : [];
+            const extraObs =
+              foodItems.length > 0
+                ? notesParts.slice(1).join(' — ').trim()
+                : (entry.notes?.trim() ?? '');
+
             return (
-              <div key={slot} className="space-y-1.5">
+              <div
+                key={slot}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition-colors dark:border-slate-800 dark:bg-slate-950/40"
+              >
                 {entry.image_url && (
                   <img
                     src={entry.image_url}
                     alt={`Foto de ${entry.title}`}
-                    className="h-24 w-full rounded-xl border border-slate-200 object-cover dark:border-slate-800"
+                    className="mb-2.5 h-24 w-full rounded-lg border border-slate-200 object-cover dark:border-slate-800"
                   />
                 )}
-                <EditableCard
-                  title={entry.title}
-                  subtitle={entry.notes ?? undefined}
-                  badge={label}
-                  onEdit={() => setEditingSlot({ dayOfWeek: dayIndex, slot })}
-                  onDelete={() => void handleDeleteMeal(entry.id)}
-                />
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
+                    <Icon className="h-3 w-3" strokeWidth={1.75} />
+                    {label}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingSlot({ dayOfWeek: dayIndex, slot })}
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteMeal(entry.id)}
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                </div>
+
+                {foodItems.length > 0 ? (
+                  <ul className="mt-2 space-y-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
+                    {foodItems.map((food, idx) => (
+                      <li
+                        key={`${entry.id}-f-${idx}`}
+                        className="flex items-start gap-1.5"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-orange-500/80"
+                        />
+                        <span>{food}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs font-medium leading-snug text-slate-900 dark:text-slate-100">
+                    {entry.title}
+                  </p>
+                )}
+
+                {extraObs && (
+                  <p className="mt-2 border-t border-slate-200/70 pt-1.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    {extraObs}
+                  </p>
+                )}
               </div>
             );
           })}
