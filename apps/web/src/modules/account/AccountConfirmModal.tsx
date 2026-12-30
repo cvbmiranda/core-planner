@@ -81,7 +81,7 @@ export function AccountConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[2px] dark:bg-black/70"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-confirm-modal-title"

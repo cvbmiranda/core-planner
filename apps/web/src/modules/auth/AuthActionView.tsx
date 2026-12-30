@@ -162,7 +162,8 @@ export function ResetPasswordView({ token, onDone }: ResetPasswordViewProps) {
 }
 
 interface VerifyEmailViewProps {
-  token: string;
+  token?: string;
+  presetResult?: 'success' | 'error';
   isAuthenticated: boolean;
   onVerified: () => void;
   onContinue: () => void;
@@ -170,17 +171,40 @@ interface VerifyEmailViewProps {
 
 export function VerifyEmailView({
   token,
+  presetResult,
   isAuthenticated,
   onVerified,
   onContinue,
 }: VerifyEmailViewProps) {
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [message, setMessage] = useState<string>('Confirmando seu e-mail...');
+  const [status, setStatus] = useState<'loading' | 'success' | 'error'>(() => {
+    if (presetResult === 'success') return 'success';
+    if (presetResult === 'error') return 'error';
+    if (!token) return 'error';
+    return 'loading';
+  });
+  const [message, setMessage] = useState<string>(() => {
+    if (presetResult === 'success') return 'E-mail verificado com sucesso.';
+    if (presetResult === 'error') {
+      return 'Link de verificação inválido ou expirado. Solicite um novo link na tela Conta.';
+    }
+    if (!token) {
+      return 'Token de verificação ausente ou inválido. Solicite um novo link na tela Conta.';
+    }
+    return 'Confirmando seu e-mail...';
+  });
   const startedRef = useRef(false);
 
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
+
+    if (presetResult === 'success') {
+      onVerified();
+      return;
+    }
+    if (presetResult === 'error' || !token) {
+      return;
+    }
 
     verifyEmailApi(token)
       .then((response) => {
@@ -196,7 +220,7 @@ export function VerifyEmailView({
             : 'Não foi possível verificar seu e-mail. Solicite um novo link na tela Conta.'
         );
       });
-  }, [token, onVerified]);
+  }, [token, presetResult, onVerified]);
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-4 py-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100">

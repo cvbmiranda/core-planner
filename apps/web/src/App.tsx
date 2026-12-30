@@ -32,22 +32,31 @@ import { ReadingPage } from './modules/reading/ReadingPage';
 import { ShoppingPage } from './modules/shopping/ShoppingPage';
 
 type UrlAction =
-  { type: 'reset-password'; token: string } | { type: 'verify-email'; token: string };
+  | { type: 'reset-password'; token: string }
+  | { type: 'verify-email'; token?: string; presetResult?: 'success' | 'error' };
 
 function readInitialUrlAction(): UrlAction | null {
   if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
   const rawToken = params.get('token')?.trim();
-  if (!rawToken) return null;
-
   const pathname = window.location.pathname.replace(/\/+$/, '');
   const actionParam = params.get('action');
 
+  if (params.get('verified') === '1') {
+    return { type: 'verify-email', presetResult: 'success' };
+  }
+  if (params.get('verify_error') === '1') {
+    return { type: 'verify-email', presetResult: 'error' };
+  }
+
+  if (pathname === '/verify-email' || actionParam === 'verify-email') {
+    return { type: 'verify-email', token: rawToken || undefined };
+  }
+
+  if (!rawToken) return null;
+
   if (pathname === '/reset-password' || actionParam === 'reset-password') {
     return { type: 'reset-password', token: rawToken };
-  }
-  if (pathname === '/verify-email' || actionParam === 'verify-email') {
-    return { type: 'verify-email', token: rawToken };
   }
   return null;
 }
@@ -252,9 +261,16 @@ export function App() {
     return (
       <VerifyEmailView
         token={urlAction.token}
+        presetResult={urlAction.presetResult}
         isAuthenticated={Boolean(token)}
         onVerified={handleEmailVerified}
-        onContinue={() => setUrlAction(null)}
+        onContinue={() => {
+          setUrlAction(null);
+          if (!token) {
+            setPublicView('auth');
+            setAuthMode('login');
+          }
+        }}
       />
     );
   }

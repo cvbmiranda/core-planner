@@ -334,6 +334,41 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
   );
 
+  app.get(
+    '/auth/verify-email',
+    {
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) => `verify-email:${request.ip}`,
+          errorResponseBuilder: (_request, context) => ({
+            statusCode: 429,
+            error: 'TooManyRequests',
+            message: `Muitas tentativas de verificação. Tente novamente em ${context.after}.`,
+          }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const baseUrl = env.APP_BASE_URL.replace(/\/+$/, '');
+      const parsed = verifyEmailSchema.safeParse(request.query);
+      if (!parsed.success) {
+        return reply.redirect(`${baseUrl}/?verify_error=1`, 302);
+      }
+
+      try {
+        await verifyEmailWithToken(parsed.data.token);
+        return reply.redirect(`${baseUrl}/?verified=1`, 302);
+      } catch (error: unknown) {
+        if (error instanceof AuthError) {
+          return reply.redirect(`${baseUrl}/?verify_error=1`, 302);
+        }
+        throw error;
+      }
+    }
+  );
+
   app.post(
     '/auth/verify-email',
     {
