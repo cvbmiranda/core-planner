@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { BarChart3, CalendarCheck2, Plus, Receipt, Sparkles, Wallet } from 'lucide-react';
+import {
+  BarChart3,
+  CalendarCheck2,
+  FileUp,
+  Plus,
+  Receipt,
+  Sparkles,
+  Wallet,
+} from 'lucide-react';
 import type {
   CreateFinanceBillRequest,
   CreateFinanceGoalRequest,
@@ -63,8 +71,10 @@ import {
 import { FinanceAnnualView } from './FinanceAnnualView';
 import { FinanceBillsCard } from './FinanceBillsCard';
 import { FinanceGoalsSection } from './FinanceGoalsSection';
+import { FinanceImportPanel } from './FinanceImportPanel';
 import { FinanceInvestmentsCard } from './FinanceInvestmentsCard';
 import { FinanceLimitsCard } from './FinanceLimitsCard';
+import { FinanceReportCard } from './FinanceReportCard';
 import { FinanceScoreCard } from './FinanceScoreCard';
 import { FinanceSummary } from './FinanceSummary';
 import { parseQuickTransactionPhrase } from './quickParse';
@@ -84,7 +94,7 @@ const ALL_CATEGORIES = [
   'Outros',
 ];
 
-type FinanceTab = 'monthly' | 'annual' | 'planning';
+type FinanceTab = 'monthly' | 'annual' | 'planning' | 'import';
 
 function getLocalCurrentMonth(): string {
   return getLocalTodayKey().slice(0, 7);
@@ -602,6 +612,20 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
           <CalendarCheck2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           Contas &amp; Investimentos
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'import'}
+          onClick={() => setActiveTab('import')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'import'
+              ? 'bg-sky-600 text-white dark:bg-sky-500'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Importar &amp; Relatórios
+        </button>
       </div>
 
       {/* Entrada rápida por frase */}
@@ -691,6 +715,15 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
             onUpdateInvestment={handleUpdateInvestment}
             onDeleteInvestment={handleDeleteInvestment}
           />
+        </div>
+      ) : activeTab === 'import' ? (
+        <div className="space-y-4">
+          <FinanceImportPanel
+            token={token}
+            onImported={loadData}
+            onUnauthorized={onUnauthorized}
+          />
+          <FinanceReportCard token={token} onUnauthorized={onUnauthorized} />
         </div>
       ) : loading && !summary ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">

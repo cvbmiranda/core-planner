@@ -1808,6 +1808,169 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.match(getTestOutbox()[0].subject, /Conferir fatura/);
   });
 
+  it('isolates finance categorization rules, CSV/OFX import deduplication and period reports', async () => {
+    const ip = '127.0.0.17';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // Missing CSRF on rule creation -> 403
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/finance/rules',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { pattern: 'padaria', category: 'Alimentação' },
+        })
+      ).statusCode,
+      403
+    );
+
+    // User A creates categorization rule
+    const ruleRes = await app.inject({
+      method: 'POST',
+      url: '/finance/rules',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { pattern: 'padaria', direction: 'expense', category: 'Alimentação' },
+    });
+    assert.equal(ruleRes.statusCode, 201);
+    const ruleId = ruleRes.json().rule.id as string;
+
+    // Cross-user PATCH/DELETE on rule -> 404
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/finance/rules/${ruleId}`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { category: 'Lazer' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/finance/rules/${ruleId}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+
+    // Preview CSV with rule match
+    const csvContent = 'Data;Descrição;Valor\n2026-07-10;Padaria Pão Quente;-24,50\n';
+    const preview1 = await app.inject({
+      method: 'POST',
+      url: '/finance/import/preview',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { format: 'csv', content: csvContent },
+    });
+    assert.equal(preview1.statusCode, 200);
+    assert.equal(preview1.json().preview.readyCount, 1);
+    assert.equal(preview1.json().preview.items[0].category, 'Alimentação');
+    assert.equal(preview1.json().preview.items[0].amount_cents, 2450);
+
+    // Commit 1st time -> imports 1
+    const itemToCommit = preview1.json().preview.items[0];
+    const commit1 = await app.inject({
+      method: 'POST',
+      url: '/finance/import/commit',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        items: [
+          {
+            occurred_at: itemToCommit.occurred_at,
+            type: itemToCommit.type,
+            description: itemToCommit.description,
+            amount_cents: itemToCommit.amount_cents,
+            category: itemToCommit.category,
+            dedup_hash: itemToCommit.dedup_hash,
+          },
+        ],
+      },
+    });
+    assert.equal(commit1.statusCode, 201);
+    assert.equal(commit1.json().importedCount, 1);
+    assert.equal(commit1.json().skippedDuplicates, 0);
+
+    // Re-preview same CSV -> flagged as duplicate
+    const preview2 = await app.inject({
+      method: 'POST',
+      url: '/finance/import/preview',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { format: 'csv', content: csvContent },
+    });
+    assert.equal(preview2.statusCode, 200);
+    assert.equal(preview2.json().preview.readyCount, 0);
+    assert.equal(preview2.json().preview.duplicateCount, 1);
+
+    // Re-commit same item -> strict DB-level deduplication (0 imported, 1 skipped)
+    const commit2 = await app.inject({
+      method: 'POST',
+      url: '/finance/import/commit',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        items: [
+          {
+            occurred_at: itemToCommit.occurred_at,
+            type: itemToCommit.type,
+            description: itemToCommit.description,
+            amount_cents: itemToCommit.amount_cents,
+            category: itemToCommit.category,
+            dedup_hash: itemToCommit.dedup_hash,
+          },
+        ],
+      },
+    });
+    assert.equal(commit2.statusCode, 201);
+    assert.equal(commit2.json().importedCount, 0);
+    assert.equal(commit2.json().skippedDuplicates, 1);
+
+    // Period report (JSON & CSV) strictly scoped by user_id
+    const reportA = await app.inject({
+      method: 'GET',
+      url: '/finance/report?from=2026-07-01&to=2026-07-31&format=json',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(reportA.statusCode, 200);
+    assert.equal(reportA.json().report.expense_cents, 2450);
+
+    const reportCsvA = await app.inject({
+      method: 'GET',
+      url: '/finance/report?from=2026-07-01&to=2026-07-31&format=csv',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(reportCsvA.statusCode, 200);
+    assert.match(reportCsvA.body, /Padaria Pão Quente/);
+
+    const reportB = await app.inject({
+      method: 'GET',
+      url: '/finance/report?from=2026-07-01&to=2026-07-31&format=json',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(reportB.statusCode, 200);
+    assert.equal(reportB.json().report.transaction_count, 0);
+  });
+
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
     // Create one record for User B to confirm User A's deletion does not affect User B
     const habitB = await app.inject({
@@ -1832,7 +1995,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.focus_sessions.length, 1);
     assert.equal(dataA.urgent_tasks.length, 1);
     assert.equal(dataA.daily_checkins.length, 1);
-    assert.equal(dataA.finances.length, 5);
+    assert.equal(dataA.finances.length, 6);
     assert.ok(dataA.finance_category_limits.length >= 4);
     assert.equal(dataA.finance_goals.length, 2);
     assert.ok(dataA.finance_goal_entries.length >= 2);
@@ -1852,6 +2015,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.recurrence_rules.length, 2);
     assert.equal(dataA.recurrence_occurrences.length, 2);
     assert.equal(dataA.reminders.length, 1);
+    assert.equal(dataA.finance_categorization_rules.length, 1);
 
     const exportB = await app.inject({
       method: 'GET',
@@ -1886,6 +2050,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataB.recurrence_rules.length, 0);
     assert.equal(dataB.recurrence_occurrences.length, 0);
     assert.equal(dataB.reminders.length, 0);
+    assert.equal(dataB.finance_categorization_rules.length, 0);
 
     // Delete User A -> cascades all User A data
     const delA = await app.inject({
@@ -1923,6 +2088,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'recurrence_rules',
       'recurrence_occurrences',
       'reminders',
+      'finance_categorization_rules',
       'refresh_tokens',
     ]) {
       const res = await pool.query<{ c: number }>(

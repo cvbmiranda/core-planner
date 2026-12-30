@@ -5,6 +5,13 @@ import type { FinanceCategoryLimit } from '@core-planner/shared-types';
 import { pool } from '../db/pool.js';
 import { computeOccurrenceDatesInRange } from '../modules/automation/automation.service.js';
 import {
+  formatReportCsv,
+  matchCategorizationRule,
+  parseCsvStatement,
+  parseOfxStatement,
+  parseSignedMonetaryToCents,
+} from '../modules/finance/finance-import.parser.js';
+import {
   addMonthsClamped,
   splitInstallmentCents,
   toSafeCents,
@@ -293,5 +300,88 @@ describe('Finance unit tests: cents, installments, forecast, score, timezone and
       '2026-05-31'
     );
     assert.deepEqual(daily, ['2026-05-29', '2026-05-30', '2026-05-31']);
+  });
+
+  it('parses signed BRL/US monetary strings, CSV and OFX statements into exact integer cents', () => {
+    assert.equal(parseSignedMonetaryToCents('-85,50'), -8550);
+    assert.equal(parseSignedMonetaryToCents('1.234,56'), 123456);
+    assert.equal(parseSignedMonetaryToCents('+42.5'), 4250);
+    assert.equal(parseSignedMonetaryToCents('R$ -19,99'), -1999);
+    assert.equal(parseSignedMonetaryToCents('0,00'), null);
+    assert.equal(parseSignedMonetaryToCents('abc'), null);
+
+    const csv = [
+      'Data;Descrição;Valor',
+      '29/12/2026;Uber Viagem;-32,40',
+      '29/12/2026;Uber Viagem;-32,40',
+      '29/12/2026;Salário;4.500,00',
+      '31/02/2026;Data inválida;-10,00',
+    ].join('\n');
+
+    const parsedCsv = parseCsvStatement(csv);
+    assert.equal(parsedCsv.rows.length, 3);
+    assert.equal(parsedCsv.invalidRows.length, 1);
+    assert.equal(parsedCsv.rows[0].amount_cents, 3240);
+    assert.equal(parsedCsv.rows[0].type, 'expense');
+    assert.equal(parsedCsv.rows[2].amount_cents, 450000);
+    assert.equal(parsedCsv.rows[2].type, 'income');
+    // Identical same-day entries get distinct sequence hashes, yet deterministic across re-parses
+    assert.notEqual(parsedCsv.rows[0].dedup_hash, parsedCsv.rows[1].dedup_hash);
+    const reparsedCsv = parseCsvStatement(csv);
+    assert.equal(parsedCsv.rows[0].dedup_hash, reparsedCsv.rows[0].dedup_hash);
+    assert.equal(parsedCsv.rows[1].dedup_hash, reparsedCsv.rows[1].dedup_hash);
+
+    const ofx = `
+      <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+        <STMTTRN>
+          <TRNTYPE>DEBIT
+          <DTPOSTED>20261228120000[-3:BRT]
+          <TRNAMT>-125.90
+          <FITID>TX-998877
+          <MEMO>Supermercado Central
+        </STMTTRN>
+      </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+    `;
+    const parsedOfx = parseOfxStatement(ofx);
+    assert.equal(parsedOfx.rows.length, 1);
+    assert.equal(parsedOfx.rows[0].occurred_at, '2026-12-28');
+    assert.equal(parsedOfx.rows[0].amount_cents, 12590);
+    assert.equal(parsedOfx.rows[0].type, 'expense');
+
+    const matched = matchCategorizationRule(
+      [
+        {
+          id: 'r1',
+          user_id: 'u1',
+          pattern: 'supermercado',
+          direction: 'expense',
+          category: 'Alimentação',
+          priority: 10,
+          active: true,
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+      'Supermercado Central',
+      'expense'
+    );
+    assert.equal(matched.category, 'Alimentação');
+    assert.equal(matched.matchedRuleId, 'r1');
+
+    // CSV export neutralizes spreadsheet formula injection
+    const exportedCsv = formatReportCsv([
+      {
+        id: 't1',
+        user_id: 'u1',
+        type: 'expense',
+        category: 'Outros',
+        description: '=CMD|calc',
+        amount_cents: 1050,
+        occurred_at: '2026-12-28',
+        created_at: '',
+        updated_at: '',
+      },
+    ]);
+    assert.match(exportedCsv, /'=CMD\|calc/);
   });
 });

@@ -13,6 +13,7 @@ import {
   findRecurrenceRulesByUser,
   findRemindersByUser,
 } from '../automation/automation.repository.js';
+import { findCategorizationRulesByUser } from '../finance/finance-import.repository.js';
 import {
   findAllGoalEntriesByUser,
   findCategoryLimitsByUser,
@@ -222,6 +223,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     recurrenceRules,
     recurrenceOccurrences,
     reminders,
+    financeCategorizationRules,
   ] = await Promise.all([
     findHabitsByUser(userId, true),
     findHabitLogsByUser(userId),
@@ -248,6 +250,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     findRecurrenceRulesByUser(userId),
     findRecurrenceOccurrencesByUser(userId),
     findRemindersByUser(userId),
+    findCategorizationRulesByUser(userId),
   ]);
 
   return {
@@ -289,6 +292,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       recurrence_rules: recurrenceRules,
       recurrence_occurrences: recurrenceOccurrences,
       reminders,
+      finance_categorization_rules: financeCategorizationRules,
     },
   };
 }

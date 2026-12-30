@@ -1,4 +1,5 @@
 import type { RecurrenceOccurrence, RecurrenceRule, Reminder } from './automation.js';
+import type { FinanceCategorizationRule } from './finance-import.js';
 import type {
   FinanceBill,
   FinanceCategoryLimit,
@@ -102,5 +103,6 @@ export interface UserDataExport {
     recurrence_rules?: RecurrenceRule[];
     recurrence_occurrences?: RecurrenceOccurrence[];
     reminders?: Reminder[];
+    finance_categorization_rules?: FinanceCategorizationRule[];
   };
 }
