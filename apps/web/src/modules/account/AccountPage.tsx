@@ -90,37 +90,45 @@ function getInitials(name?: string): string {
 }
 
 async function resizeImageToDataUrl(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image();
-      element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
-      element.src = objectUrl;
-    });
+  const sourceDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Não foi possível ler a imagem.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+    reader.readAsDataURL(file);
+  });
 
-    const size = 160;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Navegador sem suporte a processamento de imagem.');
-    }
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const element = new Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+    element.src = sourceDataUrl;
+  });
 
-    const minDim = Math.min(img.width, img.height);
-    const sx = (img.width - minDim) / 2;
-    const sy = (img.height - minDim) / 2;
-    ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-    if (dataUrl.length > 200_000) {
-      throw new Error('Imagem muito grande após compressão. Escolha outra foto.');
-    }
-    return dataUrl;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
+  const size = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Navegador sem suporte a processamento de imagem.');
   }
+
+  const minDim = Math.min(img.width, img.height);
+  const sx = (img.width - minDim) / 2;
+  const sy = (img.height - minDim) / 2;
+  ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  if (dataUrl.length > 200_000) {
+    throw new Error('Imagem muito grande após compressão. Escolha outra foto.');
+  }
+  return dataUrl;
 }
 
 interface AccountPageProps {
