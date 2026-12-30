@@ -93,6 +93,7 @@ function buildCalendarCells(year: number, monthIndex: number): Array<string | nu
 interface UrgentTasksCardProps {
   urgencies: UrgentTask[];
   workoutSchedule?: WorkoutSchedule | null;
+  initialViewMode?: ViewMode;
   onCreate: (payload: CreateUrgentTaskRequest) => Promise<void>;
   onUpdate: (taskId: string, payload: UpdateUrgentTaskRequest) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
@@ -101,12 +102,13 @@ interface UrgentTasksCardProps {
 export function UrgentTasksCard({
   urgencies,
   workoutSchedule,
+  initialViewMode = 'list',
   onCreate,
   onUpdate,
   onDelete,
 }: UrgentTasksCardProps) {
   const todayKey = getLocalTodayKey();
-  const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
   const [statusFilter, setStatusFilter] = useState<'all' | UrgentTaskStatus>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | UrgentTaskPriority>('all');
   const [tagFilter, setTagFilter] = useState<string>('all');

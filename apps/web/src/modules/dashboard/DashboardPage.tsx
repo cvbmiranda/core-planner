@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, ArrowRight, CalendarDays } from 'lucide-react';
+import { ArrowRight, CalendarDays } from 'lucide-react';
 import type {
   Book,
+  CreateUrgentTaskRequest,
   FinanceBill,
   FinanceSummary,
   Habit,
   MealEntry,
   QuoteOfTheDay,
+  UpdateUrgentTaskRequest,
+  UrgentTask,
+  WorkoutSchedule,
 } from '@core-planner/shared-types';
 import type { NavSection } from '../../shared/components/AppShell';
-import { ProgressBar } from '../../shared/components/ProgressBar';
 import {
   getCached,
   invalidateCachePrefix,
@@ -32,10 +35,14 @@ import {
   updateFinanceBillApi,
 } from '../finance/finance.api';
 import {
+  createUrgentTaskApi,
+  deleteUrgentTaskApi,
   fetchDailyCheckin,
   fetchFocusSessions,
   fetchUrgentTasks,
+  updateUrgentTaskApi,
 } from '../focus/focus.api';
+import { UrgentTasksCard } from '../focus/UrgentTasksCard';
 import {
   ApiError,
   fetchHabitLogs,
@@ -73,6 +80,7 @@ interface FocusSummaryData {
   focusMinutesToday: number;
   pendingUrgencies: number;
   hasCheckinToday: boolean;
+  urgencies: UrgentTask[];
 }
 
 interface ShoppingSummaryData {
@@ -90,6 +98,7 @@ interface WellnessSummaryData {
   waterGoalMl: number;
   hasActiveFast: boolean;
   todayWorkout: { time: string; split: string | null } | null;
+  workoutSchedule: WorkoutSchedule | null;
 }
 
 interface DashboardSnapshot {
@@ -311,6 +320,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                     pendingUrgencies: urgencies.filter((u) => u.completed_at === null)
                       .length,
                     hasCheckinToday: checkin !== null,
+                    urgencies,
                   },
                   error: null,
                 };
@@ -361,6 +371,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                     waterGoalMl: waterLog?.water_goal_ml ?? 2000,
                     hasActiveFast: fastingSessions.some((s) => s.ended_at === null),
                     todayWorkout,
+                    workoutSchedule,
                   },
                   error: null,
                 };
@@ -490,6 +501,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
               waterGoalMl: updated.water_goal_ml,
               hasActiveFast: prev.wellness?.data?.hasActiveFast ?? false,
               todayWorkout: prev.wellness?.data?.todayWorkout ?? null,
+              workoutSchedule: prev.wellness?.data?.workoutSchedule ?? null,
             },
           },
         };
@@ -503,19 +515,85 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
     }
   };
 
+  const handleCreateUrgency = async (payload: CreateUrgentTaskRequest) => {
+    const created = await createUrgentTaskApi(token, payload);
+    invalidateCachePrefix('focus:');
+    invalidateCachePrefix('dashboard:');
+    setSnapshot((prev) => {
+      if (!prev?.focus?.data) return prev;
+      const nextUrgencies = [created, ...prev.focus.data.urgencies];
+      const nextSnap: DashboardSnapshot = {
+        ...prev,
+        focus: {
+          error: null,
+          data: {
+            ...prev.focus.data,
+            urgencies: nextUrgencies,
+            pendingUrgencies: nextUrgencies.filter((u) => u.completed_at === null).length,
+          },
+        },
+      };
+      setCached(cacheKey, nextSnap);
+      return nextSnap;
+    });
+  };
+
+  const handleUpdateUrgency = async (
+    taskId: string,
+    payload: UpdateUrgentTaskRequest
+  ) => {
+    const updated = await updateUrgentTaskApi(token, taskId, payload);
+    invalidateCachePrefix('focus:');
+    invalidateCachePrefix('dashboard:');
+    setSnapshot((prev) => {
+      if (!prev?.focus?.data) return prev;
+      const nextUrgencies = prev.focus.data.urgencies.map((t) =>
+        t.id === taskId ? updated : t
+      );
+      const nextSnap: DashboardSnapshot = {
+        ...prev,
+        focus: {
+          error: null,
+          data: {
+            ...prev.focus.data,
+            urgencies: nextUrgencies,
+            pendingUrgencies: nextUrgencies.filter((u) => u.completed_at === null).length,
+          },
+        },
+      };
+      setCached(cacheKey, nextSnap);
+      return nextSnap;
+    });
+  };
+
+  const handleDeleteUrgency = async (taskId: string) => {
+    await deleteUrgentTaskApi(token, taskId);
+    invalidateCachePrefix('focus:');
+    invalidateCachePrefix('dashboard:');
+    setSnapshot((prev) => {
+      if (!prev?.focus?.data) return prev;
+      const nextUrgencies = prev.focus.data.urgencies.filter((t) => t.id !== taskId);
+      const nextSnap: DashboardSnapshot = {
+        ...prev,
+        focus: {
+          error: null,
+          data: {
+            ...prev.focus.data,
+            urgencies: nextUrgencies,
+            pendingUrgencies: nextUrgencies.filter((u) => u.completed_at === null).length,
+          },
+        },
+      };
+      setCached(cacheKey, nextSnap);
+      return nextSnap;
+    });
+  };
+
   const HabitsIcon = MODULE_THEMES.habits.icon;
   const FinanceIcon = MODULE_THEMES.finances.icon;
   const ShoppingIcon = MODULE_THEMES.shopping.icon;
-  const ReadingIcon = MODULE_THEMES.reading.icon;
   const MealsIcon = MODULE_THEMES.meals.icon;
   const PersonalIcon = MODULE_THEMES.personal.icon;
-
-  const hasFinanceActivity =
-    snapshot?.finances.data !== null &&
-    snapshot?.finances.data !== undefined &&
-    (snapshot.finances.data.income_cents > 0 ||
-      snapshot.finances.data.expense_cents > 0 ||
-      snapshot.finances.data.net_worth_cents !== 0);
 
   return (
     <div className="space-y-6">
@@ -546,29 +624,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         <>
           <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
 
-          <TodayActionHub
-            todayKey={todayKey}
-            habitsToday={snapshot.habits.data?.habitsToday ?? []}
-            completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
-            togglingHabitIds={togglingHabitIds}
-            onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
-            upcomingBills={snapshot.upcomingBills?.data ?? []}
-            payingBillIds={payingBillIds}
-            onMarkBillPaid={(billId) => void handleMarkBillPaidToday(billId)}
-            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
-            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
-            updatingWater={updatingWater}
-            hasActiveFast={snapshot.wellness?.data?.hasActiveFast ?? false}
-            todayWorkout={snapshot.wellness?.data?.todayWorkout ?? null}
-            onAddWater250={() => void handleAddWater250Today()}
-            todayMeals={snapshot.meals.data?.todayMeals ?? []}
-            currentBook={snapshot.reading.data?.currentBook ?? null}
-            onNavigate={onNavigate}
-          />
-
-          <RemindersCard token={token} onUnauthorized={onUnauthorized} />
-
-          {/* Compact KPI Strip */}
+          {/* Indicadores rápidos */}
           <section
             aria-label="Indicadores rápidos"
             className="grid grid-cols-2 gap-3 lg:grid-cols-4"
@@ -668,530 +724,67 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
             </button>
           </section>
 
-          {/* 6 Module Cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {/* 1. Hábitos */}
-            <section
-              className={`flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors duration-150 dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.habits.cardTopBorder} ${MODULE_THEMES.habits.cardHoverBorder}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.habits.iconPill}`}
-                    >
-                      <HabitsIcon
-                        className="h-4 w-4"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <h2 className="truncate text-base font-semibold tracking-tight">
-                      Hábitos
-                    </h2>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.habits.badge}`}
-                  >
-                    Hoje
-                  </span>
-                </div>
+          {/* Agenda e Tarefas (Calendário em destaque no Início) */}
+          <UrgentTasksCard
+            urgencies={snapshot.focus?.data?.urgencies ?? []}
+            workoutSchedule={snapshot.wellness?.data?.workoutSchedule ?? null}
+            initialViewMode="calendar"
+            onCreate={handleCreateUrgency}
+            onUpdate={handleUpdateUrgency}
+            onDelete={handleDeleteUrgency}
+          />
 
-                {snapshot.habits.error ? (
-                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                    <AlertCircle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{snapshot.habits.error}</span>
-                  </p>
-                ) : snapshot.habits.data && snapshot.habits.data.scheduledToday > 0 ? (
-                  <div className="mt-4">
-                    <ProgressBar
-                      completed={snapshot.habits.data.completedToday}
-                      total={snapshot.habits.data.scheduledToday}
-                      label="Concluídos hoje"
-                      barClassName={MODULE_THEMES.habits.progressBar}
-                    />
-                  </div>
-                ) : (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Nenhum hábito programado para hoje. Crie sua rotina para acompanhar
-                    sua consistência.
-                  </p>
-                )}
+          <TodayActionHub
+            todayKey={todayKey}
+            habitsToday={snapshot.habits.data?.habitsToday ?? []}
+            completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
+            togglingHabitIds={togglingHabitIds}
+            onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
+            upcomingBills={snapshot.upcomingBills?.data ?? []}
+            payingBillIds={payingBillIds}
+            onMarkBillPaid={(billId) => void handleMarkBillPaidToday(billId)}
+            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
+            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
+            updatingWater={updatingWater}
+            hasActiveFast={snapshot.wellness?.data?.hasActiveFast ?? false}
+            todayWorkout={snapshot.wellness?.data?.todayWorkout ?? null}
+            onAddWater250={() => void handleAddWater250Today()}
+            todayMeals={snapshot.meals.data?.todayMeals ?? []}
+            currentBook={snapshot.reading.data?.currentBook ?? null}
+            onNavigate={onNavigate}
+          />
 
-                {snapshot.focus?.data && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-400">
-                    <span>
-                      Foco:{' '}
-                      <strong className="tabular-nums text-slate-800 dark:text-slate-200">
-                        {snapshot.focus.data.focusMinutesToday}m
-                      </strong>
-                    </span>
-                    <span>•</span>
-                    <span>
-                      Urgências:{' '}
-                      <strong className="tabular-nums text-slate-800 dark:text-slate-200">
-                        {snapshot.focus.data.pendingUrgencies}
-                      </strong>
-                    </span>
-                    <span>•</span>
-                    <span>
-                      Check-in:{' '}
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {snapshot.focus.data.hasCheckinToday ? 'Feito' : 'Pendente'}
-                      </strong>
-                    </span>
-                  </div>
-                )}
-              </div>
+          <RemindersCard token={token} onUnauthorized={onUnauthorized} />
 
-              <button
-                type="button"
-                onClick={() => onNavigate('habits')}
-                className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <span>
-                  {snapshot.habits.data?.scheduledToday === 0
-                    ? 'Criar primeiro hábito'
-                    : 'Abrir Hábitos'}
-                </span>
-                <ArrowRight
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
+          {/* Frase do Dia compacta */}
+          {snapshot.personal.data && (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <span
                   aria-hidden="true"
-                />
-              </button>
-            </section>
-
-            {/* 2. Finanças */}
-            <section
-              className={`flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors duration-150 dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.finances.cardTopBorder} ${MODULE_THEMES.finances.cardHoverBorder}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.finances.iconPill}`}
-                    >
-                      <FinanceIcon
-                        className="h-4 w-4"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <h2 className="truncate text-base font-semibold tracking-tight">
-                      Finanças
-                    </h2>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.finances.badge}`}
-                  >
-                    {formatMonthPtBR(snapshot.finances.data?.month ?? currentMonth)}
-                  </span>
-                </div>
-
-                {snapshot.finances.error ? (
-                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                    <AlertCircle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{snapshot.finances.error}</span>
-                  </p>
-                ) : !hasFinanceActivity || !snapshot.finances.data ? (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Nenhuma transação registrada neste mês. Lance receitas e despesas para
-                    acompanhar seu saldo.
-                  </p>
-                ) : (
-                  <>
-                    <dl className="mt-4 space-y-1.5 text-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-xs text-slate-500 dark:text-slate-400">
-                          Receitas
-                        </dt>
-                        <dd className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                          {formatCentsBRL(snapshot.finances.data.income_cents)}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-xs text-slate-500 dark:text-slate-400">
-                          Gastos
-                        </dt>
-                        <dd className="font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-                          {formatCentsBRL(snapshot.finances.data.expense_cents)}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1.5 dark:border-slate-800">
-                        <dt className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                          Saldo
-                        </dt>
-                        <dd
-                          className={`font-semibold tabular-nums ${
-                            snapshot.finances.data.balance_cents >= 0
-                              ? 'text-sky-600 dark:text-sky-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {formatCentsBRL(snapshot.finances.data.balance_cents)}
-                        </dd>
-                      </div>
-                      {snapshot.finances.data.score.value !== null && (
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-xs text-slate-500 dark:text-slate-400">
-                            Score do mês
-                          </dt>
-                          <dd className="text-xs font-semibold tabular-nums text-sky-600 dark:text-sky-400">
-                            {snapshot.finances.data.score.value}/100
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                    {snapshot.finances.data.alerts.length > 0 && (
-                      <p className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">
-                        {snapshot.finances.data.alerts.length}{' '}
-                        {snapshot.finances.data.alerts.length === 1
-                          ? 'alerta ativo'
-                          : 'alertas ativos'}
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('finances')}
-                className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <span>
-                  {!hasFinanceActivity ? 'Registrar transação' : 'Abrir Finanças'}
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.personal.iconPill}`}
+                >
+                  <PersonalIcon className="h-4 w-4" strokeWidth={1.75} />
                 </span>
-                <ArrowRight
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </button>
-            </section>
-
-            {/* 3. Compras */}
-            <section
-              className={`flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors duration-150 dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.shopping.cardTopBorder} ${MODULE_THEMES.shopping.cardHoverBorder}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.shopping.iconPill}`}
-                    >
-                      <ShoppingIcon
-                        className="h-4 w-4"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <h2 className="truncate text-base font-semibold tracking-tight">
-                      Compras
-                    </h2>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.shopping.badge}`}
-                  >
-                    {snapshot.shopping.data?.listTitle ?? 'Mercado'}
-                  </span>
+                <div className="min-w-0">
+                  <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                    "{snapshot.personal.data.text}"
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    — {snapshot.personal.data.title}
+                  </p>
                 </div>
-
-                {snapshot.shopping.error ? (
-                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                    <AlertCircle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{snapshot.shopping.error}</span>
-                  </p>
-                ) : snapshot.shopping.data && snapshot.shopping.data.totalItems > 0 ? (
-                  <div className="mt-4">
-                    <ProgressBar
-                      completed={snapshot.shopping.data.checkedItems}
-                      total={snapshot.shopping.data.totalItems}
-                      label="Itens no carrinho"
-                      barClassName={MODULE_THEMES.shopping.progressBar}
-                    />
-                  </div>
-                ) : (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Sua lista de compras está vazia. Adicione itens por categoria para
-                    organizar ida ao mercado.
-                  </p>
-                )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('shopping')}
-                className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <span>
-                  {snapshot.shopping.data?.totalItems === 0
-                    ? 'Montar lista de compras'
-                    : 'Abrir Compras'}
-                </span>
-                <ArrowRight
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </button>
-            </section>
-
-            {/* 4. Leitura */}
-            <section
-              className={`flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors duration-150 dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.reading.cardTopBorder} ${MODULE_THEMES.reading.cardHoverBorder}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.reading.iconPill}`}
-                    >
-                      <ReadingIcon
-                        className="h-4 w-4"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <h2 className="truncate text-base font-semibold tracking-tight">
-                      Mídia &amp; Lazer
-                    </h2>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.reading.badge}`}
-                  >
-                    Biblioteca
-                  </span>
-                </div>
-
-                {snapshot.reading.error ? (
-                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                    <AlertCircle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{snapshot.reading.error}</span>
-                  </p>
-                ) : snapshot.reading.data?.currentBook ? (
-                  <div className="mt-3 space-y-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {snapshot.reading.data.currentBook.title}
-                      </p>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {snapshot.reading.data.currentBook.author}
-                      </p>
-                    </div>
-                    <ProgressBar
-                      completed={snapshot.reading.data.currentBook.current_page}
-                      total={snapshot.reading.data.currentBook.total_pages}
-                      label="Páginas lidas"
-                      barClassName={MODULE_THEMES.reading.progressBar}
-                    />
-                  </div>
-                ) : (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Nenhum livro em andamento. Cadastre sua leitura atual para acompanhar
-                    ritmo e citações.
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('reading')}
-                className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <span>
-                  {!snapshot.reading.data?.currentBook
-                    ? 'Adicionar livro'
-                    : 'Abrir Mídia & Lazer'}
-                </span>
-                <ArrowRight
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </button>
-            </section>
-
-            {/* 5. Alimentação */}
-            <section
-              className={`flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors duration-150 dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.meals.cardTopBorder} ${MODULE_THEMES.meals.cardHoverBorder}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.meals.iconPill}`}
-                    >
-                      <MealsIcon
-                        className="h-4 w-4"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <h2 className="truncate text-base font-semibold tracking-tight">
-                      Saúde
-                    </h2>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.meals.badge}`}
-                  >
-                    Bem-estar
-                  </span>
-                </div>
-
-                {snapshot.meals.error ? (
-                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                    <AlertCircle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{snapshot.meals.error}</span>
-                  </p>
-                ) : snapshot.meals.data && snapshot.meals.data.todayMeals.length > 0 ? (
-                  <ul className="mt-3 space-y-1.5 text-xs">
-                    {snapshot.meals.data.todayMeals.slice(0, 3).map((meal) => {
-                      const slotLabel =
-                        MEAL_SLOTS.find((s) => s.slot === meal.meal_slot)?.label ??
-                        meal.meal_slot;
-                      return (
-                        <li
-                          key={meal.id}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">
-                            {slotLabel}
-                          </span>
-                          <span className="truncate text-slate-800 dark:text-slate-200">
-                            {meal.title}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Nenhuma refeição definida para hoje. Planeje seu cardápio semanal por
-                    horário.
-                  </p>
-                )}
-
-                {snapshot.wellness?.data && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-400">
-                    <span>
-                      Água:{' '}
-                      <strong className="tabular-nums text-slate-800 dark:text-slate-200">
-                        {snapshot.wellness.data.waterMl}/
-                        {snapshot.wellness.data.waterGoalMl} ml
-                      </strong>
-                    </span>
-                    <span>•</span>
-                    <span>
-                      Jejum:{' '}
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {snapshot.wellness.data.hasActiveFast ? 'Ativo' : 'Inativo'}
-                      </strong>
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('meals')}
-                className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <span>
-                  {snapshot.meals.data?.todayMeals.length === 0
-                    ? 'Montar cardápio'
-                    : 'Abrir Saúde'}
-                </span>
-                <ArrowRight
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </button>
-            </section>
-
-            {/* 6. Pessoal / Frase do Dia */}
-            <section
-              className={`flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors duration-150 dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.personal.cardTopBorder} ${MODULE_THEMES.personal.cardHoverBorder}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.personal.iconPill}`}
-                    >
-                      <PersonalIcon
-                        className="h-4 w-4"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <h2 className="truncate text-base font-semibold tracking-tight">
-                      Frase do Dia
-                    </h2>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${MODULE_THEMES.personal.badge}`}
-                  >
-                    Pessoal
-                  </span>
-                </div>
-
-                {snapshot.personal.error ? (
-                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                    <AlertCircle
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{snapshot.personal.error}</span>
-                  </p>
-                ) : snapshot.personal.data ? (
-                  <div className="mt-3 space-y-1.5">
-                    <p className="line-clamp-3 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-                      "{snapshot.personal.data.text}"
-                    </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      — {snapshot.personal.data.title}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Registre suas motivações e afirmações para personalizar sua frase
-                    diária.
-                  </p>
-                )}
-              </div>
-
               <button
                 type="button"
                 onClick={() => onNavigate('personal')}
-                className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                <span>Abrir Pessoal</span>
-                <ArrowRight
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
+                <span>Pessoal</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
             </section>
-          </div>
+          )}
         </>
       ) : null}
     </div>
