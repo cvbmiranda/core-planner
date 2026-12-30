@@ -605,7 +605,7 @@ export function AgendaCalendarCard({
             type="button"
             onClick={(e) => openCreateModal({ date: selectedDay }, e.currentTarget)}
             aria-label="Novo evento ou tarefa"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-white shadow-xs transition-colors hover:bg-rose-600"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs transition-colors hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400"
           >
             <Plus className="h-4 w-4" strokeWidth={2.25} />
           </button>
@@ -653,7 +653,7 @@ export function AgendaCalendarCard({
                     <span
                       className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
                         isToday
-                          ? 'bg-rose-500 text-white'
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-500'
                           : 'text-slate-700 group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white'
                       }`}
                     >
@@ -709,11 +709,11 @@ export function AgendaCalendarCard({
                     <span
                       className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold tabular-nums transition-colors ${
                         isSelected && isToday
-                          ? 'bg-rose-500 text-white'
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-500'
                           : isSelected
                             ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                             : isToday
-                              ? 'text-rose-600 dark:text-rose-400'
+                              ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
@@ -819,7 +819,7 @@ export function AgendaCalendarCard({
                   <span
                     className={`w-11 shrink-0 pt-0.5 text-right text-[11px] font-medium tabular-nums ${
                       isCurrentHour
-                        ? 'font-bold text-rose-500'
+                        ? 'font-bold text-emerald-600 dark:text-emerald-400'
                         : 'text-slate-400 dark:text-slate-500'
                     }`}
                   >
@@ -832,8 +832,8 @@ export function AgendaCalendarCard({
                         aria-hidden="true"
                         className="pointer-events-none absolute -top-1.5 right-0 left-0 flex items-center"
                       >
-                        <span className="h-2 w-2 -translate-x-1 rounded-full bg-rose-500" />
-                        <span className="h-[1.5px] flex-1 bg-rose-500/80" />
+                        <span className="h-2 w-2 -translate-x-1 rounded-full bg-emerald-500" />
+                        <span className="h-[1.5px] flex-1 bg-emerald-500/80" />
                       </div>
                     )}
 
@@ -972,7 +972,7 @@ export function AgendaCalendarCard({
                 form="agenda-create-form"
                 disabled={saving}
                 aria-label="Salvar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-white hover:bg-rose-600 disabled:opacity-50"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 <Check className="h-4 w-4" strokeWidth={2.25} />
               </button>
@@ -1005,7 +1005,7 @@ export function AgendaCalendarCard({
                       ? 'Título do evento ou lembrete'
                       : 'Título da tarefa'
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
 
@@ -1083,7 +1083,7 @@ export function AgendaCalendarCard({
                       value={eventNotes}
                       onChange={(e) => setEventNotes(e.target.value)}
                       placeholder="Localização, link ou observação (opcional)"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3 pl-9 text-xs text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3 pl-9 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
                 </>
@@ -1132,7 +1132,7 @@ export function AgendaCalendarCard({
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full rounded-xl bg-rose-500 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-600 disabled:opacity-50"
+                className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-400"
               >
                 {saving
                   ? 'Salvando...'
