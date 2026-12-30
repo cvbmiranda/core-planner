@@ -9,6 +9,7 @@ import type {
   SpiritualityEntry,
   SpiritualitySettings,
   SpiritualityTradition,
+  UpdateLanguageProfileRequest,
   UpdateSpiritualitySettingsRequest,
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
@@ -141,6 +142,50 @@ export async function deleteLanguageProfileForUser(
     [profileId, userId]
   );
   return result.rowCount === 1;
+}
+
+export async function updateLanguageProfileForUser(
+  profileId: string,
+  userId: string,
+  input: UpdateLanguageProfileRequest
+): Promise<LanguageProfile | null> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+
+  if (input.language_name !== undefined) {
+    values.push(input.language_name.trim());
+    sets.push(`language_name = $${values.length}`);
+  }
+  if (input.level !== undefined) {
+    values.push(input.level.trim());
+    sets.push(`level = $${values.length}`);
+  }
+  if (input.daily_goal_minutes !== undefined) {
+    values.push(input.daily_goal_minutes);
+    sets.push(`daily_goal_minutes = $${values.length}`);
+  }
+
+  if (sets.length === 0) {
+    const existing = await pool.query<LanguageProfileRow>(
+      `SELECT id, user_id, language_name, level, daily_goal_minutes, active, created_at, updated_at
+       FROM language_profiles
+       WHERE id = $1 AND user_id = $2`,
+      [profileId, userId]
+    );
+    return existing.rows[0] ? toLanguageProfile(existing.rows[0]) : null;
+  }
+
+  sets.push('updated_at = NOW()');
+  values.push(profileId, userId);
+
+  const result = await pool.query<LanguageProfileRow>(
+    `UPDATE language_profiles
+     SET ${sets.join(', ')}
+     WHERE id = $${values.length - 1} AND user_id = $${values.length}
+     RETURNING id, user_id, language_name, level, daily_goal_minutes, active, created_at, updated_at`,
+    values
+  );
+  return result.rows[0] ? toLanguageProfile(result.rows[0]) : null;
 }
 
 export async function findLanguageEntriesByUser(

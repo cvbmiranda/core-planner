@@ -7,6 +7,9 @@ import type {
   SpiritualityDailyPassage,
   SpiritualityEntry,
   SpiritualitySettings,
+  TranslateLanguageRequest,
+  TranslateLanguageResponse,
+  UpdateLanguageProfileRequest,
   UpdateSpiritualitySettingsRequest,
 } from '@core-planner/shared-types';
 import { apiRequest } from '../../shared/api/http';
@@ -37,6 +40,33 @@ export async function deleteLanguageProfileApi(
   await apiRequest<void>(`/languages/profiles/${profileId}`, {
     method: 'DELETE',
     token,
+  });
+}
+
+export async function updateLanguageProfileApi(
+  token: string,
+  profileId: string,
+  input: UpdateLanguageProfileRequest
+): Promise<LanguageProfile> {
+  const data = await apiRequest<{ profile: LanguageProfile }>(
+    `/languages/profiles/${profileId}`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
+  return data.profile;
+}
+
+export async function translateLanguageApi(
+  token: string,
+  input: TranslateLanguageRequest
+): Promise<TranslateLanguageResponse> {
+  return apiRequest<TranslateLanguageResponse>('/languages/translate', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
   });
 }
 

@@ -14,8 +14,10 @@ import {
   findSpiritualityEntriesByUser,
   getDailyPassageForDate,
   getSpiritualitySettingsForUser,
+  updateLanguageProfileForUser,
   upsertSpiritualitySettingsForUser,
 } from './lifestyle.repository.js';
+import { translateText } from './translate.service.js';
 
 const uuidSchema = z.string().uuid('ID inválido.');
 
@@ -23,6 +25,22 @@ const createProfileSchema = z.object({
   language_name: z.string().trim().min(1, 'Idioma é obrigatório.').max(60),
   level: z.string().trim().min(1).max(20).optional(),
   daily_goal_minutes: z.number().int().min(5).max(600).optional(),
+});
+
+const updateProfileSchema = z.object({
+  language_name: z.string().trim().min(1).max(60).optional(),
+  level: z.string().trim().min(1).max(20).optional(),
+  daily_goal_minutes: z.number().int().min(5).max(600).optional(),
+});
+
+const translateSchema = z.object({
+  text: z
+    .string({ required_error: 'Informe o texto para traduzir.' })
+    .trim()
+    .min(1, 'Informe o texto para traduzir.')
+    .max(500, 'Texto deve ter no máximo 500 caracteres.'),
+  source_lang: z.string().trim().min(2).max(10),
+  target_lang: z.string().trim().min(2).max(10),
 });
 
 const createEntrySchema = z.object({
@@ -89,6 +107,68 @@ export async function lifestyleRoutes(app: FastifyInstance): Promise<void> {
       }
       const profile = await createLanguageProfileForUser(request.userId, parsed.data);
       return reply.code(201).send({ profile });
+    }
+  );
+
+  app.patch(
+    '/languages/profiles/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply
+          .code(400)
+          .send({ error: 'ValidationError', message: 'ID inválido.' });
+      }
+      const parsed = updateProfileSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de idioma inválidos.',
+        });
+      }
+      const profile = await updateLanguageProfileForUser(
+        idParsed.data,
+        request.userId,
+        parsed.data
+      );
+      if (!profile) {
+        return reply
+          .code(404)
+          .send({ error: 'NotFound', message: 'Idioma não encontrado.' });
+      }
+      return reply.code(200).send({ profile });
+    }
+  );
+
+  app.post(
+    '/languages/translate',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = translateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: parsed.error.issues[0]?.message ?? 'Dados de tradução inválidos.',
+        });
+      }
+      try {
+        const result = await translateText(
+          parsed.data.text,
+          parsed.data.source_lang,
+          parsed.data.target_lang
+        );
+        return reply.code(200).send(result);
+      } catch (error: unknown) {
+        return reply.code(502).send({
+          error: 'TranslationUnavailable',
+          message:
+            error instanceof Error
+              ? error.message
+              : 'Não foi possível traduzir no momento.',
+        });
+      }
     }
   );
 

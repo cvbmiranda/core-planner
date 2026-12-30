@@ -17,6 +17,25 @@ export interface CreateLanguageProfileRequest {
   daily_goal_minutes?: number;
 }
 
+export interface UpdateLanguageProfileRequest {
+  language_name?: string;
+  level?: string;
+  daily_goal_minutes?: number;
+}
+
+export interface TranslateLanguageRequest {
+  text: string;
+  source_lang: string;
+  target_lang: string;
+}
+
+export interface TranslateLanguageResponse {
+  translated_text: string;
+  source_lang: string;
+  target_lang: string;
+  matches: Array<{ source: string; target: string }>;
+}
+
 export interface LanguageEntry {
   id: string;
   user_id: string;
