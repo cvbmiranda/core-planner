@@ -1,4 +1,7 @@
 import type {
+  BodyMetricLog,
+  BodyProfile,
+  CreateBodyMetricLogRequest,
   CreateMedicationItemRequest,
   CreateWorkoutLogRequest,
   DailyHealthLog,
@@ -8,6 +11,7 @@ import type {
   MedicationLog,
   StartFastingSessionRequest,
   UpdateMedicationItemRequest,
+  UpsertBodyProfileRequest,
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   UpsertWorkoutScheduleRequest,
@@ -266,4 +270,46 @@ export async function upsertWorkoutScheduleApi(
     }
   );
   return data.schedule;
+}
+
+export async function fetchBodyOverview(
+  token: string
+): Promise<{ profile: BodyProfile; logs: BodyMetricLog[] }> {
+  return apiRequest<{ profile: BodyProfile; logs: BodyMetricLog[] }>('/wellness/body', {
+    token,
+  });
+}
+
+export async function upsertBodyProfileApi(
+  token: string,
+  input: UpsertBodyProfileRequest
+): Promise<BodyProfile> {
+  const data = await apiRequest<{ profile: BodyProfile }>('/wellness/body/profile', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.profile;
+}
+
+export async function createBodyMetricLogApi(
+  token: string,
+  input: CreateBodyMetricLogRequest
+): Promise<BodyMetricLog> {
+  const data = await apiRequest<{ log: BodyMetricLog }>('/wellness/body/logs', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(input),
+  });
+  return data.log;
+}
+
+export async function deleteBodyMetricLogApi(
+  token: string,
+  logId: string
+): Promise<void> {
+  await apiRequest<void>(`/wellness/body/logs/${logId}`, {
+    method: 'DELETE',
+    token,
+  });
 }

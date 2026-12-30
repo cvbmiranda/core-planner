@@ -123,3 +123,48 @@ export interface UpsertWorkoutScheduleRequest {
   linked_habit_id?: string | null;
   habit_title?: string;
 }
+
+export type BodyGoalType = 'lose' | 'gain' | 'maintain';
+export type BodyFrameType = 'masculine' | 'feminine' | 'neutral';
+
+export interface BodyProfile {
+  user_id: string;
+  height_cm: number | null;
+  target_weight_kg: number | null;
+  goal_type: BodyGoalType;
+  body_frame: BodyFrameType;
+  updated_at: string;
+}
+
+export interface UpsertBodyProfileRequest {
+  height_cm?: number | null;
+  target_weight_kg?: number | null;
+  goal_type?: BodyGoalType;
+  body_frame?: BodyFrameType;
+}
+
+export interface BodyMetricLog {
+  id: string;
+  user_id: string;
+  /** YYYY-MM-DD */
+  recorded_date: string;
+  weight_kg: number;
+  body_fat_pct: number | null;
+  waist_cm: number | null;
+  chest_cm: number | null;
+  arm_cm: number | null;
+  photo_url: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface CreateBodyMetricLogRequest {
+  recorded_date: string;
+  weight_kg: number;
+  body_fat_pct?: number | null;
+  waist_cm?: number | null;
+  chest_cm?: number | null;
+  arm_cm?: number | null;
+  photo_url?: string | null;
+  notes?: string | null;
+}

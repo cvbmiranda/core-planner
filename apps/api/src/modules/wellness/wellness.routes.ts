@@ -2,12 +2,15 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, requireCsrfHeader } from '../auth/auth.middleware.js';
 import {
+  createBodyMetricLog,
   createMedication,
   createWorkout,
+  deleteBodyMetricLog,
   deleteFastingSession,
   deleteMedication,
   deleteWorkout,
   endFastingSession,
+  getBodyOverview,
   getWaterLog,
   getWorkoutSchedule,
   listFastingSessions,
@@ -17,6 +20,7 @@ import {
   startFastingSession,
   updateMedication,
   updateWorkout,
+  upsertBodyProfile,
   upsertMedicationLog,
   upsertSleepLog,
   upsertWaterLog,
@@ -188,6 +192,32 @@ const upsertWorkoutScheduleSchema = z.object({
   sync_habit: z.boolean().optional(),
   linked_habit_id: z.string().uuid('ID de hábito inválido.').nullable().optional(),
   habit_title: z.string().trim().min(1).max(80).optional(),
+});
+
+const bodyPhotoDataUrlSchema = z
+  .string()
+  .max(200_000, 'Foto excede o limite permitido.')
+  .regex(
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/,
+    'Formato de imagem inválido. Envie PNG, JPEG ou WebP.'
+  );
+
+const upsertBodyProfileSchema = z.object({
+  height_cm: z.number().int().min(80).max(250).nullable().optional(),
+  target_weight_kg: z.number().min(25).max(350).nullable().optional(),
+  goal_type: z.enum(['lose', 'gain', 'maintain']).optional(),
+  body_frame: z.enum(['masculine', 'feminine', 'neutral']).optional(),
+});
+
+const createBodyLogSchema = z.object({
+  recorded_date: z.string().trim().min(1, 'Data é obrigatória.'),
+  weight_kg: z.number().min(25, 'Peso mínimo 25 kg.').max(350, 'Peso máximo 350 kg.'),
+  body_fat_pct: z.number().min(2).max(70).nullable().optional(),
+  waist_cm: z.number().min(30).max(250).nullable().optional(),
+  chest_cm: z.number().min(40).max(250).nullable().optional(),
+  arm_cm: z.number().min(15).max(90).nullable().optional(),
+  photo_url: bodyPhotoDataUrlSchema.nullable().optional(),
+  notes: z.string().trim().max(400).nullable().optional(),
 });
 
 export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
@@ -677,6 +707,83 @@ export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
       try {
         const schedule = await upsertWorkoutSchedule(request.userId, parsed.data);
         return reply.code(200).send({ schedule });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  // Body metrics & evolution
+  app.get('/wellness/body', { preHandler: [authenticate] }, async (request, reply) => {
+    const overview = await getBodyOverview(request.userId);
+    return reply.code(200).send(overview);
+  });
+
+  app.put(
+    '/wellness/body/profile',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = upsertBodyProfileSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message:
+            parsed.error.issues[0]?.message ?? 'Dados do perfil corporal inválidos.',
+        });
+      }
+      const profile = await upsertBodyProfile(request.userId, parsed.data);
+      return reply.code(200).send({ profile });
+    }
+  );
+
+  app.post(
+    '/wellness/body/logs',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const parsed = createBodyLogSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message:
+            parsed.error.issues[0]?.message ?? 'Dados de registro corporal inválidos.',
+        });
+      }
+      try {
+        const log = await createBodyMetricLog(request.userId, parsed.data);
+        return reply.code(201).send({ log });
+      } catch (error: unknown) {
+        if (error instanceof WellnessError) {
+          return reply.code(error.statusCode).send({
+            error: error.name,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.delete(
+    '/wellness/body/logs/:id',
+    { preHandler: [requireCsrfHeader, authenticate] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const idParsed = uuidSchema.safeParse(id);
+      if (!idParsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'ID de registro inválido.',
+        });
+      }
+      try {
+        await deleteBodyMetricLog(idParsed.data, request.userId);
+        return reply.code(204).send();
       } catch (error: unknown) {
         if (error instanceof WellnessError) {
           return reply.code(error.statusCode).send({

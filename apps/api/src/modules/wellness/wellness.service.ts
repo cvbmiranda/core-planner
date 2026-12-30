@@ -1,4 +1,7 @@
 import type {
+  BodyMetricLog,
+  BodyProfile,
+  CreateBodyMetricLogRequest,
   CreateMedicationItemRequest,
   CreateWorkoutLogRequest,
   DailyHealthLog,
@@ -8,6 +11,7 @@ import type {
   MedicationLog,
   StartFastingSessionRequest,
   UpdateMedicationItemRequest,
+  UpsertBodyProfileRequest,
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   UpsertWorkoutScheduleRequest,
@@ -21,13 +25,17 @@ import {
 } from '../habits/habits.repository.js';
 import { isValidCalendarDate } from '../habits/habits.service.js';
 import {
+  createBodyMetricLogForUser,
   createFastingSessionForUser,
   createMedicationItemForUser,
   createWorkoutForUser,
+  deleteBodyMetricLogForUser,
   deleteFastingSessionForUser,
   deleteMedicationItemForUser,
   deleteWorkoutForUser,
   endFastingSessionForUser,
+  findBodyMetricLogsByUser,
+  findBodyProfileByUser,
   findFastingSessionByIdForUser,
   findFastingSessionsByUser,
   findMedicationItemsByUser,
@@ -38,6 +46,7 @@ import {
   findWorkoutsByUser,
   updateMedicationItemForUser,
   updateWorkoutForUser,
+  upsertBodyProfileForUser,
   upsertMedicationLogForUser,
   upsertSleepLogForUser,
   upsertWaterLogForUser,
@@ -374,4 +383,49 @@ export async function upsertWorkoutSchedule(
     linked_habit_id: linkedHabitId,
     sync_habit: syncHabit,
   });
+}
+
+export async function getBodyOverview(
+  userId: string
+): Promise<{ profile: BodyProfile; logs: BodyMetricLog[] }> {
+  const [existing, logs] = await Promise.all([
+    findBodyProfileByUser(userId),
+    findBodyMetricLogsByUser(userId),
+  ]);
+  const profile: BodyProfile = existing ?? {
+    user_id: userId,
+    height_cm: null,
+    target_weight_kg: null,
+    goal_type: 'maintain',
+    body_frame: 'neutral',
+    updated_at: new Date(0).toISOString(),
+  };
+  return { profile, logs };
+}
+
+export async function upsertBodyProfile(
+  userId: string,
+  input: UpsertBodyProfileRequest
+): Promise<BodyProfile> {
+  return upsertBodyProfileForUser(userId, input);
+}
+
+export async function createBodyMetricLog(
+  userId: string,
+  input: CreateBodyMetricLogRequest
+): Promise<BodyMetricLog> {
+  if (!isValidCalendarDate(input.recorded_date)) {
+    throw new WellnessError(400, 'Data do registro inválida. Use YYYY-MM-DD.');
+  }
+  return createBodyMetricLogForUser(userId, {
+    ...input,
+    notes: input.notes ? input.notes.trim() || null : null,
+  });
+}
+
+export async function deleteBodyMetricLog(logId: string, userId: string): Promise<void> {
+  const deleted = await deleteBodyMetricLogForUser(logId, userId);
+  if (!deleted) {
+    throw new WellnessError(404, 'Registro corporal não encontrado.');
+  }
 }

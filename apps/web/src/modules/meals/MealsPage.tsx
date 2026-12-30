@@ -7,6 +7,7 @@ import {
   Dumbbell,
   FileUp,
   Plus,
+  Scale,
   Sparkles,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getDayOfWeekFromKey, getLocalTodayKey, WEEKDAYS } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
 import { applyStarterTemplateApi } from '../templates/templates.api';
+import { BodyProgressPanel } from '../wellness/BodyProgressPanel';
 import { FastingHydrationPanel } from '../wellness/FastingHydrationPanel';
 import { PdfPlanImporterModal } from '../wellness/PdfPlanImporterModal';
 import { WorkoutMedsPanel } from '../wellness/WorkoutMedsPanel';
@@ -39,9 +41,9 @@ interface MealsPageProps {
 const TOTAL_WEEKLY_SLOTS = WEEKDAYS.length * MEAL_SLOTS.length;
 
 export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'menu' | 'fasting' | 'workout'>(
-    'menu'
-  );
+  const [activeSubTab, setActiveSubTab] = useState<
+    'menu' | 'fasting' | 'workout' | 'body'
+  >('menu');
   const todayDayIndex = getDayOfWeekFromKey(getLocalTodayKey());
   const initialMeals = getCached<MealEntry[]>('meals:weekly');
   const [meals, setMeals] = useState<MealEntry[]>(() => initialMeals ?? []);
@@ -370,6 +372,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
             ['menu', 'Cardápio', UtensilsCrossed],
             ['fasting', 'Água & Sono', Droplets],
             ['workout', 'Treino & Remédios', Dumbbell],
+            ['body', 'Corpo & Evolução', Scale],
           ] as const
         ).map(([key, label, TabIcon]) => (
           <button
@@ -394,6 +397,8 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
         <FastingHydrationPanel token={token} onUnauthorized={onUnauthorized} />
       ) : activeSubTab === 'workout' ? (
         <WorkoutMedsPanel token={token} onUnauthorized={onUnauthorized} />
+      ) : activeSubTab === 'body' ? (
+        <BodyProgressPanel token={token} onUnauthorized={onUnauthorized} />
       ) : (
         <>
           {error && (

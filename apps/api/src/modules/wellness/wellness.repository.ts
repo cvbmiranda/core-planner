@@ -1,4 +1,9 @@
 import type {
+  BodyFrameType,
+  BodyGoalType,
+  BodyMetricLog,
+  BodyProfile,
+  CreateBodyMetricLogRequest,
   CreateMedicationItemRequest,
   CreateWorkoutLogRequest,
   DailyHealthLog,
@@ -7,6 +12,7 @@ import type {
   MedicationLog,
   StartFastingSessionRequest,
   UpdateMedicationItemRequest,
+  UpsertBodyProfileRequest,
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   WorkoutLog,
@@ -609,4 +615,142 @@ export async function upsertWorkoutScheduleForUser(
     ]
   );
   return toWorkoutSchedule(result.rows[0]);
+}
+
+// Body profile & metrics
+interface BodyProfileRow {
+  user_id: string;
+  height_cm: number | null;
+  target_weight_kg: string | number | null;
+  goal_type: BodyGoalType;
+  body_frame: BodyFrameType;
+  updated_at: Date;
+}
+
+interface BodyMetricLogRow {
+  id: string;
+  user_id: string;
+  recorded_date: string;
+  weight_kg: string | number;
+  body_fat_pct: string | number | null;
+  waist_cm: string | number | null;
+  chest_cm: string | number | null;
+  arm_cm: string | number | null;
+  photo_url: string | null;
+  notes: string | null;
+  created_at: Date;
+}
+
+function toBodyProfile(row: BodyProfileRow): BodyProfile {
+  return {
+    user_id: row.user_id,
+    height_cm: row.height_cm !== null ? Number(row.height_cm) : null,
+    target_weight_kg: row.target_weight_kg !== null ? Number(row.target_weight_kg) : null,
+    goal_type: row.goal_type,
+    body_frame: row.body_frame,
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toBodyMetricLog(row: BodyMetricLogRow): BodyMetricLog {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    recorded_date: row.recorded_date,
+    weight_kg: Number(row.weight_kg),
+    body_fat_pct: row.body_fat_pct !== null ? Number(row.body_fat_pct) : null,
+    waist_cm: row.waist_cm !== null ? Number(row.waist_cm) : null,
+    chest_cm: row.chest_cm !== null ? Number(row.chest_cm) : null,
+    arm_cm: row.arm_cm !== null ? Number(row.arm_cm) : null,
+    photo_url: row.photo_url,
+    notes: row.notes,
+    created_at: row.created_at.toISOString(),
+  };
+}
+
+export async function findBodyProfileByUser(userId: string): Promise<BodyProfile | null> {
+  const result = await pool.query<BodyProfileRow>(
+    `SELECT user_id, height_cm, target_weight_kg, goal_type, body_frame, updated_at
+     FROM body_profiles
+     WHERE user_id = $1`,
+    [userId]
+  );
+  return result.rows[0] ? toBodyProfile(result.rows[0]) : null;
+}
+
+export async function upsertBodyProfileForUser(
+  userId: string,
+  input: UpsertBodyProfileRequest
+): Promise<BodyProfile> {
+  const result = await pool.query<BodyProfileRow>(
+    `INSERT INTO body_profiles (user_id, height_cm, target_weight_kg, goal_type, body_frame)
+     VALUES ($1, $2, $3, COALESCE($4, 'maintain'), COALESCE($5, 'neutral'))
+     ON CONFLICT (user_id)
+     DO UPDATE SET
+       height_cm = COALESCE($2, body_profiles.height_cm),
+       target_weight_kg = COALESCE($3, body_profiles.target_weight_kg),
+       goal_type = COALESCE($4, body_profiles.goal_type),
+       body_frame = COALESCE($5, body_profiles.body_frame),
+       updated_at = NOW()
+     RETURNING user_id, height_cm, target_weight_kg, goal_type, body_frame, updated_at`,
+    [
+      userId,
+      input.height_cm ?? null,
+      input.target_weight_kg ?? null,
+      input.goal_type ?? null,
+      input.body_frame ?? null,
+    ]
+  );
+  return toBodyProfile(result.rows[0]);
+}
+
+export async function findBodyMetricLogsByUser(userId: string): Promise<BodyMetricLog[]> {
+  const result = await pool.query<BodyMetricLogRow>(
+    `SELECT id, user_id,
+            TO_CHAR(recorded_date, 'YYYY-MM-DD') AS recorded_date,
+            weight_kg, body_fat_pct, waist_cm, chest_cm, arm_cm, photo_url, notes, created_at
+     FROM body_metric_logs
+     WHERE user_id = $1
+     ORDER BY recorded_date DESC, created_at DESC`,
+    [userId]
+  );
+  return result.rows.map(toBodyMetricLog);
+}
+
+export async function createBodyMetricLogForUser(
+  userId: string,
+  input: CreateBodyMetricLogRequest
+): Promise<BodyMetricLog> {
+  const result = await pool.query<BodyMetricLogRow>(
+    `INSERT INTO body_metric_logs (
+       user_id, recorded_date, weight_kg, body_fat_pct, waist_cm, chest_cm, arm_cm, photo_url, notes
+     )
+     VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING id, user_id,
+               TO_CHAR(recorded_date, 'YYYY-MM-DD') AS recorded_date,
+               weight_kg, body_fat_pct, waist_cm, chest_cm, arm_cm, photo_url, notes, created_at`,
+    [
+      userId,
+      input.recorded_date,
+      input.weight_kg,
+      input.body_fat_pct ?? null,
+      input.waist_cm ?? null,
+      input.chest_cm ?? null,
+      input.arm_cm ?? null,
+      input.photo_url ?? null,
+      input.notes ?? null,
+    ]
+  );
+  return toBodyMetricLog(result.rows[0]);
+}
+
+export async function deleteBodyMetricLogForUser(
+  logId: string,
+  userId: string
+): Promise<boolean> {
+  const result = await pool.query<{ id: string }>(
+    `DELETE FROM body_metric_logs WHERE id = $1 AND user_id = $2 RETURNING id`,
+    [logId, userId]
+  );
+  return result.rowCount === 1;
 }
