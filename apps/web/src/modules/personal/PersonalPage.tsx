@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { BookHeart, Languages, Plus, Quote, Sparkles } from 'lucide-react';
+import { BookHeart, Languages, Plus, Quote, Search, Sparkles } from 'lucide-react';
 import type {
   CreatePersonalNoteRequest,
   PersonalNote,
@@ -26,6 +26,68 @@ import {
 } from './personal.api';
 import { BreathingCard } from './BreathingCard';
 import { PERSONAL_KINDS, PersonalNoteForm } from './PersonalNoteForm';
+
+const QUICK_PROMPTS_BY_KIND: Record<
+  PersonalNoteKind,
+  ReadonlyArray<{ title: string; content: string }>
+> = {
+  motivation: [
+    {
+      title: 'Constância diária',
+      content: 'Pequenos passos feitos todos os dias superam grandes planos adiados.',
+    },
+    {
+      title: 'Saúde em primeiro lugar',
+      content:
+        'Cuidar do corpo e da mente hoje garante energia para tudo que quero construir.',
+    },
+  ],
+  affirmation: [
+    {
+      title: 'Clareza e foco',
+      content: 'Eu conduzo meu dia com calma, presença e disciplina nas prioridades.',
+    },
+    {
+      title: 'Evolução contínua',
+      content: 'A cada semana eu aprendo, ajusto o rumo e fico mais preparado.',
+    },
+  ],
+  strength: [
+    {
+      title: 'Disciplina para começar',
+      content:
+        'Consigo dar o primeiro passo mesmo nos dias em que a motivação está baixa.',
+    },
+    {
+      title: 'Resolução de problemas',
+      content:
+        'Mantenho a calma para analisar situações difíceis e encontrar caminhos práticos.',
+    },
+  ],
+  weakness: [
+    {
+      title: 'Distrações no foco',
+      content:
+        'Quando deixo o celular por perto, perco o ritmo; vou usar blocos de 25 min sem notificações.',
+    },
+    {
+      title: 'Adiar tarefas grandes',
+      content:
+        'Dividir entregas grandes em passos de 15 minutos elimina a trava inicial.',
+    },
+  ],
+  gratitude: [
+    {
+      title: 'Saúde e energia',
+      content:
+        'Gratidão pela saúde, pelo corpo ativo e pela oportunidade de aprender hoje.',
+    },
+    {
+      title: 'Pessoas próximas',
+      content: 'Gratidão pelas pessoas que me apoiam e tornam a caminhada mais leve.',
+    },
+  ],
+};
 
 interface PersonalPageProps {
   token: string;
@@ -66,6 +128,8 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
   const [editKind, setEditKind] = useState<PersonalNoteKind>('motivation');
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [addingQuick, setAddingQuick] = useState<string | null>(null);
 
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
@@ -157,7 +221,32 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
     }
   };
 
-  const filteredNotes = notes.filter((n) => n.kind === activeKind);
+  const handleQuickCreatePrompt = async (prompt: { title: string; content: string }) => {
+    if (addingQuick) return;
+    setAddingQuick(prompt.title);
+    setError(null);
+    try {
+      await handleCreateNote({
+        kind: activeKind,
+        title: prompt.title,
+        content: prompt.content,
+      });
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao adicionar sugestão.');
+    } finally {
+      setAddingQuick(null);
+    }
+  };
+
+  const kindNotes = notes.filter((n) => n.kind === activeKind);
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const filteredNotes = trimmedSearch
+    ? kindNotes.filter(
+        (n) =>
+          n.title.toLowerCase().includes(trimmedSearch) ||
+          n.content.toLowerCase().includes(trimmedSearch)
+      )
+    : kindNotes;
   const activeKindMeta =
     PERSONAL_KINDS.find((k) => k.kind === activeKind) ?? PERSONAL_KINDS[0];
   const ActiveKindIcon = activeKindMeta.Icon;
@@ -319,8 +408,8 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                 })}
               </div>
 
-              <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <span
                       aria-hidden="true"
@@ -333,41 +422,80 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                         {activeKindMeta.label}
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {filteredNotes.length === 1
+                        {kindNotes.length === 1
                           ? '1 registro salvo'
-                          : `${filteredNotes.length} registros salvos`}
+                          : `${kindNotes.length} registros salvos`}
                       </p>
                     </div>
                   </div>
+
+                  {kindNotes.length > 0 && (
+                    <div className="relative w-full sm:w-60">
+                      <Search
+                        className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-slate-400"
+                        strokeWidth={1.75}
+                      />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={`Buscar em ${activeKindMeta.label.toLowerCase()}...`}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-900 focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {filteredNotes.length === 0 ? (
-                  <div className="mt-4 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center dark:border-slate-800">
+                  <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-7 text-center dark:border-slate-800 dark:bg-slate-950/30">
                     <span
                       aria-hidden="true"
                       className={`flex h-10 w-10 items-center justify-center rounded-xl ${MODULE_THEMES.personal.iconPill}`}
                     >
                       <ActiveKindIcon className="h-5 w-5" strokeWidth={1.75} />
                     </span>
-                    <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">
-                      Nenhum registro em {activeKindMeta.label.toLowerCase()} ainda
+                    <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                      {kindNotes.length === 0
+                        ? `Nenhum registro em ${activeKindMeta.label.toLowerCase()} ainda`
+                        : 'Nenhum registro encontrado para essa busca'}
                     </p>
-                    <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
                       {activeKind === 'motivation' || activeKind === 'affirmation'
                         ? 'Suas motivações e afirmações também alimentam automaticamente a Frase do Dia.'
-                        : 'Registre reflexões curtas para consultar e revisar com clareza ao longo do tempo.'}
+                        : 'Adicione um registro próprio ou comece com uma das sugestões abaixo em 1 clique.'}
                     </p>
+
+                    {kindNotes.length === 0 && (
+                      <div className="mt-4 flex flex-wrap justify-center gap-2">
+                        {QUICK_PROMPTS_BY_KIND[activeKind].map((prompt) => (
+                          <button
+                            key={prompt.title}
+                            type="button"
+                            disabled={addingQuick !== null}
+                            onClick={() => void handleQuickCreatePrompt(prompt)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-rose-800 dark:hover:bg-rose-950/40"
+                          >
+                            <Sparkles
+                              className="h-3 w-3 text-rose-500"
+                              strokeWidth={1.75}
+                            />
+                            <span>{prompt.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       onClick={(event) => openComposer(event.currentTarget)}
-                      className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:bg-rose-500 dark:hover:bg-rose-400"
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:bg-rose-500 dark:hover:bg-rose-400"
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                       Novo registro
                     </button>
                   </div>
                 ) : (
-                  <div className="mt-4 space-y-2.5">
+                  <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                     {filteredNotes.map((note) =>
                       editingId === note.id ? (
                         <form
