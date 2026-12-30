@@ -7,6 +7,7 @@ import type {
   MedicationItem,
   MedicationLog,
   StartFastingSessionRequest,
+  UpdateMedicationItemRequest,
   UpsertSleepLogRequest,
   UpsertWaterLogRequest,
   UpsertWorkoutScheduleRequest,
@@ -198,6 +199,22 @@ export async function createMedicationApi(
     token,
     body: JSON.stringify(input),
   });
+  return data.medication;
+}
+
+export async function updateMedicationApi(
+  token: string,
+  medicationId: string,
+  input: UpdateMedicationItemRequest
+): Promise<MedicationItem> {
+  const data = await apiRequest<{ medication: MedicationItem }>(
+    `/wellness/medications/${medicationId}`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(input),
+    }
+  );
   return data.medication;
 }
 

@@ -15,7 +15,6 @@ import {
   ImagePlus,
   Loader2,
   Pencil,
-  Pill,
   Plus,
   Search,
   Sparkles,
@@ -23,11 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type {
-  MedicationItem,
-  MedicationLog,
-  WorkoutLog,
-} from '@core-planner/shared-types';
+import type { WorkoutLog } from '@core-planner/shared-types';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import {
   getCached,
@@ -35,25 +30,18 @@ import {
   setCached,
 } from '../../shared/cache/memoryCache';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
-import {
-  formatLocalDatePtBR,
-  getActiveTimeZone,
-  getLocalTodayKey,
-} from '../../shared/utils/date';
+import { getActiveTimeZone, getLocalTodayKey } from '../../shared/utils/date';
 import { resizeImageFileToDataUrl } from '../../shared/utils/image';
 import { ApiError } from '../habits/habits.api';
+import { MedicationsPanel } from './MedicationsPanel';
 import { PdfPlanImporterModal } from './PdfPlanImporterModal';
 import { WorkoutScheduleCard } from './WorkoutScheduleCard';
 import {
-  createMedicationApi,
   createWorkoutApi,
-  deleteMedicationApi,
   deleteWorkoutApi,
-  fetchMedicationsWithLogs,
   fetchWorkouts,
   searchWorkoutImagesApi,
   updateWorkoutApi,
-  upsertMedicationLogApi,
   type WorkoutImageSearchResult,
 } from './wellness.api';
 
@@ -83,22 +71,11 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
   const todayKey = getLocalTodayKey();
   const tz = getActiveTimeZone();
   const workoutsKey = `wellness:workouts:${tz}`;
-  const medsKey = `wellness:meds:${todayKey}:${tz}`;
 
   const cachedWorkouts = getCached<WorkoutLog[]>(workoutsKey);
-  const cachedMeds = getCached<{
-    medications: MedicationItem[];
-    logs: MedicationLog[];
-  }>(medsKey);
 
   const [workouts, setWorkouts] = useState<WorkoutLog[]>(() => cachedWorkouts ?? []);
-  const [medications, setMedications] = useState<MedicationItem[]>(
-    () => cachedMeds?.medications ?? []
-  );
-  const [medLogs, setMedLogs] = useState<MedicationLog[]>(() => cachedMeds?.logs ?? []);
-  const [loading, setLoading] = useState<boolean>(
-    () => cachedWorkouts === null || cachedMeds === null
-  );
+  const [loading, setLoading] = useState<boolean>(() => cachedWorkouts === null);
   const [error, setError] = useState<string | null>(null);
   const [selectedWorkoutGroup, setSelectedWorkoutGroup] = useState<string>('all');
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
@@ -126,12 +103,6 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
   const [imageSearchFeedback, setImageSearchFeedback] = useState<string | null>(null);
   const [savingWorkout, setSavingWorkout] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
-
-  // Medication form
-  const [medName, setMedName] = useState('');
-  const [medDosage, setMedDosage] = useState('');
-  const [medTime, setMedTime] = useState('');
-  const [savingMed, setSavingMed] = useState(false);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
 
   const handleApiError = useCallback(
@@ -148,19 +119,16 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([fetchWorkouts(token), fetchMedicationsWithLogs(token, todayKey)])
-      .then(([loadedWorkouts, loadedMeds]) => {
+    fetchWorkouts(token)
+      .then((loadedWorkouts) => {
         if (cancelled) return;
         setError(null);
         setCached(workoutsKey, loadedWorkouts);
-        setCached(medsKey, loadedMeds);
         setWorkouts(loadedWorkouts);
-        setMedications(loadedMeds.medications);
-        setMedLogs(loadedMeds.logs);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          handleApiError(err, 'Não foi possível carregar treinos e medicamentos.');
+          handleApiError(err, 'Não foi possível carregar os treinos.');
         }
       })
       .finally(() => {
@@ -172,7 +140,7 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
     return () => {
       cancelled = true;
     };
-  }, [token, todayKey, workoutsKey, medsKey, handleApiError]);
+  }, [token, workoutsKey, handleApiError]);
 
   // Rest countdown ticker
   useEffect(() => {
@@ -391,99 +359,13 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
     }
   };
 
-  const handleCreateMedication = async (event: FormEvent) => {
-    event.preventDefault();
-    if (savingMed) return;
-    const trimmed = medName.trim();
-    if (!trimmed) {
-      setError('Informe o nome do medicamento ou suplemento.');
-      return;
-    }
-
-    setSavingMed(true);
-    setError(null);
-    try {
-      const created = await createMedicationApi(token, {
-        name: trimmed,
-        dosage: medDosage.trim() || null,
-        schedule_time: medTime.trim() || null,
-      });
-      setMedications((prev) => [created, ...prev]);
-      setMedName('');
-      setMedDosage('');
-      setMedTime('');
-      invalidateCachePrefix('wellness:');
-      invalidateCachePrefix('dashboard:');
-    } catch (err: unknown) {
-      handleApiError(err, 'Erro ao adicionar medicamento.');
-    } finally {
-      setSavingMed(false);
-    }
-  };
-
-  const handleToggleMedication = async (med: MedicationItem, currentlyTaken: boolean) => {
-    setBusyIds((prev) => new Set(prev).add(med.id));
-    setError(null);
-    try {
-      const saved = await upsertMedicationLogApi(
-        token,
-        med.id,
-        todayKey,
-        !currentlyTaken
-      );
-      setMedLogs((prev) => {
-        const idx = prev.findIndex((l) => l.medication_id === med.id);
-        if (idx === -1) return [...prev, saved];
-        const next = [...prev];
-        next[idx] = saved;
-        return next;
-      });
-      invalidateCachePrefix('wellness:');
-      invalidateCachePrefix('dashboard:');
-    } catch (err: unknown) {
-      handleApiError(err, 'Erro ao atualizar registro de medicamento.');
-    } finally {
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(med.id);
-        return next;
-      });
-    }
-  };
-
-  const handleDeleteMedication = async (medId: string) => {
-    setBusyIds((prev) => new Set(prev).add(medId));
-    setError(null);
-    try {
-      await deleteMedicationApi(token, medId);
-      setMedications((prev) => prev.filter((m) => m.id !== medId));
-      setMedLogs((prev) => prev.filter((l) => l.medication_id !== medId));
-      invalidateCachePrefix('wellness:');
-      invalidateCachePrefix('dashboard:');
-    } catch (err: unknown) {
-      handleApiError(err, 'Erro ao excluir medicamento.');
-    } finally {
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(medId);
-        return next;
-      });
-    }
-  };
-
   if (loading) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-        Carregando treinos e medicamentos...
+        Carregando treinos...
       </div>
     );
   }
-
-  const takenByMedId = new Map<string, boolean>();
-  for (const log of medLogs) {
-    takenByMedId.set(log.medication_id, log.taken);
-  }
-  const takenCount = medications.filter((m) => takenByMedId.get(m.id)).length;
 
   const workoutGroups: string[] = [];
   for (const w of workouts) {
@@ -824,162 +706,7 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
       </section>
 
       {/* REMÉDIOS & SUPLEMENTOS */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${MODULE_THEMES.meals.iconPill}`}
-            >
-              <Pill className="h-4.5 w-4.5" strokeWidth={1.75} />
-            </span>
-            <div>
-              <h2 className="text-base font-semibold tracking-tight">
-                Remédios &amp; Suplementos
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Checklist diário de {formatLocalDatePtBR(todayKey)}
-              </p>
-            </div>
-          </div>
-          {medications.length > 0 && (
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-              {takenCount}/{medications.length} tomados hoje
-            </span>
-          )}
-        </div>
-
-        <form
-          onSubmit={handleCreateMedication}
-          className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12"
-        >
-          <div className="sm:col-span-5">
-            <label
-              htmlFor="med-name-input"
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
-            >
-              Nome
-            </label>
-            <input
-              id="med-name-input"
-              type="text"
-              required
-              maxLength={120}
-              value={medName}
-              onChange={(event) => setMedName(event.target.value)}
-              placeholder="Ex.: Creatina / Vitamina D"
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <label
-              htmlFor="med-dosage-input"
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
-            >
-              Dose (opcional)
-            </label>
-            <input
-              id="med-dosage-input"
-              type="text"
-              maxLength={80}
-              value={medDosage}
-              onChange={(event) => setMedDosage(event.target.value)}
-              placeholder="Ex.: 5g"
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="med-time-input"
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
-            >
-              Horário
-            </label>
-            <input
-              id="med-time-input"
-              type="text"
-              maxLength={40}
-              value={medTime}
-              onChange={(event) => setMedTime(event.target.value)}
-              placeholder="08:00"
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-            />
-          </div>
-          <div className="flex items-end sm:col-span-2">
-            <button
-              type="submit"
-              disabled={savingMed}
-              className="inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-lg bg-orange-600 px-3 py-2 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-50 dark:bg-orange-500 dark:hover:bg-orange-400"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              {savingMed ? '...' : 'Adicionar'}
-            </button>
-          </div>
-        </form>
-
-        {medications.length === 0 ? (
-          <p className="mt-4 rounded-lg border border-dashed border-slate-200 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            Nenhum medicamento ou suplemento cadastrado ainda.
-          </p>
-        ) : (
-          <ul className="mt-4 space-y-2">
-            {medications.map((med) => {
-              const taken = takenByMedId.get(med.id) ?? false;
-              const busy = busyIds.has(med.id);
-              return (
-                <li
-                  key={med.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 dark:border-slate-800/80 dark:bg-slate-950/30"
-                >
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleToggleMedication(med, taken)}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:opacity-50"
-                  >
-                    {taken ? (
-                      <CheckCircle2
-                        className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                        strokeWidth={1.75}
-                      />
-                    ) : (
-                      <Circle
-                        className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500"
-                        strokeWidth={1.75}
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p
-                        className={`truncate text-sm font-medium ${
-                          taken
-                            ? 'text-slate-400 line-through dark:text-slate-500'
-                            : 'text-slate-800 dark:text-slate-100'
-                        }`}
-                      >
-                        {med.name}
-                      </p>
-                      {(med.dosage || med.schedule_time) && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {[med.dosage, med.schedule_time].filter(Boolean).join(' • ')}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleDeleteMedication(med.id)}
-                    aria-label={`Excluir ${med.name}`}
-                    className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <MedicationsPanel token={token} onUnauthorized={onUnauthorized} />
 
       {/* Modal de Criar / Editar Exercício com busca de imagem real */}
       {workoutModalOpen && (
