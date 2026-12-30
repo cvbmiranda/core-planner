@@ -404,10 +404,17 @@ export function App() {
     );
   }
 
+  if (!preferencesLoaded) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+        Carregando preferências...
+      </div>
+    );
+  }
+
   const shouldShowOnboarding =
     onboardingReopened ||
-    (preferencesLoaded &&
-      !onboardingSkipped &&
+    (!onboardingSkipped &&
       preferences !== null &&
       preferences.onboarding_completed_at === null);
 

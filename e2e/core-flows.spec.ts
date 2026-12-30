@@ -1,40 +1,66 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
-async function registerAndSkipOnboarding(
-  page: Page,
-  name: string,
-  email: string,
-  password: string
-) {
-  await page.goto('/');
-  await page.getByRole('button', { name: /Não tem conta\? Criar cadastro/i }).click();
-  await page.getByPlaceholder('Seu nome').fill(name);
-  await page.getByPlaceholder('voce@exemplo.com').fill(email);
-  await page.getByPlaceholder('••••••••').fill(password);
-  await page.getByRole('button', { name: 'Cadastrar' }).click();
+const TEST_EMAIL = `e2e-${randomUUID()}@coreplanner.test`;
+const TEST_PASSWORD = 'e2e-password-123';
 
+async function skipOnboardingIfShown(page: Page) {
   await expect(page.getByRole('button', { name: 'Pular agora' })).toBeVisible();
   await page.getByRole('button', { name: 'Pular agora' }).click();
   await expect(page.getByRole('heading', { name: /Início|Visão Geral/i })).toBeVisible();
 }
 
-test.describe('Core Planner E2E critical flows', () => {
+async function loginAndSkipOnboarding(page: Page, email: string, password: string) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Entrar na sua conta' })).toBeVisible();
+  await page.getByPlaceholder('voce@exemplo.com').fill(email);
+  await page.getByPlaceholder('••••••••').fill(password);
+
+  const [loginRes, prefsRes] = await Promise.all([
+    page.waitForResponse(
+      (res) => res.url().endsWith('/auth/login') && res.request().method() === 'POST'
+    ),
+    page.waitForResponse(
+      (res) => res.url().endsWith('/me/preferences') && res.request().method() === 'GET'
+    ),
+    page.getByRole('button', { name: 'Entrar' }).click(),
+  ]);
+
+  expect(loginRes.status(), await loginRes.text()).toBe(200);
+  expect(prefsRes.status(), await prefsRes.text()).toBe(200);
+  await skipOnboardingIfShown(page);
+}
+
+test.describe.serial('Core Planner E2E critical flows', () => {
   test('1. registers account, skips onboarding, logs out and logs back in', async ({
     page,
   }) => {
-    const email = `e2e-auth-${randomUUID()}@coreplanner.test`;
-    const password = 'e2e-password-123';
+    await page.goto('/');
+    await page.getByRole('button', { name: /Não tem conta\? Criar cadastro/i }).click();
+    await page.getByPlaceholder('Seu nome').fill('E2E User');
+    await page.getByPlaceholder('voce@exemplo.com').fill(TEST_EMAIL);
+    await page.getByPlaceholder('••••••••').fill(TEST_PASSWORD);
 
-    await registerAndSkipOnboarding(page, 'E2E Auth', email, password);
+    const [registerRes, prefsRes] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().endsWith('/auth/register') && res.request().method() === 'POST'
+      ),
+      page.waitForResponse(
+        (res) => res.url().endsWith('/me/preferences') && res.request().method() === 'GET'
+      ),
+      page.getByRole('button', { name: 'Cadastrar' }).click(),
+    ]);
+
+    expect(registerRes.status(), await registerRes.text()).toBe(201);
+    expect(prefsRes.status(), await prefsRes.text()).toBe(200);
+    await skipOnboardingIfShown(page);
 
     // Ensure no auth token is ever stored in localStorage or sessionStorage
     const storageDump = await page.evaluate(() => ({
       local: Object.entries(localStorage),
       session: Object.entries(sessionStorage),
     }));
-    const serialized = JSON.stringify(storageDump);
-    expect(serialized).not.toContain('eyJ');
+    expect(JSON.stringify(storageDump)).not.toContain('eyJ');
 
     // Navigate to Conta and sign out
     await page.getByRole('button', { name: 'Conta' }).first().click();
@@ -46,22 +72,13 @@ test.describe('Core Planner E2E critical flows', () => {
     ).toBeVisible();
 
     // Log back in
-    await page.getByPlaceholder('voce@exemplo.com').fill(email);
-    await page.getByPlaceholder('••••••••').fill(password);
-    await page.getByRole('button', { name: 'Entrar' }).click();
-
-    await expect(page.getByRole('button', { name: 'Pular agora' })).toBeVisible();
-    await page.getByRole('button', { name: 'Pular agora' }).click();
-    await expect(
-      page.getByRole('heading', { name: /Início|Visão Geral/i })
-    ).toBeVisible();
+    await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
   });
 
   test('2. creates a habit, toggles daily checklist and persists across reload', async ({
     page,
   }) => {
-    const email = `e2e-habit-${randomUUID()}@coreplanner.test`;
-    await registerAndSkipOnboarding(page, 'E2E Habit', email, 'e2e-password-123');
+    await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
 
     await page.getByRole('button', { name: 'Hábitos' }).first().click();
     await expect(page.getByRole('heading', { name: 'Hábitos' })).toBeVisible();
@@ -86,17 +103,13 @@ test.describe('Core Planner E2E critical flows', () => {
 
     // Reload page -> silent refresh restores session and habit remains persisted
     await page.reload();
-    await page
-      .getByRole('button', { name: 'Pular agora' })
-      .click()
-      .catch(() => {});
+    await skipOnboardingIfShown(page);
     await page.getByRole('button', { name: 'Hábitos' }).first().click();
     await expect(page.getByText('Beber 2L de água').first()).toBeVisible();
   });
 
   test('3. logs a quick finance transaction and signs out cleanly', async ({ page }) => {
-    const email = `e2e-finance-${randomUUID()}@coreplanner.test`;
-    await registerAndSkipOnboarding(page, 'E2E Finance', email, 'e2e-password-123');
+    await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
 
     await page.getByRole('button', { name: 'Finanças' }).first().click();
     await expect(page.getByRole('heading', { name: 'Finanças' })).toBeVisible();

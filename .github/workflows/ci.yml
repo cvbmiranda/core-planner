@@ -150,3 +150,14 @@ jobs:
           DATABASE_URL: postgres://ci_user:ci_test_password_only@127.0.0.1:5432/coreplanner_ci
           JWT_SECRET: ci-only-ephemeral-jwt-secret-not-for-production-32chars
         run: npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
