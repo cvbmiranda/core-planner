@@ -46,6 +46,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
   const initialMeals = getCached<MealEntry[]>('meals:weekly');
   const [meals, setMeals] = useState<MealEntry[]>(() => initialMeals ?? []);
   const [selectedDay, setSelectedDay] = useState<number>(todayDayIndex);
+  const [menuViewMode, setMenuViewMode] = useState<'day' | 'week'>('day');
   const [editingSlot, setEditingSlot] = useState<{
     dayOfWeek: number;
     slot: MealSlot;
@@ -167,7 +168,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {MEAL_SLOTS.map(({ slot, label, Icon }) => {
             const entry = mealByKey.get(`${dayIndex}:${slot}`) ?? null;
             const isEditing =
@@ -433,6 +434,38 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
                       <Circle className="h-3.5 w-3.5" strokeWidth={1.75} />
                       {pendingCount} {pendingCount === 1 ? 'pendente' : 'pendentes'}
                     </span>
+                    <div
+                      role="tablist"
+                      aria-label="Modo de visualização do cardápio"
+                      className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={menuViewMode === 'day'}
+                        onClick={() => setMenuViewMode('day')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          menuViewMode === 'day'
+                            ? 'bg-white text-orange-700 shadow-xs dark:bg-slate-900 dark:text-orange-300'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                        }`}
+                      >
+                        Por dia
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={menuViewMode === 'week'}
+                        onClick={() => setMenuViewMode('week')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          menuViewMode === 'week'
+                            ? 'bg-white text-orange-700 shadow-xs dark:bg-slate-900 dark:text-orange-300'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                        }`}
+                      >
+                        Semana
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -451,54 +484,130 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
                 )}
               </section>
 
-              {/* Mobile-first day selector */}
-              <div className="space-y-4 lg:hidden">
-                <div
-                  className="grid grid-cols-7 gap-1"
-                  role="tablist"
-                  aria-label="Dias da semana"
-                >
+              {menuViewMode === 'day' ? (
+                <div className="space-y-4">
+                  {/* Barra dos 7 dias (desktop e mobile) sem dia órfão */}
+                  <div
+                    className="grid grid-cols-7 gap-1.5"
+                    role="tablist"
+                    aria-label="Dias da semana"
+                  >
+                    {WEEKDAYS.map((day) => {
+                      const active = day.index === selectedDay;
+                      const isToday = day.index === todayDayIndex;
+                      const count = MEAL_SLOTS.reduce(
+                        (acc, { slot }) =>
+                          mealByKey.has(`${day.index}:${slot}`) ? acc + 1 : acc,
+                        0
+                      );
+                      return (
+                        <button
+                          key={day.index}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          aria-label={isToday ? `${day.label} (hoje)` : day.label}
+                          onClick={() => {
+                            setSelectedDay(day.index);
+                            setEditingSlot(null);
+                          }}
+                          className={`flex min-w-0 flex-col items-center justify-center rounded-xl px-1.5 py-2.5 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
+                            active
+                              ? 'bg-orange-600 text-white shadow-sm dark:bg-orange-500'
+                              : isToday
+                                ? 'border border-orange-300 bg-orange-50/70 text-orange-800 hover:bg-orange-100/70 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200'
+                                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className="truncate sm:hidden">{day.short}</span>
+                          <span className="hidden truncate sm:inline">{day.label}</span>
+                          <span
+                            className={`mt-0.5 text-[10px] font-medium tabular-nums ${
+                              active
+                                ? 'text-white/85'
+                                : isToday
+                                  ? 'text-orange-600 dark:text-orange-300'
+                                  : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {isToday ? `Hoje · ${count}/4` : `${count}/4`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Grade 2x2 simétrica das 4 refeições do dia selecionado */}
+                  {renderDayColumn(selectedDayMeta.index, selectedDayMeta.label)}
+                </div>
+              ) : (
+                /* Visão semanal compacta em 7 linhas simétricas (sem Sábado órfão) */
+                <div className="space-y-2.5">
                   {WEEKDAYS.map((day) => {
-                    const active = day.index === selectedDay;
                     const isToday = day.index === todayDayIndex;
                     return (
-                      <button
+                      <section
                         key={day.index}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={isToday ? `${day.label} (hoje)` : day.label}
-                        onClick={() => setSelectedDay(day.index)}
-                        className={`flex min-w-0 flex-col items-center justify-center rounded-lg py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${
-                          active
-                            ? 'bg-orange-600 text-white shadow-xs dark:bg-orange-500'
-                            : isToday
-                              ? 'border border-orange-300 bg-orange-50/70 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200'
-                              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                        className={`rounded-xl border bg-white p-3.5 shadow-xs dark:bg-slate-900 ${
+                          isToday
+                            ? 'border-orange-300 ring-1 ring-orange-200/70 dark:border-orange-800 dark:ring-orange-900/50'
+                            : 'border-slate-200 dark:border-slate-800'
                         }`}
                       >
-                        <span>{day.short}</span>
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 h-1 w-1 rounded-full ${
-                            isToday
-                              ? active
-                                ? 'bg-white'
-                                : 'bg-orange-500 dark:bg-orange-400'
-                              : 'bg-transparent'
-                          }`}
-                        />
-                      </button>
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-semibold tracking-tight">
+                              {day.label}
+                            </h3>
+                            {isToday && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${MODULE_THEMES.meals.badge}`}
+                              >
+                                Hoje
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedDay(day.index);
+                              setMenuViewMode('day');
+                            }}
+                            className="text-xs font-medium text-orange-700 hover:underline dark:text-orange-300"
+                          >
+                            Abrir dia →
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                          {MEAL_SLOTS.map(({ slot, label, Icon }) => {
+                            const entry = mealByKey.get(`${day.index}:${slot}`) ?? null;
+                            return (
+                              <button
+                                key={slot}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDay(day.index);
+                                  setMenuViewMode('day');
+                                }}
+                                className="flex min-w-0 flex-col rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 text-left transition-colors hover:border-orange-300 hover:bg-orange-50/40 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-orange-800"
+                              >
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-orange-700 dark:text-orange-300">
+                                  <Icon className="h-3 w-3" strokeWidth={1.75} />
+                                  {label}
+                                </span>
+                                <p className="mt-1 line-clamp-2 text-xs text-slate-700 dark:text-slate-200">
+                                  {entry ? entry.title : 'Não definido'}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
                     );
                   })}
                 </div>
-                {renderDayColumn(selectedDayMeta.index, selectedDayMeta.label)}
-              </div>
-
-              {/* Desktop weekly columns */}
-              <div className="hidden gap-4 lg:grid lg:grid-cols-2 xl:grid-cols-3">
-                {WEEKDAYS.map((day) => renderDayColumn(day.index, day.label))}
-              </div>
+              )}
             </>
           )}
         </>
