@@ -117,14 +117,17 @@ export function AppShell({
         Pular para o conteúdo principal
       </a>
 
-      {/* Desktop sidebar (2-level grouped navigation) */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:flex md:flex-col">
-        <div className="mb-5 flex items-center gap-2.5 px-2">
+      {/* Desktop sidebar (2-level grouped navigation, pinned to viewport) */}
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
+        <div className="mb-5 flex shrink-0 items-center gap-2.5 px-2">
           <BrandMark className="h-7 w-7 shrink-0" />
           <span className="truncate text-lg font-semibold tracking-tight">{title}</span>
         </div>
 
-        <nav aria-label="Navegação principal" className="flex flex-1 flex-col gap-5">
+        <nav
+          aria-label="Navegação principal"
+          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-1"
+        >
           <div className="space-y-1">
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Essenciais
