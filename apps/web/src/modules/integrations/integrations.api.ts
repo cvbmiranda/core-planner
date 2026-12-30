@@ -27,6 +27,26 @@ export async function disconnectSpotifyApi(token: string): Promise<void> {
   });
 }
 
+export type SpotifyControlCommand =
+  | { action: 'play'; context_uri?: string }
+  | { action: 'pause' }
+  | { action: 'next' }
+  | { action: 'previous' }
+  | { action: 'seek'; position_ms: number }
+  | { action: 'shuffle'; state: boolean }
+  | { action: 'repeat'; state: 'off' | 'track' | 'context' };
+
+export async function controlSpotifyApi(
+  token: string,
+  command: SpotifyControlCommand
+): Promise<void> {
+  await apiRequest<void>('/integrations/spotify/control', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(command),
+  });
+}
+
 export async function fetchNewsFeed(token: string): Promise<NewsFeedResponse> {
   const data = await apiRequest<{ feed: NewsFeedResponse }>('/integrations/news', {
     token,

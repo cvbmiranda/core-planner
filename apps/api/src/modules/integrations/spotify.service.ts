@@ -18,6 +18,7 @@ interface SpotifyConnectionRow {
 const SPOTIFY_SCOPES = [
   'user-read-currently-playing',
   'user-read-playback-state',
+  'user-modify-playback-state',
   'playlist-read-private',
 ].join(' ');
 
@@ -249,8 +250,8 @@ export async function getSpotifyStatusForUser(
     let nowPlaying: SpotifyNowPlaying | null = null;
     let playlists: SpotifyPlaylistSummary[] = [];
 
-    const [npRes, plRes] = await Promise.all([
-      fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+    const [playerRes, plRes] = await Promise.all([
+      fetch('https://api.spotify.com/v1/me/player', {
         headers,
         signal: AbortSignal.timeout(5000),
       }),
@@ -260,11 +261,16 @@ export async function getSpotifyStatusForUser(
       }),
     ]);
 
-    if (npRes.status === 200) {
-      const np = (await npRes.json()) as {
+    if (playerRes.status === 200) {
+      const np = (await playerRes.json()) as {
         is_playing?: boolean;
+        progress_ms?: number;
+        shuffle_state?: boolean;
+        repeat_state?: 'off' | 'track' | 'context';
+        device?: { name?: string };
         item?: {
           name?: string;
+          duration_ms?: number;
           artists?: Array<{ name?: string }>;
           album?: { name?: string; images?: Array<{ url?: string }> };
           external_urls?: { spotify?: string };
@@ -282,6 +288,11 @@ export async function getSpotifyStatusForUser(
           album_name: np.item.album?.name || '',
           cover_url: np.item.album?.images?.[0]?.url ?? null,
           track_url: np.item.external_urls?.spotify ?? null,
+          progress_ms: Math.max(0, Number(np.progress_ms ?? 0)),
+          duration_ms: Math.max(0, Number(np.item.duration_ms ?? 0)),
+          shuffle_state: Boolean(np.shuffle_state),
+          repeat_state: np.repeat_state ?? 'off',
+          device_name: np.device?.name ?? null,
         };
       }
     }
@@ -291,6 +302,7 @@ export async function getSpotifyStatusForUser(
         items?: Array<{
           id?: string;
           name?: string;
+          uri?: string;
           tracks?: { total?: number };
           images?: Array<{ url?: string }>;
           external_urls?: { spotify?: string };
@@ -307,6 +319,7 @@ export async function getSpotifyStatusForUser(
           tracks_total: item.tracks?.total ?? 0,
           cover_url: item.images?.[0]?.url ?? null,
           external_url: item.external_urls?.spotify ?? null,
+          uri: item.uri ?? null,
         }));
     }
 
@@ -331,4 +344,122 @@ export async function getSpotifyStatusForUser(
         'Não foi possível consultar o Spotify agora. Tente novamente ou reconecte sua conta.',
     };
   }
+}
+
+export class SpotifyControlError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'SpotifyControlError';
+  }
+}
+
+export type SpotifyControlPayload =
+  | { action: 'play'; context_uri?: string }
+  | { action: 'pause' }
+  | { action: 'next' }
+  | { action: 'previous' }
+  | { action: 'seek'; position_ms: number }
+  | { action: 'shuffle'; state: boolean }
+  | { action: 'repeat'; state: 'off' | 'track' | 'context' };
+
+export async function controlSpotifyPlaybackForUser(
+  userId: string,
+  payload: SpotifyControlPayload
+): Promise<void> {
+  if (!isSpotifyConfigured()) {
+    throw new SpotifyControlError(503, 'Integração Spotify não configurada no servidor.');
+  }
+
+  const res = await pool.query<SpotifyConnectionRow>(
+    `SELECT user_id, spotify_user_id, display_name, refresh_token_enc, scope
+     FROM spotify_connections
+     WHERE user_id = $1`,
+    [userId]
+  );
+  const connection = res.rows[0];
+  if (!connection) {
+    throw new SpotifyControlError(400, 'Conecte sua conta Spotify primeiro.');
+  }
+
+  const refreshToken = decryptSpotifyRefreshToken(connection.refresh_token_enc);
+  const refreshed = await exchangeSpotifyToken(
+    new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+    })
+  );
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${refreshed.access_token}`,
+  };
+
+  let endpoint = '';
+  let method: 'PUT' | 'POST' = 'PUT';
+  let body: string | undefined;
+
+  switch (payload.action) {
+    case 'play':
+      endpoint = 'https://api.spotify.com/v1/me/player/play';
+      method = 'PUT';
+      if (payload.context_uri) {
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify({ context_uri: payload.context_uri });
+      }
+      break;
+    case 'pause':
+      endpoint = 'https://api.spotify.com/v1/me/player/pause';
+      method = 'PUT';
+      break;
+    case 'next':
+      endpoint = 'https://api.spotify.com/v1/me/player/next';
+      method = 'POST';
+      break;
+    case 'previous':
+      endpoint = 'https://api.spotify.com/v1/me/player/previous';
+      method = 'POST';
+      break;
+    case 'seek':
+      endpoint = `https://api.spotify.com/v1/me/player/seek?position_ms=${Math.max(0, Math.trunc(payload.position_ms))}`;
+      method = 'PUT';
+      break;
+    case 'shuffle':
+      endpoint = `https://api.spotify.com/v1/me/player/shuffle?state=${payload.state ? 'true' : 'false'}`;
+      method = 'PUT';
+      break;
+    case 'repeat':
+      endpoint = `https://api.spotify.com/v1/me/player/repeat?state=${payload.state}`;
+      method = 'PUT';
+      break;
+  }
+
+  const ctrlRes = await fetch(endpoint, {
+    method,
+    headers,
+    body,
+    signal: AbortSignal.timeout(5000),
+  });
+
+  if (ctrlRes.ok || ctrlRes.status === 204) {
+    return;
+  }
+
+  if (ctrlRes.status === 404) {
+    throw new SpotifyControlError(
+      404,
+      'Nenhum dispositivo Spotify ativo. Abra o Spotify em algum aparelho e tente novamente.'
+    );
+  }
+  if (ctrlRes.status === 403) {
+    throw new SpotifyControlError(
+      403,
+      'Permissão insuficiente ou conta sem Spotify Premium. Desconecte e reconecte o Spotify para liberar os controles.'
+    );
+  }
+  throw new SpotifyControlError(
+    502,
+    'Não foi possível enviar o comando ao Spotify agora.'
+  );
 }

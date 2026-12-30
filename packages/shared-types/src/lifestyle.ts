@@ -81,6 +81,11 @@ export interface SpotifyNowPlaying {
   album_name: string;
   cover_url: string | null;
   track_url: string | null;
+  progress_ms: number;
+  duration_ms: number;
+  shuffle_state?: boolean;
+  repeat_state?: 'off' | 'track' | 'context';
+  device_name?: string | null;
 }
 
 export interface SpotifyPlaylistSummary {
@@ -89,6 +94,7 @@ export interface SpotifyPlaylistSummary {
   tracks_total: number;
   cover_url: string | null;
   external_url: string | null;
+  uri?: string | null;
 }
 
 export interface SpotifyStatusResponse {

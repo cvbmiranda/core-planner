@@ -11,9 +11,11 @@ import {
 import {
   buildSpotifyAuthUrl,
   completeSpotifyCallback,
+  controlSpotifyPlaybackForUser,
   disconnectSpotifyForUser,
   getSpotifyStatusForUser,
   isSpotifyConfigured,
+  SpotifyControlError,
   verifySpotifyOAuthState,
 } from './spotify.service.js';
 
@@ -36,6 +38,22 @@ const updateNewsPrefsSchema = z.object({
     .min(1, 'Escolha pelo menos 1 tópico de notícias.')
     .max(8, 'Selecione no máximo 8 tópicos.'),
 });
+
+const spotifyControlSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('play'),
+    context_uri: z.string().trim().max(120).optional(),
+  }),
+  z.object({ action: z.literal('pause') }),
+  z.object({ action: z.literal('next') }),
+  z.object({ action: z.literal('previous') }),
+  z.object({ action: z.literal('seek'), position_ms: z.number().int().min(0) }),
+  z.object({ action: z.literal('shuffle'), state: z.boolean() }),
+  z.object({
+    action: z.literal('repeat'),
+    state: z.enum(['off', 'track', 'context']),
+  }),
+]);
 
 export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
   // Spotify
@@ -92,6 +110,34 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
     async (request, reply) => {
       await disconnectSpotifyForUser(request.userId);
       return reply.code(204).send();
+    }
+  );
+
+  app.post(
+    '/integrations/spotify/control',
+    {
+      preHandler: [requireCsrfHeader, authenticate],
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (request, reply) => {
+      const parsed = spotifyControlSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'ValidationError',
+          message: 'Comando de reprodução inválido.',
+        });
+      }
+      try {
+        await controlSpotifyPlaybackForUser(request.userId, parsed.data);
+        return reply.code(204).send();
+      } catch (error: unknown) {
+        if (error instanceof SpotifyControlError) {
+          return reply
+            .code(error.statusCode)
+            .send({ error: error.name, message: error.message });
+        }
+        throw error;
+      }
     }
   );
 

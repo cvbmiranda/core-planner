@@ -1,5 +1,19 @@
-import { useEffect, useState } from 'react';
-import { ExternalLink, Flame, Music2, Newspaper, RefreshCw, Unplug } from 'lucide-react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import {
+  ExternalLink,
+  Flame,
+  Music2,
+  Newspaper,
+  Pause,
+  Play,
+  RefreshCw,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Unplug,
+} from 'lucide-react';
 import type {
   NewsFeedResponse,
   NewsTopic,
@@ -7,11 +21,13 @@ import type {
 } from '@core-planner/shared-types';
 import { ApiError } from '../habits/habits.api';
 import {
+  controlSpotifyApi,
   disconnectSpotifyApi,
   fetchNewsFeed,
   fetchSpotifyAuthUrl,
   fetchSpotifyStatus,
   saveNewsTopicsApi,
+  type SpotifyControlCommand,
 } from './integrations.api';
 
 const TOPIC_OPTIONS: Array<{ value: NewsTopic; label: string }> = [
@@ -25,6 +41,13 @@ const TOPIC_OPTIONS: Array<{ value: NewsTopic; label: string }> = [
   { value: 'mundo', label: 'Mundo' },
 ];
 
+function formatDurationMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${String(sec).padStart(2, '0')}`;
+}
+
 interface IntegrationsHubCardProps {
   token: string;
   onUnauthorized: () => void;
@@ -36,9 +59,23 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
   const [loading, setLoading] = useState(true);
   const [savingTopics, setSavingTopics] = useState(false);
   const [spotifyBusy, setSpotifyBusy] = useState(false);
+  const [controlPending, setControlPending] = useState(false);
+  const [liveProgressMs, setLiveProgressMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAll = async () => {
+  const refreshSpotifyOnly = useCallback(async () => {
+    try {
+      const sp = await fetchSpotifyStatus(token);
+      setSpotify(sp);
+      setLiveProgressMs(sp.now_playing?.progress_ms ?? 0);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+      }
+    }
+  }, [token, onUnauthorized]);
+
+  const loadAll = useCallback(async () => {
     setError(null);
     const [spRes, newsRes] = await Promise.allSettled([
       fetchSpotifyStatus(token),
@@ -57,16 +94,22 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
       return;
     }
 
-    if (spRes.status === 'fulfilled') setSpotify(spRes.value);
+    if (spRes.status === 'fulfilled') {
+      setSpotify(spRes.value);
+      setLiveProgressMs(spRes.value.now_playing?.progress_ms ?? 0);
+    }
     if (newsRes.status === 'fulfilled') setNews(newsRes.value);
-  };
+  }, [token, onUnauthorized]);
 
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([fetchSpotifyStatus(token), fetchNewsFeed(token)])
       .then(([spRes, newsRes]) => {
         if (cancelled) return;
-        if (spRes.status === 'fulfilled') setSpotify(spRes.value);
+        if (spRes.status === 'fulfilled') {
+          setSpotify(spRes.value);
+          setLiveProgressMs(spRes.value.now_playing?.progress_ms ?? 0);
+        }
         if (newsRes.status === 'fulfilled') setNews(newsRes.value);
       })
       .finally(() => {
@@ -76,6 +119,52 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
       cancelled = true;
     };
   }, [token]);
+
+  // Smooth local 1s progress ticker while a track is actively playing
+  const isPlaying = Boolean(spotify?.now_playing?.is_playing);
+  const trackDurationMs = spotify?.now_playing?.duration_ms ?? 0;
+
+  useEffect(() => {
+    if (!isPlaying || trackDurationMs <= 0) return;
+    const id = window.setInterval(() => {
+      setLiveProgressMs((prev) => {
+        const next = prev + 1000;
+        return next >= trackDurationMs ? trackDurationMs : next;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isPlaying, trackDurationMs]);
+
+  const handleControl = async (command: SpotifyControlCommand) => {
+    if (controlPending) return;
+    setControlPending(true);
+    setError(null);
+    try {
+      await controlSpotifyApi(token, command);
+      window.setTimeout(() => {
+        void refreshSpotifyOnly();
+      }, 350);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(
+        err instanceof Error ? err.message : 'Não foi possível controlar o Spotify.'
+      );
+    } finally {
+      setControlPending(false);
+    }
+  };
+
+  const handleSeekClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!trackDurationMs || controlPending) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const nextMs = Math.round(ratio * trackDurationMs);
+    setLiveProgressMs(nextMs);
+    void handleControl({ action: 'seek', position_ms: nextMs });
+  };
 
   const handleConnectSpotify = async () => {
     if (spotifyBusy) return;
@@ -100,6 +189,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
       await disconnectSpotifyApi(token);
       const updated = await fetchSpotifyStatus(token);
       setSpotify(updated);
+      setLiveProgressMs(0);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Erro ao desconectar Spotify.');
     } finally {
@@ -132,20 +222,35 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
     return null;
   }
 
+  const nowPlaying = spotify?.now_playing ?? null;
+  const progressPct =
+    trackDurationMs > 0
+      ? Math.min(100, Math.round((liveProgressMs / trackDurationMs) * 1000) / 10)
+      : 0;
+  const remainingMs = Math.max(0, trackDurationMs - liveProgressMs);
+  const nextRepeatState =
+    nowPlaying?.repeat_state === 'off'
+      ? 'context'
+      : nowPlaying?.repeat_state === 'context'
+        ? 'track'
+        : 'off';
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      {/* Spotify */}
+      {/* Spotify Rich Player */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <Music2 className="h-4 w-4" strokeWidth={1.75} />
             </span>
             <div>
               <h2 className="text-base font-semibold tracking-tight">Spotify</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {spotify?.connected
-                  ? spotify.display_name || 'Conta conectada'
+                  ? nowPlaying?.device_name
+                    ? `${spotify.display_name || 'Conectado'} • ${nowPlaying.device_name}`
+                    : spotify.display_name || 'Conta conectada'
                   : 'Tocando agora e playlists'}
               </p>
             </div>
@@ -157,7 +262,8 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 type="button"
                 onClick={() => void loadAll()}
                 aria-label="Atualizar Spotify"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                title="Atualizar"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -166,6 +272,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                 disabled={spotifyBusy}
                 onClick={() => void handleDisconnectSpotify()}
                 aria-label="Desconectar Spotify"
+                title="Desconectar Spotify"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60"
               >
                 <Unplug className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -183,22 +290,155 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
           </p>
         )}
 
-        {spotify?.now_playing ? (
-          <div className="mt-4 flex items-center gap-3 rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-            {spotify.now_playing.cover_url && (
-              <img
-                src={spotify.now_playing.cover_url}
-                alt={spotify.now_playing.album_name}
-                className="h-12 w-12 shrink-0 rounded-lg object-cover"
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {spotify.now_playing.track_name}
-              </p>
-              <p className="truncate text-xs text-slate-600 dark:text-slate-300">
-                {spotify.now_playing.artist_name}
-              </p>
+        {nowPlaying ? (
+          <div className="mt-4 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-neutral-950 via-neutral-900 to-emerald-950/90 p-4 text-white shadow-sm">
+            <div className="flex items-center gap-3.5">
+              {nowPlaying.cover_url ? (
+                <img
+                  src={nowPlaying.cover_url}
+                  alt={nowPlaying.album_name}
+                  className="h-18 w-18 shrink-0 rounded-xl object-cover shadow-md"
+                />
+              ) : (
+                <span className="flex h-18 w-18 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-neutral-950">
+                  <Music2 className="h-8 w-8" strokeWidth={2} />
+                </span>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold leading-tight text-white">
+                      {nowPlaying.track_name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-neutral-300">
+                      {nowPlaying.artist_name}
+                    </p>
+                  </div>
+                  {nowPlaying.track_url && (
+                    <a
+                      href={nowPlaying.track_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Abrir música no Spotify"
+                      title="Abrir no Spotify"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/25 text-white/80 transition-colors hover:border-white hover:text-white"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </a>
+                  )}
+                </div>
+
+                {/* Progress bar */}
+                {trackDurationMs > 0 && (
+                  <div className="mt-3">
+                    <div
+                      role="slider"
+                      tabIndex={0}
+                      aria-label="Progresso da música"
+                      aria-valuemin={0}
+                      aria-valuemax={trackDurationMs}
+                      aria-valuenow={liveProgressMs}
+                      onClick={handleSeekClick}
+                      className="group relative h-1.5 w-full cursor-pointer rounded-full bg-white/25"
+                    >
+                      <div
+                        className="h-full rounded-full bg-emerald-400 transition-[width] duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                      <span
+                        className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400 shadow-xs transition-transform group-hover:scale-125"
+                        style={{ left: `${progressPct}%` }}
+                      />
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[10px] font-medium tabular-nums text-neutral-400">
+                      <span>{formatDurationMs(liveProgressMs)}</span>
+                      <span>-{formatDurationMs(remainingMs)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Transport controls */}
+            <div className="mt-3.5 flex items-center justify-center gap-4">
+              <button
+                type="button"
+                disabled={controlPending}
+                onClick={() =>
+                  void handleControl({
+                    action: 'shuffle',
+                    state: !nowPlaying.shuffle_state,
+                  })
+                }
+                aria-label="Alternar ordem aleatória"
+                aria-pressed={Boolean(nowPlaying.shuffle_state)}
+                className={`rounded-full p-1.5 transition-colors disabled:opacity-40 ${
+                  nowPlaying.shuffle_state
+                    ? 'text-emerald-400'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                <Shuffle className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                disabled={controlPending}
+                onClick={() => void handleControl({ action: 'previous' })}
+                aria-label="Faixa anterior"
+                className="rounded-full p-1.5 text-neutral-200 transition-colors hover:text-white disabled:opacity-40"
+              >
+                <SkipBack className="h-4.5 w-4.5 fill-current" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                disabled={controlPending}
+                onClick={() =>
+                  void handleControl({
+                    action: nowPlaying.is_playing ? 'pause' : 'play',
+                  })
+                }
+                aria-label={nowPlaying.is_playing ? 'Pausar' : 'Reproduzir'}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-neutral-950 shadow-md transition-transform hover:scale-105 disabled:opacity-50"
+              >
+                {nowPlaying.is_playing ? (
+                  <Pause className="h-5 w-5 fill-current" strokeWidth={1.75} />
+                ) : (
+                  <Play className="ml-0.5 h-5 w-5 fill-current" strokeWidth={1.75} />
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={controlPending}
+                onClick={() => void handleControl({ action: 'next' })}
+                aria-label="Próxima faixa"
+                className="rounded-full p-1.5 text-neutral-200 transition-colors hover:text-white disabled:opacity-40"
+              >
+                <SkipForward className="h-4.5 w-4.5 fill-current" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                disabled={controlPending}
+                onClick={() =>
+                  void handleControl({ action: 'repeat', state: nextRepeatState })
+                }
+                aria-label="Alternar repetição"
+                className={`rounded-full p-1.5 transition-colors disabled:opacity-40 ${
+                  nowPlaying.repeat_state && nowPlaying.repeat_state !== 'off'
+                    ? 'text-emerald-400'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                {nowPlaying.repeat_state === 'track' ? (
+                  <Repeat1 className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <Repeat className="h-4 w-4" strokeWidth={1.75} />
+                )}
+              </button>
             </div>
           </div>
         ) : (
@@ -232,12 +472,50 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
                   key={pl.id}
                   className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-950/40"
                 >
-                  <span className="truncate font-medium text-slate-800 dark:text-slate-100">
-                    {pl.name}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-slate-500">
-                    {pl.tracks_total} faixas
-                  </span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {pl.cover_url && (
+                      <img
+                        src={pl.cover_url}
+                        alt=""
+                        className="h-7 w-7 shrink-0 rounded object-cover"
+                      />
+                    )}
+                    <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                      {pl.name}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {pl.tracks_total > 0 && (
+                      <span className="tabular-nums text-[11px] text-slate-500">
+                        {pl.tracks_total}
+                      </span>
+                    )}
+                    {pl.uri && (
+                      <button
+                        type="button"
+                        disabled={controlPending}
+                        onClick={() =>
+                          void handleControl({ action: 'play', context_uri: pl.uri! })
+                        }
+                        aria-label={`Tocar playlist ${pl.name}`}
+                        title="Tocar playlist"
+                        className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40"
+                      >
+                        <Play className="ml-0.5 h-3 w-3 fill-current" />
+                      </button>
+                    )}
+                    {pl.external_url && (
+                      <a
+                        href={pl.external_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Abrir ${pl.name} no Spotify`}
+                        className="rounded p-1 text-slate-400 hover:text-emerald-500"
+                      >
+                        <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                      </a>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
