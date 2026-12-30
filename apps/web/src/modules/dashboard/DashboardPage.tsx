@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import type {
   Book,
+  CreateReminderRequest,
   CreateUrgentTaskRequest,
   FinanceBill,
   FinanceSummary,
   Habit,
   MealEntry,
   QuoteOfTheDay,
+  Reminder,
+  StudyGoal,
   UpdateUrgentTaskRequest,
   UrgentTask,
   WorkoutSchedule,
@@ -35,14 +38,21 @@ import {
   updateFinanceBillApi,
 } from '../finance/finance.api';
 import {
+  createReminderApi,
+  deleteReminderApi,
+  fetchReminders,
+  updateReminderApi,
+} from '../automation/automation.api';
+import {
   createUrgentTaskApi,
   deleteUrgentTaskApi,
   fetchDailyCheckin,
   fetchFocusSessions,
+  fetchStudyGoals,
   fetchUrgentTasks,
   updateUrgentTaskApi,
 } from '../focus/focus.api';
-import { UrgentTasksCard } from '../focus/UrgentTasksCard';
+import { AgendaCalendarCard } from './AgendaCalendarCard';
 import {
   ApiError,
   fetchHabitLogs,
@@ -81,6 +91,7 @@ interface FocusSummaryData {
   pendingUrgencies: number;
   hasCheckinToday: boolean;
   urgencies: UrgentTask[];
+  studyGoals: StudyGoal[];
 }
 
 interface ShoppingSummaryData {
@@ -106,6 +117,8 @@ interface DashboardSnapshot {
   focus?: CardSlot<FocusSummaryData>;
   finances: CardSlot<FinanceSummary>;
   upcomingBills?: CardSlot<FinanceBill[]>;
+  allBills?: CardSlot<FinanceBill[]>;
+  reminders?: CardSlot<Reminder[]>;
   shopping: CardSlot<ShoppingSummaryData>;
   reading: CardSlot<{ currentBook: Book | null }>;
   meals: CardSlot<MealsSummaryData>;
@@ -174,6 +187,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
           fetchFocusSessions(token, todayKey),
           fetchUrgentTasks(token),
           fetchDailyCheckin(token, todayKey),
+          fetchStudyGoals(token).catch(() => []),
         ]),
         Promise.all([
           fetchWaterLog(token, todayKey),
@@ -181,6 +195,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
           fetchWorkoutSchedule(token).catch(() => null),
         ]),
         fetchFinanceBills(token),
+        fetchReminders(token).catch(() => []),
       ]);
 
       if (cancelled) return;
@@ -202,6 +217,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         focusRes,
         wellnessRes,
         billsRes,
+        remindersRes,
       ] = results;
 
       const habitsSlot: CardSlot<HabitsSummaryData> =
@@ -310,7 +326,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         focus:
           focusRes.status === 'fulfilled'
             ? (() => {
-                const [sessions, urgencies, checkin] = focusRes.value;
+                const [sessions, urgencies, checkin, studyGoals] = focusRes.value;
                 return {
                   data: {
                     focusMinutesToday: sessions.reduce(
@@ -321,6 +337,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                       .length,
                     hasCheckinToday: checkin !== null,
                     urgencies,
+                    studyGoals,
                   },
                   error: null,
                 };
@@ -348,6 +365,14 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                   'Não foi possível carregar as contas.'
                 ),
               },
+        allBills:
+          billsRes.status === 'fulfilled'
+            ? { data: billsRes.value, error: null }
+            : { data: [], error: null },
+        reminders:
+          remindersRes.status === 'fulfilled'
+            ? { data: remindersRes.value, error: null }
+            : { data: [], error: null },
         shopping: shoppingSlot,
         reading: readingSlot,
         meals: mealsSlot,
@@ -589,6 +614,53 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
     });
   };
 
+  const handleCreateReminder = async (payload: CreateReminderRequest) => {
+    const created = await createReminderApi(token, payload);
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      const nextReminders = [created, ...(prev.reminders?.data ?? [])];
+      const nextSnap: DashboardSnapshot = {
+        ...prev,
+        reminders: { error: null, data: nextReminders },
+      };
+      setCached(cacheKey, nextSnap);
+      return nextSnap;
+    });
+  };
+
+  const handleToggleReminderDone = async (reminder: Reminder) => {
+    const nextStatus = reminder.status === 'done' ? 'pending' : 'done';
+    const updated = await updateReminderApi(token, reminder.id, { status: nextStatus });
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      const nextReminders = (prev.reminders?.data ?? []).map((r) =>
+        r.id === reminder.id ? updated : r
+      );
+      const nextSnap: DashboardSnapshot = {
+        ...prev,
+        reminders: { error: null, data: nextReminders },
+      };
+      setCached(cacheKey, nextSnap);
+      return nextSnap;
+    });
+  };
+
+  const handleDeleteReminder = async (reminderId: string) => {
+    await deleteReminderApi(token, reminderId);
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      const nextReminders = (prev.reminders?.data ?? []).filter(
+        (r) => r.id !== reminderId
+      );
+      const nextSnap: DashboardSnapshot = {
+        ...prev,
+        reminders: { error: null, data: nextReminders },
+      };
+      setCached(cacheKey, nextSnap);
+      return nextSnap;
+    });
+  };
+
   const HabitsIcon = MODULE_THEMES.habits.icon;
   const FinanceIcon = MODULE_THEMES.finances.icon;
   const ShoppingIcon = MODULE_THEMES.shopping.icon;
@@ -724,14 +796,19 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
             </button>
           </section>
 
-          {/* Agenda e Tarefas (Calendário em destaque no Início) */}
-          <UrgentTasksCard
+          {/* Agenda e Calendário (estilo iOS com visão mensal + timeline do dia) */}
+          <AgendaCalendarCard
             urgencies={snapshot.focus?.data?.urgencies ?? []}
+            reminders={snapshot.reminders?.data ?? []}
+            bills={snapshot.allBills?.data ?? snapshot.upcomingBills?.data ?? []}
+            studyGoals={snapshot.focus?.data?.studyGoals ?? []}
             workoutSchedule={snapshot.wellness?.data?.workoutSchedule ?? null}
-            initialViewMode="calendar"
-            onCreate={handleCreateUrgency}
-            onUpdate={handleUpdateUrgency}
-            onDelete={handleDeleteUrgency}
+            onCreateTask={handleCreateUrgency}
+            onUpdateTask={handleUpdateUrgency}
+            onDeleteTask={handleDeleteUrgency}
+            onCreateReminder={handleCreateReminder}
+            onToggleReminderDone={handleToggleReminderDone}
+            onDeleteReminder={handleDeleteReminder}
           />
 
           <TodayActionHub
