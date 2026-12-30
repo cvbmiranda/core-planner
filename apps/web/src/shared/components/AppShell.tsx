@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { MoreHorizontal, X } from 'lucide-react';
 import { MODULE_THEMES } from '../theme/moduleTheme';
+import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
 
 export type NavSection =
@@ -47,7 +48,6 @@ export function AppShell({
 }: AppShellProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const activeTheme = MODULE_THEMES[activeSection];
-  const ActiveIcon = activeTheme.icon;
   const isSecondaryActive = SECONDARY_ITEMS.some((item) => item.id === activeSection);
 
   useEffect(() => {
@@ -68,15 +68,17 @@ export function AppShell({
 
   return (
     <div className="flex min-h-dvh w-full max-w-full flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Pular para o conteúdo principal
+      </a>
+
       {/* Desktop sidebar (2-level grouped navigation) */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:flex md:flex-col">
         <div className="mb-5 flex items-center gap-2.5 px-2">
-          <span
-            aria-hidden="true"
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${activeTheme.iconPill}`}
-          >
-            <ActiveIcon className="h-4 w-4" strokeWidth={1.75} />
-          </span>
+          <BrandMark className="h-7 w-7 shrink-0" />
           <span className="truncate text-lg font-semibold tracking-tight">{title}</span>
         </div>
 
@@ -95,7 +97,7 @@ export function AppShell({
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+                  className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                     active
                       ? itemTheme.navActive
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -126,7 +128,7 @@ export function AppShell({
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+                  className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                     active
                       ? itemTheme.navActive
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -159,12 +161,7 @@ export function AppShell({
         {/* Mobile-first top header */}
         <header className="sticky top-0 z-20 flex h-14 min-w-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
           <div className="flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${activeTheme.iconPill}`}
-            >
-              <ActiveIcon className="h-4 w-4" strokeWidth={1.75} />
-            </span>
+            <BrandMark className="h-7 w-7 shrink-0" />
             <span className="truncate text-sm font-semibold tracking-tight">{title}</span>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${activeTheme.badge}`}
@@ -177,7 +174,10 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 pt-5 pb-24 md:px-8 md:py-8">
+        <main
+          id="main-content"
+          className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 pt-5 pb-24 md:px-8 md:py-8"
+        >
           <div key={activeSection} className="cp-section-enter min-w-0">
             {children}
           </div>
@@ -258,7 +258,7 @@ export function AppShell({
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-indigo-500 ${
+                  className={`flex min-h-11 w-full min-w-0 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-indigo-500 ${
                     active
                       ? itemTheme.mobileActive
                       : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'

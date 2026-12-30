@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, MailWarning, Send, X } from 'lucide-react';
 import type { User, UserPreferences } from '@core-planner/shared-types';
 import { AppShell, type NavSection } from './shared/components/AppShell';
+import { BrandMark } from './shared/components/BrandMark';
 import { ThemeToggle } from './shared/components/ThemeToggle';
 import {
   clearAccessToken,
@@ -26,6 +27,7 @@ import {
   fetchMyPreferencesApi,
 } from './modules/onboarding/onboarding.api';
 import { PersonalPage } from './modules/personal/PersonalPage';
+import { PublicLanding } from './modules/public/PublicLanding';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ShoppingPage } from './modules/shopping/ShoppingPage';
 
@@ -62,6 +64,7 @@ export function App() {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [section, setSection] = useState<NavSection>('home');
 
+  const [publicView, setPublicView] = useState<'landing' | 'auth'>('landing');
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -96,6 +99,7 @@ export function App() {
     setVerificationBannerDismissed(false);
     setBannerFeedback(null);
     setSection('home');
+    setPublicView('auth');
     setAuthMode('login');
   }, []);
 
@@ -264,10 +268,36 @@ export function App() {
   }
 
   if (!token) {
+    if (publicView === 'landing') {
+      return (
+        <PublicLanding
+          onOpenLogin={() => {
+            setAuthMode('login');
+            setAuthError(null);
+            setAuthNotice(null);
+            setPublicView('auth');
+          }}
+          onOpenRegister={() => {
+            setAuthMode('register');
+            setAuthError(null);
+            setAuthNotice(null);
+            setPublicView('auth');
+          }}
+        />
+      );
+    }
+
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-4 py-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <div className="mb-4 flex w-full max-w-sm items-center justify-between">
-          <span className="text-lg font-semibold tracking-tight">Core Planner</span>
+        <div className="mb-4 flex w-full max-w-sm items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setPublicView('landing')}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-left transition-opacity hover:opacity-80"
+          >
+            <BrandMark className="h-7 w-7 shrink-0" />
+            <span className="text-lg font-semibold tracking-tight">Core Planner</span>
+          </button>
           <ThemeToggle />
         </div>
 
@@ -288,39 +318,50 @@ export function App() {
           <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
             {authMode === 'register' && (
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label
+                  htmlFor="auth-name"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
                   Nome
                 </label>
                 <input
+                  id="auth-name"
                   type="text"
                   required
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Seu nome"
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor="auth-email"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
                 E-mail
               </label>
               <input
+                id="auth-email"
                 type="email"
                 required
                 maxLength={254}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="voce@exemplo.com"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
             {authMode !== 'forgot' && (
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label
+                    htmlFor="auth-password"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
                     Senha
                   </label>
                   {authMode === 'login' && (
@@ -338,13 +379,14 @@ export function App() {
                   )}
                 </div>
                 <input
+                  id="auth-password"
                   type="password"
                   required
                   minLength={authMode === 'register' ? 8 : 1}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="••••••••"
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
             )}
@@ -374,7 +416,7 @@ export function App() {
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              className="min-h-11 w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
             >
               {authLoading
                 ? 'Aguarde...'
@@ -393,11 +435,19 @@ export function App() {
               setAuthError(null);
               setAuthNotice(null);
             }}
-            className="mt-4 w-full text-center text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+            className="mt-3 inline-flex min-h-11 w-full items-center justify-center text-center text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
           >
             {authMode === 'login'
               ? 'Não tem conta? Criar cadastro'
               : 'Já tem conta? Fazer login'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPublicView('landing')}
+            className="inline-flex min-h-11 w-full items-center justify-center text-center text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          >
+            Voltar para apresentação
           </button>
         </div>
       </div>

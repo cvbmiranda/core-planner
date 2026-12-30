@@ -12,7 +12,13 @@ async function skipOnboardingIfShown(page: Page) {
 
 async function loginAndSkipOnboarding(page: Page, email: string, password: string) {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Entrar na sua conta' })).toBeVisible();
+  const enterCta = page.getByRole('button', { name: 'Entrar', exact: true });
+  const loginHeading = page.getByRole('heading', { name: 'Entrar na sua conta' });
+  await expect(enterCta.or(loginHeading)).toBeVisible();
+  if (await enterCta.isVisible()) {
+    await enterCta.click();
+  }
+  await expect(loginHeading).toBeVisible();
   await page.getByPlaceholder('voce@exemplo.com').fill(email);
   await page.getByPlaceholder('••••••••').fill(password);
 
@@ -32,11 +38,23 @@ async function loginAndSkipOnboarding(page: Page, email: string, password: strin
 }
 
 test.describe.serial('Core Planner E2E critical flows', () => {
-  test('1. registers account, skips onboarding, logs out and logs back in', async ({
+  test('1. renders public landing cleanly, registers account, logs out and logs back in', async ({
     page,
   }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+
     await page.goto('/');
-    await page.getByRole('button', { name: /Não tem conta\? Criar cadastro/i }).click();
+    await expect(
+      page.getByRole('heading', { name: /Organize rotina, finanças e saúde/i })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Criar conta' })).toBeVisible();
+
     await page.getByPlaceholder('Seu nome').fill('E2E User');
     await page.getByPlaceholder('voce@exemplo.com').fill(TEST_EMAIL);
     await page.getByPlaceholder('••••••••').fill(TEST_PASSWORD);
@@ -73,6 +91,7 @@ test.describe.serial('Core Planner E2E critical flows', () => {
 
     // Log back in
     await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
+    expect(consoleErrors.filter((e) => !e.includes('401'))).toEqual([]);
   });
 
   test('2. creates a habit, toggles daily checklist and persists across reload', async ({
