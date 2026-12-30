@@ -9,6 +9,11 @@ import type {
 } from '@core-planner/shared-types';
 import { pool } from '../../db/pool.js';
 import {
+  findRecurrenceOccurrencesByUser,
+  findRecurrenceRulesByUser,
+  findRemindersByUser,
+} from '../automation/automation.repository.js';
+import {
   findAllGoalEntriesByUser,
   findCategoryLimitsByUser,
   findFinanceBillsByUser,
@@ -214,6 +219,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     medicationItems,
     medicationLogs,
     personalNotes,
+    recurrenceRules,
+    recurrenceOccurrences,
+    reminders,
   ] = await Promise.all([
     findHabitsByUser(userId, true),
     findHabitLogsByUser(userId),
@@ -237,6 +245,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
     findMedicationItemsByUser(userId),
     findMedicationLogsByUser(userId),
     findPersonalNotesByUser(userId),
+    findRecurrenceRulesByUser(userId),
+    findRecurrenceOccurrencesByUser(userId),
+    findRemindersByUser(userId),
   ]);
 
   return {
@@ -275,6 +286,9 @@ export async function exportUserData(userId: string): Promise<UserDataExport | n
       medication_items: medicationItems,
       medication_logs: medicationLogs,
       personal_notes: personalNotes,
+      recurrence_rules: recurrenceRules,
+      recurrence_occurrences: recurrenceOccurrences,
+      reminders,
     },
   };
 }

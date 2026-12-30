@@ -52,6 +52,7 @@ import {
   fetchWaterLog,
   upsertWaterLogApi,
 } from '../wellness/wellness.api';
+import { RemindersCard } from '../automation/RemindersCard';
 import { TodayActionHub } from './TodayActionHub';
 
 interface CardSlot<T> {
@@ -542,6 +543,8 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
             currentBook={snapshot.reading.data?.currentBook ?? null}
             onNavigate={onNavigate}
           />
+
+          <RemindersCard token={token} onUnauthorized={onUnauthorized} />
 
           {/* Compact KPI Strip */}
           <section

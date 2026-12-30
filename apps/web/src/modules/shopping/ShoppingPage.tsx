@@ -14,6 +14,7 @@ import {
 } from '../../shared/cache/memoryCache';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { ApiError } from '../habits/habits.api';
+import { RecurrencesCard } from '../automation/RecurrencesCard';
 import {
   createShoppingItemApi,
   createShoppingListApi,
@@ -378,6 +379,19 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
               ))}
             </div>
           )}
+
+          <RecurrencesCard
+            token={token}
+            mode="shopping"
+            activeShoppingListId={activeListId}
+            onGenerated={async () => {
+              if (!activeListId) return;
+              const refreshed = await fetchShoppingItems(token, activeListId);
+              setItems(refreshed);
+              setCached(`shopping:items:${activeListId}`, refreshed);
+            }}
+            onUnauthorized={onUnauthorized}
+          />
         </>
       )}
     </div>

@@ -24,6 +24,7 @@ export function invalidatePreferenceAndDateCaches(): void {
   invalidateCachePrefix('meals:');
   invalidateCachePrefix('wellness:');
   invalidateCachePrefix('personal:');
+  invalidateCachePrefix('automation:');
 }
 
 export async function fetchMyPreferencesApi(token: string): Promise<UserPreferences> {

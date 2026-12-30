@@ -15,6 +15,7 @@ import { mealsRoutes } from './modules/meals/meals.routes.js';
 import { wellnessRoutes } from './modules/wellness/wellness.routes.js';
 import { personalRoutes } from './modules/personal/personal.routes.js';
 import { templatesRoutes } from './modules/templates/templates.routes.js';
+import { automationRoutes } from './modules/automation/automation.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -61,6 +62,7 @@ export async function buildApp() {
   await app.register(wellnessRoutes);
   await app.register(personalRoutes);
   await app.register(templatesRoutes);
+  await app.register(automationRoutes);
 
   return app;
 }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, describe, it } from 'node:test';
 import type { FinanceCategoryLimit } from '@core-planner/shared-types';
 import { pool } from '../db/pool.js';
+import { computeOccurrenceDatesInRange } from '../modules/automation/automation.service.js';
 import {
   addMonthsClamped,
   splitInstallmentCents,
@@ -234,5 +235,63 @@ describe('Finance unit tests: cents, installments, forecast, score, timezone and
     assert.ok(afterDeposit);
     assert.equal(afterDeposit.saved_cents, 10000);
     assert.ok(afterDeposit.completed_at);
+  });
+
+  it('computes recurrence occurrence dates with end-of-month clamping, weekly and daily rules', () => {
+    // Monthly day 31 across Jan-Apr 2026 (non-leap) and Feb 2028 (leap)
+    const monthly2026 = computeOccurrenceDatesInRange(
+      {
+        frequency: 'monthly',
+        day_of_week: null,
+        day_of_month: 31,
+        start_date: '2026-01-01',
+      },
+      '2026-01-01',
+      '2026-04-30'
+    );
+    assert.deepEqual(monthly2026, [
+      '2026-01-31',
+      '2026-02-28',
+      '2026-03-31',
+      '2026-04-30',
+    ]);
+
+    const leapFeb = computeOccurrenceDatesInRange(
+      {
+        frequency: 'monthly',
+        day_of_week: null,
+        day_of_month: 31,
+        start_date: '2028-01-01',
+      },
+      '2028-02-01',
+      '2028-02-29'
+    );
+    assert.deepEqual(leapFeb, ['2028-02-29']);
+
+    // Weekly Mondays in March 2026 starting March 10
+    const weekly = computeOccurrenceDatesInRange(
+      {
+        frequency: 'weekly',
+        day_of_week: 1,
+        day_of_month: null,
+        start_date: '2026-03-10',
+      },
+      '2026-03-01',
+      '2026-03-31'
+    );
+    assert.deepEqual(weekly, ['2026-03-16', '2026-03-23', '2026-03-30']);
+
+    // Daily bounded by start_date
+    const daily = computeOccurrenceDatesInRange(
+      {
+        frequency: 'daily',
+        day_of_week: null,
+        day_of_month: null,
+        start_date: '2026-05-29',
+      },
+      '2026-05-01',
+      '2026-05-31'
+    );
+    assert.deepEqual(daily, ['2026-05-29', '2026-05-30', '2026-05-31']);
   });
 });

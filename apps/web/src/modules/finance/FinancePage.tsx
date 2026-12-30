@@ -30,6 +30,7 @@ import {
   getLocalTodayKey,
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { RecurrencesCard } from '../automation/RecurrencesCard';
 import { applyStarterTemplateApi } from '../templates/templates.api';
 import { AlertsBanner } from './AlertsBanner';
 import { CashflowChart } from './CashflowChart';
@@ -671,6 +672,13 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
         />
       ) : activeTab === 'planning' ? (
         <div className="space-y-4">
+          <RecurrencesCard
+            token={token}
+            mode="finance"
+            targetMonth={selectedMonth}
+            onGenerated={loadData}
+            onUnauthorized={onUnauthorized}
+          />
           <FinanceBillsCard
             bills={bills}
             onCreateBill={handleCreateBill}

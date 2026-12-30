@@ -1,3 +1,4 @@
+import type { RecurrenceOccurrence, RecurrenceRule, Reminder } from './automation.js';
 import type {
   FinanceBill,
   FinanceCategoryLimit,
@@ -98,5 +99,8 @@ export interface UserDataExport {
     medication_items?: MedicationItem[];
     medication_logs?: MedicationLog[];
     personal_notes: PersonalNote[];
+    recurrence_rules?: RecurrenceRule[];
+    recurrence_occurrences?: RecurrenceOccurrence[];
+    reminders?: Reminder[];
   };
 }

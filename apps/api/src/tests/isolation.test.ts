@@ -5,6 +5,11 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { pool } from '../db/pool.js';
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '../modules/auth/auth.middleware.js';
+import {
+  clearTestOutbox,
+  getTestOutbox,
+  setTestOutboxCapture,
+} from '../modules/mail/mail.service.js';
 
 describe('Multi-tenant user_id isolation across all modules', () => {
   let app: FastifyInstance;
@@ -1595,6 +1600,214 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(mealsB.json().meals.length, 0);
   });
 
+  it('isolates recurrences and reminders, enforces CSRF and generates occurrences idempotently', async () => {
+    setTestOutboxCapture(true);
+    clearTestOutbox();
+    const ip = '127.0.0.16';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // Missing CSRF -> 403
+    const noCsrf = await app.inject({
+      method: 'POST',
+      url: '/recurrences',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        kind: 'finance_expense',
+        title: 'Aluguel',
+        category: 'Moradia',
+        amount_cents: 150000,
+        frequency: 'monthly',
+        day_of_month: 31,
+        start_date: '2026-01-01',
+      },
+    });
+    assert.equal(noCsrf.statusCode, 403);
+
+    // User B cannot attach User A's shopping_list_id -> 404
+    const foreignListRec = await app.inject({
+      method: 'POST',
+      url: '/recurrences',
+      remoteAddress: ip,
+      headers: headersB,
+      payload: {
+        kind: 'shopping_item',
+        title: 'Café',
+        category: 'Mercearia',
+        quantity: '1 pct',
+        shopping_list_id: shoppingListIdA,
+        frequency: 'monthly',
+        day_of_month: 10,
+        start_date: '2026-01-01',
+      },
+    });
+    assert.equal(foreignListRec.statusCode, 404);
+
+    // User A creates 1 monthly finance_expense + 1 monthly shopping_item recurrence
+    const finRec = await app.inject({
+      method: 'POST',
+      url: '/recurrences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        kind: 'finance_expense',
+        title: 'Aluguel Fixo',
+        category: 'Moradia',
+        amount_cents: 180000,
+        frequency: 'monthly',
+        day_of_month: 31,
+        start_date: '2026-01-01',
+      },
+    });
+    assert.equal(finRec.statusCode, 201);
+    const finRecId = finRec.json().recurrence.id as string;
+
+    const shopRec = await app.inject({
+      method: 'POST',
+      url: '/recurrences',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        kind: 'shopping_item',
+        title: 'Café Recorrente',
+        category: 'Mercearia',
+        quantity: '2 pct',
+        shopping_list_id: shoppingListIdA,
+        frequency: 'monthly',
+        day_of_month: 15,
+        start_date: '2026-01-01',
+      },
+    });
+    assert.equal(shopRec.statusCode, 201);
+
+    // User B cannot PATCH or DELETE User A's recurrence -> 404
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/recurrences/${finRecId}`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { active: false },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/recurrences/${finRecId}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+
+    // Generate for 2026-02 (1st run creates 1 transaction + 1 shopping item)
+    const gen1 = await app.inject({
+      method: 'POST',
+      url: '/recurrences/generate',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { month: '2026-02' },
+    });
+    assert.equal(gen1.statusCode, 200);
+    assert.equal(gen1.json().createdTransactions, 1);
+    assert.equal(gen1.json().createdShoppingItems, 1);
+    assert.equal(gen1.json().skippedCount, 0);
+
+    // Generate again for 2026-02 -> strict idempotency (0 created, 2 skipped)
+    const gen2 = await app.inject({
+      method: 'POST',
+      url: '/recurrences/generate',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { month: '2026-02' },
+    });
+    assert.equal(gen2.statusCode, 200);
+    assert.equal(gen2.json().createdTransactions, 0);
+    assert.equal(gen2.json().createdShoppingItems, 0);
+    assert.equal(gen2.json().skippedCount, 2);
+
+    // Reminders: CSRF, CRUD, optional email via mail.service, cross-user 404
+    const remNoCsrf = await app.inject({
+      method: 'POST',
+      url: '/reminders',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        module: 'finances',
+        title: 'Conferir fatura',
+        remind_date: '2026-06-10',
+        remind_time: '09:30',
+        channel: 'email',
+      },
+    });
+    assert.equal(remNoCsrf.statusCode, 403);
+
+    const remCreated = await app.inject({
+      method: 'POST',
+      url: '/reminders',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        module: 'finances',
+        title: 'Conferir fatura',
+        remind_date: '2026-06-10',
+        remind_time: '09:30',
+        channel: 'email',
+      },
+    });
+    assert.equal(remCreated.statusCode, 201);
+    const remId = remCreated.json().reminder.id as string;
+
+    // Cross-user PATCH/DELETE/send-email -> 404
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/reminders/${remId}`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { status: 'done' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/reminders/${remId}/send-email`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+
+    // User A sends optional reminder email -> captured in testOutbox & stamps email_sent_at
+    const sentEmail = await app.inject({
+      method: 'POST',
+      url: `/reminders/${remId}/send-email`,
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(sentEmail.statusCode, 200);
+    assert.ok(sentEmail.json().reminder.email_sent_at);
+    assert.equal(getTestOutbox().length, 1);
+    assert.match(getTestOutbox()[0].subject, /Conferir fatura/);
+  });
+
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
     // Create one record for User B to confirm User A's deletion does not affect User B
     const habitB = await app.inject({
@@ -1619,14 +1832,14 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.focus_sessions.length, 1);
     assert.equal(dataA.urgent_tasks.length, 1);
     assert.equal(dataA.daily_checkins.length, 1);
-    assert.equal(dataA.finances.length, 4);
+    assert.equal(dataA.finances.length, 5);
     assert.ok(dataA.finance_category_limits.length >= 4);
     assert.equal(dataA.finance_goals.length, 2);
     assert.ok(dataA.finance_goal_entries.length >= 2);
     assert.equal(dataA.finance_bills.length, 1);
     assert.equal(dataA.finance_investments.length, 1);
     assert.equal(dataA.shopping_lists.length, 1);
-    assert.equal(dataA.shopping_items.length, 1);
+    assert.equal(dataA.shopping_items.length, 2);
     assert.equal(dataA.books.length, 1);
     assert.equal(dataA.book_quotes.length, 1);
     assert.equal(dataA.meal_entries.length, 7);
@@ -1636,6 +1849,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.medication_items.length, 1);
     assert.equal(dataA.medication_logs.length, 1);
     assert.equal(dataA.personal_notes.length, 2);
+    assert.equal(dataA.recurrence_rules.length, 2);
+    assert.equal(dataA.recurrence_occurrences.length, 2);
+    assert.equal(dataA.reminders.length, 1);
 
     const exportB = await app.inject({
       method: 'GET',
@@ -1667,6 +1883,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataB.medication_items.length, 0);
     assert.equal(dataB.medication_logs.length, 0);
     assert.equal(dataB.personal_notes.length, 0);
+    assert.equal(dataB.recurrence_rules.length, 0);
+    assert.equal(dataB.recurrence_occurrences.length, 0);
+    assert.equal(dataB.reminders.length, 0);
 
     // Delete User A -> cascades all User A data
     const delA = await app.inject({
@@ -1701,6 +1920,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'medication_items',
       'medication_logs',
       'personal_notes',
+      'recurrence_rules',
+      'recurrence_occurrences',
+      'reminders',
       'refresh_tokens',
     ]) {
       const res = await pool.query<{ c: number }>(
