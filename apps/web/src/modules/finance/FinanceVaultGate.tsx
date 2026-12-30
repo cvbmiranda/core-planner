@@ -82,7 +82,7 @@ export function FinanceVaultGate({
       if (/^[0-9]$/.test(event.key)) {
         event.preventDefault();
         setError(null);
-        setPin((prev) => (prev.length < 12 ? prev + event.key : prev));
+        setPin((prev) => (prev.length < 32 ? prev + event.key : prev));
       } else if (event.key === 'Backspace') {
         event.preventDefault();
         setError(null);
@@ -99,7 +99,7 @@ export function FinanceVaultGate({
   const handleDigitClick = (digit: string) => {
     if (submitting) return;
     setError(null);
-    setPin((prev) => (prev.length < 12 ? prev + digit : prev));
+    setPin((prev) => (prev.length < 32 ? prev + digit : prev));
   };
 
   const handleBackspace = () => {
@@ -113,7 +113,7 @@ export function FinanceVaultGate({
     void submitPin(pin);
   };
 
-  const dotCount = Math.max(4, Math.min(8, pin.length > 4 ? pin.length : 4));
+  const dotCount = Math.max(6, Math.min(12, pin.length));
 
   return (
     <div className="relative flex min-h-[70vh] flex-col items-center justify-center overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-b from-slate-50 via-white to-sky-50/40 px-4 py-8 dark:border-slate-800/80 dark:from-slate-950 dark:via-slate-950 dark:to-sky-950/20">
@@ -181,23 +181,35 @@ export function FinanceVaultGate({
         {mode === 'pin' ? (
           <div className="mt-5">
             {/* PIN Dots */}
-            <div
-              aria-label={`${pin.length} dígitos informados`}
-              className="flex items-center justify-center gap-3 py-2"
-            >
-              {Array.from({ length: dotCount }, (_, index) => {
-                const filled = index < pin.length;
-                return (
-                  <span
-                    key={index}
-                    className={`h-3.5 w-3.5 rounded-full border transition-all duration-150 ${
-                      filled
-                        ? 'scale-110 border-sky-500 bg-sky-500 shadow-sm shadow-sky-500/50 dark:border-sky-400 dark:bg-sky-400'
-                        : 'border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800'
-                    }`}
-                  />
-                );
-              })}
+            <div className="flex flex-col items-center py-2">
+              <div
+                aria-label={`${pin.length} dígitos informados`}
+                className="flex flex-wrap items-center justify-center gap-2.5"
+              >
+                {Array.from({ length: dotCount }, (_, index) => {
+                  const filled = index < pin.length;
+                  return (
+                    <span
+                      key={index}
+                      className={`h-3 w-3 rounded-full border transition-all duration-150 ${
+                        filled
+                          ? 'scale-110 border-sky-500 bg-sky-500 shadow-sm shadow-sky-500/50 dark:border-sky-400 dark:bg-sky-400'
+                          : 'border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800'
+                      }`}
+                    />
+                  );
+                })}
+                {pin.length > 12 && (
+                  <span className="rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-sky-600 dark:text-sky-300">
+                    +{pin.length - 12}
+                  </span>
+                )}
+              </div>
+              <span className="mt-1.5 text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                {pin.length === 0
+                  ? 'Aceita de 4 a 32 dígitos'
+                  : `${pin.length} ${pin.length === 1 ? 'dígito' : 'dígitos'}`}
+              </span>
             </div>
 
             {error && (
