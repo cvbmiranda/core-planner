@@ -53,6 +53,7 @@ import {
   upsertWaterLogApi,
 } from '../wellness/wellness.api';
 import { RemindersCard } from '../automation/RemindersCard';
+import { IntegrationsHubCard } from '../integrations/IntegrationsHubCard';
 import { TodayActionHub } from './TodayActionHub';
 
 interface CardSlot<T> {
@@ -1170,6 +1171,8 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
               </button>
             </section>
           </div>
+
+          <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
         </>
       ) : null}
     </div>

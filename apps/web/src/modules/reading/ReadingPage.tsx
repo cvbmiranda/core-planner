@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { BookMarked, BookOpen, CalendarClock, Gauge, Library, Plus } from 'lucide-react';
+import {
+  BookMarked,
+  BookOpen,
+  CalendarClock,
+  Film,
+  Gamepad2,
+  Gauge,
+  Library,
+  Plus,
+} from 'lucide-react';
 import type {
   Book,
   BookQuote,
@@ -22,6 +31,7 @@ import {
   parseLocalDateKey,
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { MediaLibraryPanel } from '../media/MediaLibraryPanel';
 import { BookForm } from './BookForm';
 import { QuotesList } from './QuotesList';
 import {
@@ -96,6 +106,7 @@ function computePaceStats(book: Book, customPaceInput: string, todayKey: string)
 }
 
 export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
+  const [mediaSubTab, setMediaSubTab] = useState<'books' | 'movies' | 'games'>('books');
   const todayKey = getLocalTodayKey();
   const initialBooks = getCached<Book[]>('reading:books');
   const [books, setBooks] = useState<Book[]>(() => initialBooks ?? []);
@@ -300,260 +311,315 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
             <ReadingIcon className="h-5 w-5" strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Leitura</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Leitura &amp; Mídia</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Acompanhe o livro atual, ritmo de leitura, previsão de término e citações.
+              Acompanhe livros, filmes e jogos/campanhas com progresso e avaliação.
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={(event) => openComposer(event.currentTarget)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
-        >
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          Novo livro
-        </button>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
-        >
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          Carregando biblioteca...
-        </div>
-      ) : books.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center dark:border-slate-800 dark:bg-slate-900">
-          <span
-            aria-hidden="true"
-            className={`flex h-12 w-12 items-center justify-center rounded-xl ${MODULE_THEMES.reading.iconPill}`}
-          >
-            <BookOpen className="h-6 w-6" strokeWidth={1.75} />
-          </span>
-          <h2 className="mt-3 text-base font-semibold text-slate-800 dark:text-slate-100">
-            Nenhum livro na sua biblioteca ainda
-          </h2>
-          <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-            Adicione sua leitura atual para acompanhar páginas lidas, ritmo diário,
-            previsão de término e salvar citações marcantes.
-          </p>
+        {mediaSubTab === 'books' && (
           <button
             type="button"
             onClick={(event) => openComposer(event.currentTarget)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <Plus className="h-4 w-4" strokeWidth={2} />
             Novo livro
           </button>
-        </div>
+        )}
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Sub-abas de Leitura e Mídia"
+        className="flex flex-wrap gap-2"
+      >
+        {(
+          [
+            ['books', 'Livros', BookOpen],
+            ['movies', 'Filmes', Film],
+            ['games', 'Jogos / Campanhas', Gamepad2],
+          ] as const
+        ).map(([key, label, TabIcon]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mediaSubTab === key}
+            onClick={() => setMediaSubTab(key)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              mediaSubTab === key
+                ? 'bg-violet-600 text-white dark:bg-violet-500'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            <TabIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mediaSubTab === 'movies' ? (
+        <MediaLibraryPanel
+          key="movie"
+          token={token}
+          kind="movie"
+          onUnauthorized={onUnauthorized}
+        />
+      ) : mediaSubTab === 'games' ? (
+        <MediaLibraryPanel
+          key="game"
+          token={token}
+          kind="game"
+          onUnauthorized={onUnauthorized}
+        />
       ) : (
         <>
-          {selectedBook && paceStats && (
-            <section
-              className={`space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.reading.cardTopBorder}`}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.reading.badge}`}
-                    >
-                      {STATUS_LABELS[selectedBook.status]}
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      Início em {formatLocalDatePtBR(selectedBook.started_at)}
-                    </span>
-                  </div>
-                  <h2 className="mt-2 truncate text-lg font-semibold tracking-tight">
-                    {selectedBook.title}
-                  </h2>
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                    {selectedBook.author}
-                  </p>
-                </div>
-
-                <form
-                  onSubmit={handleUpdatePage}
-                  className="flex flex-wrap items-center gap-2 sm:shrink-0"
-                >
-                  <label
-                    htmlFor="reading-current-page"
-                    className="text-xs font-medium text-slate-600 dark:text-slate-300"
-                  >
-                    Página:
-                  </label>
-                  <input
-                    id="reading-current-page"
-                    type="number"
-                    min={0}
-                    max={selectedBook.total_pages}
-                    step={1}
-                    value={pageInput}
-                    onChange={(event) => setPageInput(event.target.value)}
-                    className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingPage}
-                    className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-400"
-                  >
-                    {savingPage ? '...' : 'Atualizar'}
-                  </button>
-                </form>
-              </div>
-
-              <ProgressBar
-                completed={selectedBook.current_page}
-                total={selectedBook.total_pages}
-                label="Progresso de leitura (páginas)"
-                barClassName={MODULE_THEMES.reading.progressBar}
-              />
-
-              {/* Calculadora de ritmo e previsão */}
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Gauge
-                      className="h-4 w-4 text-violet-600 dark:text-violet-400"
-                      strokeWidth={1.75}
-                    />
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-                      Ritmo e Previsão de Término
-                    </h3>
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <span>Meta (pág/dia):</span>
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={customPace}
-                      onChange={(event) => setCustomPace(event.target.value)}
-                      placeholder={
-                        paceStats.avgPagesPerDay > 0
-                          ? String(paceStats.avgPagesPerDay)
-                          : 'ex.: 20'
-                      }
-                      className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
-                    />
-                  </label>
-                </div>
-
-                {paceStats.statusMessage ? (
-                  <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-400">
-                    {paceStats.statusMessage}
-                  </p>
-                ) : (
-                  <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-                    <div className="rounded-lg border border-slate-200/70 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/70">
-                      <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                        <Gauge className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        Ritmo médio
-                      </dt>
-                      <dd className="mt-1 text-sm font-semibold tabular-nums">
-                        {paceStats.avgPagesPerDay} pág/dia
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-slate-200/70 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/70">
-                      <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                        <BookMarked className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        Restantes
-                      </dt>
-                      <dd className="mt-1 text-sm font-semibold tabular-nums">
-                        {paceStats.remainingPages} págs (~{paceStats.daysRemaining} dias)
-                      </dd>
-                    </div>
-                    <div className="rounded-lg border border-slate-200/70 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/70">
-                      <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                        <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        Previsão de término
-                      </dt>
-                      <dd className="mt-1 text-sm font-semibold text-violet-600 dark:text-violet-400">
-                        {paceStats.estimatedFinishDate
-                          ? formatLocalDatePtBR(paceStats.estimatedFinishDate)
-                          : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-              </div>
-            </section>
+              {error}
+            </div>
           )}
 
-          {selectedBook && (
-            <QuotesList
-              book={selectedBook}
-              quotes={quotes}
-              onCreateQuote={handleCreateQuote}
-              onUpdateQuote={handleUpdateQuote}
-              onDeleteQuote={handleDeleteQuote}
-            />
-          )}
-
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2.5">
+          {loading ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+              Carregando biblioteca...
+            </div>
+          ) : books.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center dark:border-slate-800 dark:bg-slate-900">
               <span
                 aria-hidden="true"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.reading.iconPill}`}
+                className={`flex h-12 w-12 items-center justify-center rounded-xl ${MODULE_THEMES.reading.iconPill}`}
               >
-                <Library className="h-4 w-4" strokeWidth={1.75} />
+                <BookOpen className="h-6 w-6" strokeWidth={1.75} />
               </span>
-              <div>
-                <h2 className="text-base font-semibold tracking-tight">Meus Livros</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {books.length === 1
-                    ? '1 livro cadastrado'
-                    : `${books.length} livros cadastrados`}
-                </p>
-              </div>
+              <h2 className="mt-3 text-base font-semibold text-slate-800 dark:text-slate-100">
+                Nenhum livro na sua biblioteca ainda
+              </h2>
+              <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                Adicione sua leitura atual para acompanhar páginas lidas, ritmo diário,
+                previsão de término e salvar citações marcantes.
+              </p>
+              <button
+                type="button"
+                onClick={(event) => openComposer(event.currentTarget)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                Novo livro
+              </button>
             </div>
+          ) : (
+            <>
+              {selectedBook && paceStats && (
+                <section
+                  className={`space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${MODULE_THEMES.reading.cardTopBorder}`}
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODULE_THEMES.reading.badge}`}
+                        >
+                          {STATUS_LABELS[selectedBook.status]}
+                        </span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          Início em {formatLocalDatePtBR(selectedBook.started_at)}
+                        </span>
+                      </div>
+                      <h2 className="mt-2 truncate text-lg font-semibold tracking-tight">
+                        {selectedBook.title}
+                      </h2>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {selectedBook.author}
+                      </p>
+                    </div>
 
-            <div className="mt-4 space-y-2">
-              {books.map((book) => {
-                const isSelected = book.id === selectedBookId;
-                return (
-                  <div
-                    key={book.id}
-                    className={
-                      isSelected
-                        ? 'rounded-xl ring-1 ring-violet-400/70 dark:ring-violet-600/70'
-                        : ''
-                    }
-                  >
-                    <EditableCard
-                      title={book.title}
-                      subtitle={book.author}
-                      badge={STATUS_LABELS[book.status]}
-                      value={`${book.current_page}/${book.total_pages} págs`}
-                      onEdit={() => {
-                        setSelectedBookId(book.id);
-                        setPageInput(String(book.current_page));
-                        const cachedQuotes = getCached<BookQuote[]>(
-                          `reading:quotes:${book.id}`
-                        );
-                        if (cachedQuotes) {
-                          setQuotes(cachedQuotes);
-                        }
-                      }}
-                      onDelete={() => void handleDeleteBook(book.id)}
-                    />
+                    <form
+                      onSubmit={handleUpdatePage}
+                      className="flex flex-wrap items-center gap-2 sm:shrink-0"
+                    >
+                      <label
+                        htmlFor="reading-current-page"
+                        className="text-xs font-medium text-slate-600 dark:text-slate-300"
+                      >
+                        Página:
+                      </label>
+                      <input
+                        id="reading-current-page"
+                        type="number"
+                        min={0}
+                        max={selectedBook.total_pages}
+                        step={1}
+                        value={pageInput}
+                        onChange={(event) => setPageInput(event.target.value)}
+                        className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingPage}
+                        className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-400"
+                      >
+                        {savingPage ? '...' : 'Atualizar'}
+                      </button>
+                    </form>
                   </div>
-                );
-              })}
-            </div>
-          </section>
+
+                  <ProgressBar
+                    completed={selectedBook.current_page}
+                    total={selectedBook.total_pages}
+                    label="Progresso de leitura (páginas)"
+                    barClassName={MODULE_THEMES.reading.progressBar}
+                  />
+
+                  {/* Calculadora de ritmo e previsão */}
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Gauge
+                          className="h-4 w-4 text-violet-600 dark:text-violet-400"
+                          strokeWidth={1.75}
+                        />
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                          Ritmo e Previsão de Término
+                        </h3>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                        <span>Meta (pág/dia):</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={customPace}
+                          onChange={(event) => setCustomPace(event.target.value)}
+                          placeholder={
+                            paceStats.avgPagesPerDay > 0
+                              ? String(paceStats.avgPagesPerDay)
+                              : 'ex.: 20'
+                          }
+                          className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs tabular-nums focus:border-violet-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </label>
+                    </div>
+
+                    {paceStats.statusMessage ? (
+                      <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-400">
+                        {paceStats.statusMessage}
+                      </p>
+                    ) : (
+                      <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+                        <div className="rounded-lg border border-slate-200/70 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                          <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                            <Gauge className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Ritmo médio
+                          </dt>
+                          <dd className="mt-1 text-sm font-semibold tabular-nums">
+                            {paceStats.avgPagesPerDay} pág/dia
+                          </dd>
+                        </div>
+                        <div className="rounded-lg border border-slate-200/70 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                          <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                            <BookMarked className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Restantes
+                          </dt>
+                          <dd className="mt-1 text-sm font-semibold tabular-nums">
+                            {paceStats.remainingPages} págs (~{paceStats.daysRemaining}{' '}
+                            dias)
+                          </dd>
+                        </div>
+                        <div className="rounded-lg border border-slate-200/70 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                          <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                            <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Previsão de término
+                          </dt>
+                          <dd className="mt-1 text-sm font-semibold text-violet-600 dark:text-violet-400">
+                            {paceStats.estimatedFinishDate
+                              ? formatLocalDatePtBR(paceStats.estimatedFinishDate)
+                              : '—'}
+                          </dd>
+                        </div>
+                      </dl>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {selectedBook && (
+                <QuotesList
+                  book={selectedBook}
+                  quotes={quotes}
+                  onCreateQuote={handleCreateQuote}
+                  onUpdateQuote={handleUpdateQuote}
+                  onDeleteQuote={handleDeleteQuote}
+                />
+              )}
+
+              <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${MODULE_THEMES.reading.iconPill}`}
+                  >
+                    <Library className="h-4 w-4" strokeWidth={1.75} />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold tracking-tight">
+                      Meus Livros
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {books.length === 1
+                        ? '1 livro cadastrado'
+                        : `${books.length} livros cadastrados`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-2">
+                  {books.map((book) => {
+                    const isSelected = book.id === selectedBookId;
+                    return (
+                      <div
+                        key={book.id}
+                        className={
+                          isSelected
+                            ? 'rounded-xl ring-1 ring-violet-400/70 dark:ring-violet-600/70'
+                            : ''
+                        }
+                      >
+                        <EditableCard
+                          title={book.title}
+                          subtitle={book.author}
+                          badge={STATUS_LABELS[book.status]}
+                          value={`${book.current_page}/${book.total_pages} págs`}
+                          onEdit={() => {
+                            setSelectedBookId(book.id);
+                            setPageInput(String(book.current_page));
+                            const cachedQuotes = getCached<BookQuote[]>(
+                              `reading:quotes:${book.id}`
+                            );
+                            if (cachedQuotes) {
+                              setQuotes(cachedQuotes);
+                            }
+                          }}
+                          onDelete={() => void handleDeleteBook(book.id)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
+
+          {composerOpen && (
+            <BookForm onClose={closeComposer} onSubmit={handleCreateBook} />
+          )}
         </>
       )}
-
-      {composerOpen && <BookForm onClose={closeComposer} onSubmit={handleCreateBook} />}
     </div>
   );
 }

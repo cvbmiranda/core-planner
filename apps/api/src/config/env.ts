@@ -134,4 +134,8 @@ export const env = {
   MAIL_FROM: process.env.MAIL_FROM?.trim() || 'Core Planner <no-reply@coreplanner.local>',
   RESEND_API_KEY: resendApiKey,
   TRUST_PROXY: parseTrustProxy(process.env.TRUST_PROXY),
+  SPOTIFY_CLIENT_ID: process.env.SPOTIFY_CLIENT_ID?.trim() || '',
+  SPOTIFY_CLIENT_SECRET: process.env.SPOTIFY_CLIENT_SECRET?.trim() || '',
+  SPOTIFY_REDIRECT_URI: process.env.SPOTIFY_REDIRECT_URI?.trim() || '',
+  SPOTIFY_TOKEN_ENCRYPTION_KEY: process.env.SPOTIFY_TOKEN_ENCRYPTION_KEY?.trim() || '',
 } as const;
