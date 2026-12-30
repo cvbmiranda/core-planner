@@ -17,6 +17,10 @@ import { wellnessRoutes } from './modules/wellness/wellness.routes.js';
 import { personalRoutes } from './modules/personal/personal.routes.js';
 import { templatesRoutes } from './modules/templates/templates.routes.js';
 import { automationRoutes } from './modules/automation/automation.routes.js';
+import { mediaRoutes } from './modules/media/media.routes.js';
+import { lifestyleRoutes } from './modules/lifestyle/lifestyle.routes.js';
+import { integrationsRoutes } from './modules/integrations/integrations.routes.js';
+import { workspacesRoutes } from './modules/workspaces/workspaces.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -65,6 +69,10 @@ export async function buildApp() {
   await app.register(personalRoutes);
   await app.register(templatesRoutes);
   await app.register(automationRoutes);
+  await app.register(mediaRoutes);
+  await app.register(lifestyleRoutes);
+  await app.register(integrationsRoutes);
+  await app.register(workspacesRoutes);
 
   return app;
 }

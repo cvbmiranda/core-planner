@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, MailWarning, Send, X } from 'lucide-react';
-import type { User, UserPreferences } from '@core-planner/shared-types';
+import { CheckCircle2, Lock, MailWarning, Send, Users, X } from 'lucide-react';
+import type {
+  PlanOverviewResponse,
+  ShareableModuleId,
+  User,
+  UserPreferences,
+} from '@core-planner/shared-types';
 import { AppShell, type NavSection } from './shared/components/AppShell';
 import { BrandMark } from './shared/components/BrandMark';
+import { PasswordInput } from './shared/components/PasswordInput';
 import { ThemeToggle } from './shared/components/ThemeToggle';
 import {
   clearAccessToken,
@@ -18,6 +24,7 @@ import { ResetPasswordView, VerifyEmailView } from './modules/auth/AuthActionVie
 import { forgotPasswordApi, resendVerificationApi } from './modules/auth/auth.api';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { FinancePage } from './modules/finance/FinancePage';
+import { FinanceVaultGate } from './modules/finance/FinanceVaultGate';
 import { HabitsPage } from './modules/habits/HabitsPage';
 import { loginAccount, registerAccount } from './modules/habits/habits.api';
 import { MealsPage } from './modules/meals/MealsPage';
@@ -30,6 +37,7 @@ import { PersonalPage } from './modules/personal/PersonalPage';
 import { PublicLanding } from './modules/public/PublicLanding';
 import { ReadingPage } from './modules/reading/ReadingPage';
 import { ShoppingPage } from './modules/shopping/ShoppingPage';
+import { fetchPlanOverview } from './modules/workspaces/workspaces.api';
 
 type UrlAction =
   | { type: 'reset-password'; token: string }
@@ -72,6 +80,8 @@ export function App() {
   const [onboardingReopened, setOnboardingReopened] = useState(false);
   const [bootstrapping, setBootstrapping] = useState(true);
   const [section, setSection] = useState<NavSection>('home');
+  const [financeVaultUnlocked, setFinanceVaultUnlocked] = useState(false);
+  const [planOverview, setPlanOverview] = useState<PlanOverviewResponse | null>(null);
 
   const [publicView, setPublicView] = useState<'landing' | 'auth'>('landing');
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login');
@@ -107,6 +117,8 @@ export function App() {
     setOnboardingReopened(false);
     setVerificationBannerDismissed(false);
     setBannerFeedback(null);
+    setFinanceVaultUnlocked(false);
+    setPlanOverview(null);
     setSection('home');
     setPublicView('auth');
     setAuthMode('login');
@@ -123,6 +135,7 @@ export function App() {
     setOnboardingReopened(false);
     setVerificationBannerDismissed(false);
     setBannerFeedback(null);
+    setFinanceVaultUnlocked(false);
     setSection('home');
     setAuthError(null);
     setAuthNotice(null);
@@ -168,7 +181,7 @@ export function App() {
     };
   }, []);
 
-  // Load user preferences (timezone + onboarding state) whenever authenticated
+  // Load user preferences (timezone + onboarding state) and active plan/workspaces whenever authenticated
   useEffect(() => {
     if (!token) {
       return;
@@ -185,6 +198,16 @@ export function App() {
         if (!cancelled) {
           setPreferencesLoaded(true);
         }
+      });
+
+    fetchPlanOverview(token)
+      .then((overview) => {
+        if (!cancelled) {
+          setPlanOverview(overview);
+        }
+      })
+      .catch(() => {
+        // Non-blocking
       });
 
     return () => {
@@ -394,11 +417,13 @@ export function App() {
                     </button>
                   )}
                 </div>
-                <input
+                <PasswordInput
                   id="auth-password"
-                  type="password"
                   required
                   minLength={authMode === 'register' ? 8 : 1}
+                  autoComplete={
+                    authMode === 'register' ? 'new-password' : 'current-password'
+                  }
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="••••••••"
@@ -504,8 +529,40 @@ export function App() {
     );
   }
 
+  const effectiveSection: NavSection =
+    section !== 'home' &&
+    section !== 'account' &&
+    preferences?.visible_modules &&
+    !preferences.visible_modules.includes(section)
+      ? 'home'
+      : section;
+
+  const sharedWorkspaceForSection =
+    planOverview?.workspaces.find((ws) =>
+      ws.shared_modules.includes(effectiveSection as ShareableModuleId)
+    ) ?? null;
+
   return (
-    <AppShell activeSection={section} onSelectSection={setSection}>
+    <AppShell
+      activeSection={effectiveSection}
+      onSelectSection={setSection}
+      user={user}
+      avatarUrl={preferences?.avatar_url}
+      visibleModules={preferences?.visible_modules}
+    >
+      {sharedWorkspaceForSection && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-3.5 py-2 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <Users className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            Módulo compartilhado no espaço{' '}
+            <strong>{sharedWorkspaceForSection.name}</strong> (
+            {sharedWorkspaceForSection.plan_tier === 'family' ? 'Família' : 'Casal'}).
+          </span>
+          <span className="text-[11px] opacity-80">
+            Dados pessoais e Cofre de Finanças permanecem privados.
+          </span>
+        </div>
+      )}
       {user && !user.emailVerified && !verificationBannerDismissed && (
         <div
           role="status"
@@ -541,23 +598,45 @@ export function App() {
       )}
 
       <div key={preferences?.timezone ?? 'default'} className="min-w-0">
-        {section === 'home' ? (
+        {effectiveSection === 'home' ? (
           <DashboardPage
             token={token}
             onNavigate={setSection}
             onUnauthorized={clearClientSession}
           />
-        ) : section === 'habits' ? (
+        ) : effectiveSection === 'habits' ? (
           <HabitsPage token={token} onUnauthorized={clearClientSession} />
-        ) : section === 'finances' ? (
-          <FinancePage token={token} onUnauthorized={clearClientSession} />
-        ) : section === 'shopping' ? (
+        ) : effectiveSection === 'finances' ? (
+          preferences?.finance_vault_enabled && !financeVaultUnlocked ? (
+            <FinanceVaultGate
+              token={token}
+              onUnlocked={() => setFinanceVaultUnlocked(true)}
+              onUnauthorized={clearClientSession}
+            />
+          ) : (
+            <div className="space-y-3">
+              {preferences?.finance_vault_enabled && (
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setFinanceVaultUnlocked(false)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Bloquear Finanças
+                  </button>
+                </div>
+              )}
+              <FinancePage token={token} onUnauthorized={clearClientSession} />
+            </div>
+          )
+        ) : effectiveSection === 'shopping' ? (
           <ShoppingPage token={token} onUnauthorized={clearClientSession} />
-        ) : section === 'reading' ? (
+        ) : effectiveSection === 'reading' ? (
           <ReadingPage token={token} onUnauthorized={clearClientSession} />
-        ) : section === 'meals' ? (
+        ) : effectiveSection === 'meals' ? (
           <MealsPage token={token} onUnauthorized={clearClientSession} />
-        ) : section === 'personal' ? (
+        ) : effectiveSection === 'personal' ? (
           <PersonalPage token={token} onUnauthorized={clearClientSession} />
         ) : (
           <AccountPage
@@ -565,6 +644,13 @@ export function App() {
             user={user}
             preferences={preferences}
             onPreferencesUpdated={(updated) => setPreferences(updated)}
+            onVaultStatusChanged={() => setFinanceVaultUnlocked(false)}
+            onPlanOverviewUpdated={(overview) => {
+              setPlanOverview(overview);
+              setUser((prev) =>
+                prev ? { ...prev, plan_tier: overview.plan_tier } : prev
+              );
+            }}
             onReopenOnboarding={() => setOnboardingReopened(true)}
             onTokenUpdated={(nextToken) => setToken(nextToken)}
             onUserEmailVerified={handleEmailVerified}

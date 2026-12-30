@@ -10,3 +10,6 @@ export * from './personal.js';
 export * from './templates.js';
 export * from './automation.js';
 export * from './finance-import.js';
+export * from './media.js';
+export * from './lifestyle.js';
+export * from './workspace.js';
