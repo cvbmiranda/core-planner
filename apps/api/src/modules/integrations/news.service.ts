@@ -177,7 +177,7 @@ async function fetchTopicArticles(topic: NewsTopic): Promise<TopicCacheEntry> {
   }
 
   try {
-    const q = encodeURIComponent(TOPIC_QUERIES[topic]);
+    const q = encodeURIComponent(`${TOPIC_QUERIES[topic]} when:7d`);
     const url = `https://news.google.com/rss/search?q=${q}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -239,7 +239,10 @@ export async function getNewsFeedForUser(userId: string): Promise<NewsFeedRespon
   const topics = await getNewsTopicsForUser(userId);
   const results = await Promise.all(topics.map((topic) => fetchTopicArticles(topic)));
 
-  const articles = results.flatMap((r) => r.articles).slice(0, 12);
+  const articles = results
+    .flatMap((r) => r.articles)
+    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
+    .slice(0, 12);
   const anyLive = results.some((r) => r.sourceMode === 'live');
   const trends: DailyTrendItem[] = topics.slice(0, 4).map((topic, idx) => {
     const first = results[idx]?.articles[0];

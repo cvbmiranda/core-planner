@@ -51,6 +51,60 @@ const TOPIC_LABELS: Record<NewsTopic, string> = {
   mundo: 'Mundo',
 };
 
+const TOPIC_HERO_STYLES: Record<
+  NewsTopic,
+  { surface: string; glow: string; pill: string; dot: string }
+> = {
+  tecnologia: {
+    surface: 'from-[#0f172a] via-[#131d3b] to-[#0b1020]',
+    glow: 'bg-indigo-500/25',
+    pill: 'bg-indigo-400/20 text-indigo-200 ring-indigo-300/25',
+    dot: 'bg-indigo-500',
+  },
+  financas: {
+    surface: 'from-[#0b1b17] via-[#0e2922] to-[#091210]',
+    glow: 'bg-emerald-500/25',
+    pill: 'bg-emerald-400/20 text-emerald-200 ring-emerald-300/25',
+    dot: 'bg-emerald-500',
+  },
+  saude: {
+    surface: 'from-[#1a1019] via-[#2b1424] to-[#120b12]',
+    glow: 'bg-rose-500/25',
+    pill: 'bg-rose-400/20 text-rose-200 ring-rose-300/25',
+    dot: 'bg-rose-500',
+  },
+  ciencia: {
+    surface: 'from-[#141126] via-[#1f1842] to-[#0d0b1a]',
+    glow: 'bg-violet-500/25',
+    pill: 'bg-violet-400/20 text-violet-200 ring-violet-300/25',
+    dot: 'bg-violet-500',
+  },
+  negocios: {
+    surface: 'from-[#1c160d] via-[#2b2011] to-[#120e09]',
+    glow: 'bg-amber-500/25',
+    pill: 'bg-amber-400/20 text-amber-200 ring-amber-300/25',
+    dot: 'bg-amber-500',
+  },
+  cultura: {
+    surface: 'from-[#1d1124] via-[#2d1638] to-[#120b17]',
+    glow: 'bg-fuchsia-500/25',
+    pill: 'bg-fuchsia-400/20 text-fuchsia-200 ring-fuchsia-300/25',
+    dot: 'bg-fuchsia-500',
+  },
+  esportes: {
+    surface: 'from-[#0d1c14] via-[#122d1e] to-[#09120d]',
+    glow: 'bg-lime-500/20',
+    pill: 'bg-lime-400/20 text-lime-200 ring-lime-300/25',
+    dot: 'bg-lime-500',
+  },
+  mundo: {
+    surface: 'from-[#0c1a24] via-[#10293a] to-[#081118]',
+    glow: 'bg-sky-500/25',
+    pill: 'bg-sky-400/20 text-sky-200 ring-sky-300/25',
+    dot: 'bg-sky-500',
+  },
+};
+
 const KNOWN_ACRONYMS = new Set([
   'IA',
   'PIB',
@@ -142,6 +196,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
   const [spotifyBusy, setSpotifyBusy] = useState(false);
   const [controlPending, setControlPending] = useState(false);
   const [liveProgressMs, setLiveProgressMs] = useState(0);
+  const [heroIndex, setHeroIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -310,6 +365,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
       await saveNewsTopicsApi(token, nextTopics);
       const refreshed = await fetchNewsFeed(token);
       setNews(refreshed);
+      setHeroIndex(0);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Erro ao atualizar tópicos.');
     } finally {
@@ -339,8 +395,18 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
         ? 'track'
         : 'off';
 
-  const leadArticle = news?.articles[0] ?? null;
-  const secondaryArticles = news?.articles.slice(1, 5) ?? [];
+  const heroArticles = news?.articles.slice(0, 3) ?? [];
+  const safeHeroIndex =
+    heroArticles.length > 0 ? Math.min(heroIndex, heroArticles.length - 1) : 0;
+  const leadArticle = heroArticles[safeHeroIndex] ?? null;
+  const secondaryArticles = news?.articles.slice(3, 7) ?? [];
+  const fallbackSecondary =
+    secondaryArticles.length > 0
+      ? secondaryArticles
+      : (news?.articles.filter((a) => a.url !== leadArticle?.url).slice(0, 4) ?? []);
+  const leadStyle = leadArticle
+    ? TOPIC_HERO_STYLES[leadArticle.topic]
+    : TOPIC_HERO_STYLES.tecnologia;
 
   return (
     <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
@@ -675,7 +741,7 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
         )}
       </section>
 
-      {/* RADAR DO DIA — Layout editorial limpo e sem scrollbar nativa */}
+      {/* RADAR DO DIA — Estilo Newsroom: linha única sem scrollbar + hero carrossel + Top Stories */}
       <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -710,96 +776,159 @@ export function IntegrationsHubCard({ token, onUnauthorized }: IntegrationsHubCa
           </div>
         </div>
 
-        {/* Filtros de tópicos sem barra de rolagem */}
+        {/* Barra de tópicos em linha única com scrollbar oculta e fade lateral */}
         {news && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3 dark:border-slate-800">
-            {TOPIC_OPTIONS.map((opt) => {
-              const active = news.topics.includes(opt.value);
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  disabled={savingTopics}
-                  aria-pressed={active}
-                  onClick={() => void handleToggleTopic(opt.value)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
-                    active
-                      ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-200 dark:ring-1 dark:ring-indigo-400/35'
-                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {active && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
-                  )}
-                  {opt.label}
-                </button>
-              );
-            })}
+          <div className="relative mt-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pr-8 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {TOPIC_OPTIONS.map((opt) => {
+                const active = news.topics.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={savingTopics}
+                    aria-pressed={active}
+                    onClick={() => void handleToggleTopic(opt.value)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+                      active
+                        ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 right-0 bottom-0 w-10 bg-gradient-to-l from-white to-transparent dark:from-slate-900"
+            />
           </div>
         )}
 
-        {/* Manchete principal */}
+        {/* Hero Feature Card estilo Newsroom com paginação de destaques */}
         {leadArticle && (
-          <a
-            href={leadArticle.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group mt-3.5 block rounded-xl border border-slate-200/80 border-l-2 border-l-indigo-500 bg-slate-50/70 p-4 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:border-l-indigo-400 dark:bg-slate-950/60 dark:hover:border-slate-700"
+          <div
+            className={`relative mt-3.5 overflow-hidden rounded-2xl bg-gradient-to-br ${leadStyle.surface} p-4.5 text-white shadow-sm ring-1 ring-white/10`}
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <div className="flex min-w-0 items-center gap-1.5 truncate">
-                <span className="font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  {TOPIC_LABELS[leadArticle.topic]}
-                </span>
-                <span>·</span>
-                <span className="truncate">{leadArticle.source}</span>
-                <span>·</span>
-                <span className="shrink-0">
-                  {formatRelativePublished(leadArticle.published_at)}
-                </span>
-              </div>
-              <ArrowUpRight
-                className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-300"
-                strokeWidth={1.75}
-              />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -top-12 -right-10 h-40 w-40 rounded-full ${leadStyle.glow} blur-3xl`}
+            />
+
+            <div className="relative flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold tracking-wide ring-1 ${leadStyle.pill}`}
+              >
+                {TOPIC_LABELS[leadArticle.topic]}
+              </span>
+              <a
+                href={leadArticle.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Abrir matéria em destaque"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </a>
             </div>
-            <h3 className="mt-1.5 text-[15px] font-semibold leading-snug tracking-tight text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-300">
-              {cleanHeadline(leadArticle.title, leadArticle.source)}
-            </h3>
-          </a>
+
+            <a
+              href={leadArticle.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative mt-3 block"
+            >
+              <h3 className="line-clamp-2 text-base font-bold leading-snug tracking-tight text-white group-hover:underline group-hover:decoration-white/40 group-hover:underline-offset-4">
+                {cleanHeadline(leadArticle.title, leadArticle.source)}
+              </h3>
+            </a>
+
+            <div className="relative mt-3.5 flex items-center justify-between gap-3">
+              <p className="truncate text-[11px] text-white/65">
+                {leadArticle.source} · {formatRelativePublished(leadArticle.published_at)}
+              </p>
+
+              {heroArticles.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label="Destaques do dia"
+                  className="flex shrink-0 items-center gap-1.5"
+                >
+                  {heroArticles.map((item, idx) => {
+                    const selected = idx === safeHeroIndex;
+                    return (
+                      <button
+                        key={`${item.url}-dot-${idx}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-label={`Destaque ${idx + 1}`}
+                        onClick={() => setHeroIndex(idx)}
+                        className={`h-1.5 rounded-full transition-all ${
+                          selected
+                            ? 'w-5 bg-white'
+                            : 'w-1.5 bg-white/35 hover:bg-white/60'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
-        {/* Lista editorial numerada */}
-        {secondaryArticles.length > 0 && (
-          <ol className="mt-2.5 divide-y divide-slate-100 dark:divide-slate-800/70">
-            {secondaryArticles.map((article, idx) => (
-              <li key={`${article.url}-${idx}`}>
-                <a
-                  href={article.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group -mx-2 flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                >
-                  <span className="mt-0.5 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-slate-300 dark:text-slate-600">
-                    {String(idx + 2).padStart(2, '0')}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-xs font-medium leading-relaxed text-slate-800 group-hover:text-indigo-600 dark:text-slate-200 dark:group-hover:text-indigo-300">
-                      {cleanHeadline(article.title, article.source)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-                      {article.source} · {TOPIC_LABELS[article.topic]} ·{' '}
-                      {formatRelativePublished(article.published_at)}
-                    </p>
-                  </div>
-                  <ArrowUpRight
-                    className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600 dark:text-slate-600 dark:group-hover:text-indigo-300"
-                    strokeWidth={1.75}
-                  />
-                </a>
-              </li>
-            ))}
-          </ol>
+        {/* Principais notícias */}
+        {fallbackSecondary.length > 0 && (
+          <div className="mt-4 flex flex-1 flex-col">
+            <div className="mb-1.5 flex items-center justify-between">
+              <h3 className="text-xs font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+                Principais notícias
+              </h3>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                Últimos 7 dias
+              </span>
+            </div>
+
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {fallbackSecondary.map((article, idx) => {
+                const topicStyle = TOPIC_HERO_STYLES[article.topic];
+                return (
+                  <li key={`${article.url}-${idx}`}>
+                    <a
+                      href={article.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group -mx-2 flex items-start gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                    >
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${topicStyle.dot}`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-xs font-medium leading-relaxed text-slate-800 group-hover:text-indigo-600 dark:text-slate-200 dark:group-hover:text-indigo-300">
+                          {cleanHeadline(article.title, article.source)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                          <span className="font-medium text-slate-500 dark:text-slate-400">
+                            {TOPIC_LABELS[article.topic]}
+                          </span>{' '}
+                          · {article.source} ·{' '}
+                          {formatRelativePublished(article.published_at)}
+                        </p>
+                      </div>
+                      <ArrowUpRight
+                        className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600 dark:text-slate-600 dark:group-hover:text-indigo-300"
+                        strokeWidth={1.75}
+                      />
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
     </div>
