@@ -30,6 +30,7 @@ import {
   getLocalTodayKey,
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { applyStarterTemplateApi } from '../templates/templates.api';
 import { AlertsBanner } from './AlertsBanner';
 import { CashflowChart } from './CashflowChart';
 import { CategoryBreakdown } from './CategoryBreakdown';
@@ -426,6 +427,11 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
     await loadData();
   };
 
+  const handleApplyLimitsTemplate = async () => {
+    await applyStarterTemplateApi(token, 'finance-limits-starter');
+    await loadData();
+  };
+
   const handleCreateGoal = async (payload: CreateFinanceGoalRequest) => {
     await createFinanceGoalApi(token, payload);
     invalidateCachePrefix('finance:');
@@ -702,6 +708,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
               byCategory={summary.by_category}
               onSaveLimit={handleSaveLimit}
               onDeleteLimit={handleDeleteLimit}
+              onApplyTemplate={handleApplyLimitsTemplate}
             />
           )}
           <FinanceGoalsSection

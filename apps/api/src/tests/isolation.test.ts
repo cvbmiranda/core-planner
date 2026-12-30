@@ -1514,6 +1514,87 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(goodAccent.json().preferences.accent_color, 'emerald');
   });
 
+  it('applies starter templates idempotently with CSRF and strict user_id isolation', async () => {
+    const ip = '127.0.0.15';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // Catalog requires auth and returns 3 starter templates
+    const catalog = await app.inject({
+      method: 'GET',
+      url: '/templates',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(catalog.statusCode, 200);
+    assert.equal(catalog.json().templates.length, 3);
+
+    // Missing CSRF -> 403
+    const noCsrf = await app.inject({
+      method: 'POST',
+      url: '/templates/habits-starter/apply',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(noCsrf.statusCode, 403);
+
+    // Unknown template -> 404
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/templates/non-existent/apply',
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(unknown.statusCode, 404);
+
+    // Apply all 3 templates for User A, then re-apply to prove strict idempotency
+    for (const templateId of [
+      'habits-starter',
+      'finance-limits-starter',
+      'meals-starter',
+    ]) {
+      const first = await app.inject({
+        method: 'POST',
+        url: `/templates/${templateId}/apply`,
+        remoteAddress: ip,
+        headers: headersA,
+      });
+      assert.equal(first.statusCode, 200);
+      assert.ok(first.json().createdCount > 0);
+
+      const second = await app.inject({
+        method: 'POST',
+        url: `/templates/${templateId}/apply`,
+        remoteAddress: ip,
+        headers: headersA,
+      });
+      assert.equal(second.statusCode, 200);
+      assert.equal(second.json().createdCount, 0);
+      assert.ok(second.json().skippedCount > 0);
+    }
+
+    // User B remains strictly isolated (0 limits, 0 meals)
+    const limitsB = await app.inject({
+      method: 'GET',
+      url: '/finance/limits',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(limitsB.statusCode, 200);
+    assert.equal(limitsB.json().limits.length, 0);
+
+    const mealsB = await app.inject({
+      method: 'GET',
+      url: '/meals',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(mealsB.statusCode, 200);
+    assert.equal(mealsB.json().meals.length, 0);
+  });
+
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
     // Create one record for User B to confirm User A's deletion does not affect User B
     const habitB = await app.inject({
@@ -1533,13 +1614,13 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(exportA.statusCode, 200);
     const dataA = exportA.json().data;
     assert.equal(exportA.json().user.id, userIdA);
-    assert.equal(dataA.habits.length, 1);
+    assert.equal(dataA.habits.length, 5);
     assert.equal(dataA.habit_logs.length, 1);
     assert.equal(dataA.focus_sessions.length, 1);
     assert.equal(dataA.urgent_tasks.length, 1);
     assert.equal(dataA.daily_checkins.length, 1);
     assert.equal(dataA.finances.length, 4);
-    assert.equal(dataA.finance_category_limits.length, 1);
+    assert.ok(dataA.finance_category_limits.length >= 4);
     assert.equal(dataA.finance_goals.length, 2);
     assert.ok(dataA.finance_goal_entries.length >= 2);
     assert.equal(dataA.finance_bills.length, 1);
@@ -1548,7 +1629,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(dataA.shopping_items.length, 1);
     assert.equal(dataA.books.length, 1);
     assert.equal(dataA.book_quotes.length, 1);
-    assert.equal(dataA.meal_entries.length, 1);
+    assert.equal(dataA.meal_entries.length, 7);
     assert.equal(dataA.workout_logs.length, 1);
     assert.equal(dataA.fasting_sessions.length, 1);
     assert.equal(dataA.daily_health_logs.length, 1);

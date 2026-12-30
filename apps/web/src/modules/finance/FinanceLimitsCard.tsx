@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ShieldAlert, Trash2 } from 'lucide-react';
+import { ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import type {
   CategoryBreakdownItem,
   FinanceCategoryLimit,
@@ -25,6 +25,7 @@ interface FinanceLimitsCardProps {
   byCategory: CategoryBreakdownItem[];
   onSaveLimit: (payload: UpsertFinanceCategoryLimitRequest) => Promise<void>;
   onDeleteLimit: (limitId: string) => Promise<void>;
+  onApplyTemplate?: () => Promise<void>;
 }
 
 export function FinanceLimitsCard({
@@ -32,10 +33,12 @@ export function FinanceLimitsCard({
   byCategory,
   onSaveLimit,
   onDeleteLimit,
+  onApplyTemplate,
 }: FinanceLimitsCardProps) {
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
   const [limitInput, setLimitInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
 
@@ -148,10 +151,36 @@ export function FinanceLimitsCard({
       )}
 
       {limits.length === 0 ? (
-        <p className="mt-4 rounded-lg border border-dashed border-slate-200 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Nenhum limite configurado ainda. Escolha uma categoria acima para definir seu
-          teto mensal.
-        </p>
+        <div className="mt-4 flex flex-col items-center gap-2.5 rounded-lg border border-dashed border-slate-200 px-4 py-5 text-center dark:border-slate-800">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Nenhum limite configurado ainda. Escolha uma categoria acima ou aplique tetos
+            iniciais prontos.
+          </p>
+          {onApplyTemplate && (
+            <button
+              type="button"
+              disabled={applyingTemplate}
+              onClick={async () => {
+                if (applyingTemplate) return;
+                setApplyingTemplate(true);
+                setError(null);
+                try {
+                  await onApplyTemplate();
+                } catch (err: unknown) {
+                  setError(
+                    err instanceof Error ? err.message : 'Erro ao aplicar limites modelo.'
+                  );
+                } finally {
+                  setApplyingTemplate(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-950"
+            >
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {applyingTemplate ? 'Aplicando...' : 'Aplicar limites modelo'}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="mt-4 space-y-3">
           {limits.map((limit) => {

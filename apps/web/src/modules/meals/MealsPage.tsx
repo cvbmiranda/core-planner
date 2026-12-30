@@ -6,6 +6,7 @@ import {
   Clock,
   Dumbbell,
   Plus,
+  Sparkles,
   UtensilsCrossed,
 } from 'lucide-react';
 import type {
@@ -23,6 +24,7 @@ import {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getDayOfWeekFromKey, getLocalTodayKey, WEEKDAYS } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
+import { applyStarterTemplateApi } from '../templates/templates.api';
 import { FastingHydrationPanel } from '../wellness/FastingHydrationPanel';
 import { WorkoutMedsPanel } from '../wellness/WorkoutMedsPanel';
 import { deleteMealApi, fetchMeals, upsertMealApi } from './meals.api';
@@ -48,6 +50,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
     slot: MealSlot;
   } | null>(null);
   const [loading, setLoading] = useState<boolean>(() => initialMeals === null);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleApiError = useCallback(
@@ -223,6 +226,22 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
     );
   };
 
+  const handleApplyMealsTemplate = async () => {
+    if (applyingTemplate) return;
+    setApplyingTemplate(true);
+    setError(null);
+    try {
+      await applyStarterTemplateApi(token, 'meals-starter');
+      const fetched = await fetchMeals(token);
+      setMeals(fetched);
+      setCached('meals:weekly', fetched);
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao aplicar cardápio modelo.');
+    } finally {
+      setApplyingTemplate(false);
+    }
+  };
+
   const selectedDayMeta =
     WEEKDAYS.find((day) => day.index === selectedDay) ?? WEEKDAYS[0];
   const MealsIcon = MODULE_THEMES.meals.icon;
@@ -246,6 +265,17 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
             </p>
           </div>
         </div>
+        {activeSubTab === 'menu' && !loading && meals.length === 0 && (
+          <button
+            type="button"
+            disabled={applyingTemplate}
+            onClick={() => void handleApplyMealsTemplate()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition-colors hover:bg-orange-100 disabled:opacity-50 dark:border-orange-900 dark:bg-orange-950/60 dark:text-orange-300 dark:hover:bg-orange-950"
+          >
+            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {applyingTemplate ? 'Aplicando...' : 'Aplicar cardápio modelo'}
+          </button>
+        )}
       </div>
 
       <div

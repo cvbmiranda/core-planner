@@ -20,6 +20,7 @@ import {
   getLocalTodayKey,
 } from '../../shared/utils/date';
 import { FocusRoutinePanel } from '../focus/FocusRoutinePanel';
+import { applyStarterTemplateApi } from '../templates/templates.api';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
 import { HabitChecklist } from './HabitChecklist';
 import { HabitFormModal } from './HabitFormModal';
@@ -61,6 +62,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
   const [loading, setLoading] = useState<boolean>(() => initialCache === null);
   const [error, setError] = useState<string | null>(null);
   const [pendingHabitIds, setPendingHabitIds] = useState<Set<string>>(new Set());
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [modalState, setModalState] = useState<{ open: boolean; habit: Habit | null }>({
     open: false,
     habit: null,
@@ -168,6 +170,29 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
 
   const HabitsIcon = MODULE_THEMES.habits.icon;
 
+  const handleApplyHabitsTemplate = async () => {
+    if (applyingTemplate) return;
+    setApplyingTemplate(true);
+    setError(null);
+    try {
+      await applyStarterTemplateApi(token, 'habits-starter');
+      const heatmapStart = addLocalDays(todayKey, -(HEATMAP_WEEKS * 7 - 1));
+      const from = selectedDate < heatmapStart ? selectedDate : heatmapStart;
+      const to = selectedDate > todayKey ? selectedDate : todayKey;
+      const [fetchedHabits, fetchedLogs] = await Promise.all([
+        fetchHabits(token, false),
+        fetchHabitLogs(token, from, to),
+      ]);
+      setHabits(fetchedHabits);
+      setLogs(fetchedLogs);
+      setCached(`habits:${selectedDate}`, { habits: fetchedHabits, logs: fetchedLogs });
+    } catch (err: unknown) {
+      handleApiError(err, 'Erro ao aplicar modelo de hábitos.');
+    } finally {
+      setApplyingTemplate(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -260,6 +285,8 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
                 onEditHabit={(habit) => setModalState({ open: true, habit })}
                 onDeleteHabit={handleDeleteHabit}
                 onCreateHabit={() => setModalState({ open: true, habit: null })}
+                onApplyTemplate={() => void handleApplyHabitsTemplate()}
+                applyingTemplate={applyingTemplate}
               />
 
               <ConsistencyHeatmap

@@ -108,8 +108,15 @@ test.describe.serial('Core Planner E2E critical flows', () => {
     await expect(page.getByText('Beber 2L de água').first()).toBeVisible();
   });
 
-  test('3. logs a quick finance transaction and signs out cleanly', async ({ page }) => {
+  test('3. uses Today water action, logs a quick finance transaction and signs out cleanly', async ({
+    page,
+  }) => {
     await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
+
+    // Unified "Hoje" hub is visible with direct +250 ml hydration action
+    await expect(page.getByRole('heading', { name: 'Hoje' })).toBeVisible();
+    await page.getByRole('button', { name: '+250 ml' }).click();
+    await expect(page.getByText(/Água hoje: 250 ml/i)).toBeVisible();
 
     await page.getByRole('button', { name: 'Finanças' }).first().click();
     await expect(page.getByRole('heading', { name: 'Finanças' })).toBeVisible();

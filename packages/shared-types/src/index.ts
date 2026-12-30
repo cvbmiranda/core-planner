@@ -7,3 +7,4 @@ export * from './reading.js';
 export * from './meals.js';
 export * from './wellness.js';
 export * from './personal.js';
+export * from './templates.js';

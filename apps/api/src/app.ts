@@ -14,6 +14,7 @@ import { readingRoutes } from './modules/reading/reading.routes.js';
 import { mealsRoutes } from './modules/meals/meals.routes.js';
 import { wellnessRoutes } from './modules/wellness/wellness.routes.js';
 import { personalRoutes } from './modules/personal/personal.routes.js';
+import { templatesRoutes } from './modules/templates/templates.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -30,6 +31,7 @@ export async function buildApp() {
   await app.register(cors, {
     origin: env.CORS_ORIGIN,
     credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
     maxAge: 600,
   });
@@ -58,6 +60,7 @@ export async function buildApp() {
   await app.register(mealsRoutes);
   await app.register(wellnessRoutes);
   await app.register(personalRoutes);
+  await app.register(templatesRoutes);
 
   return app;
 }

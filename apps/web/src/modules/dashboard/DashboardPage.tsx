@@ -2,15 +2,22 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, CalendarDays } from 'lucide-react';
 import type {
   Book,
+  FinanceBill,
   FinanceSummary,
+  Habit,
   MealEntry,
   QuoteOfTheDay,
 } from '@core-planner/shared-types';
 import type { NavSection } from '../../shared/components/AppShell';
 import { ProgressBar } from '../../shared/components/ProgressBar';
-import { getCached, setCached } from '../../shared/cache/memoryCache';
+import {
+  getCached,
+  invalidateCachePrefix,
+  setCached,
+} from '../../shared/cache/memoryCache';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import {
+  addLocalDays,
   formatLocalDatePtBR,
   formatMonthPtBR,
   getActiveTimeZone,
@@ -18,19 +25,34 @@ import {
   getLocalTodayKey,
   isScheduledOnDay,
 } from '../../shared/utils/date';
-import { fetchFinanceSummary, formatCentsBRL } from '../finance/finance.api';
+import {
+  fetchFinanceBills,
+  fetchFinanceSummary,
+  formatCentsBRL,
+  updateFinanceBillApi,
+} from '../finance/finance.api';
 import {
   fetchDailyCheckin,
   fetchFocusSessions,
   fetchUrgentTasks,
 } from '../focus/focus.api';
-import { ApiError, fetchHabitLogs, fetchHabits } from '../habits/habits.api';
+import {
+  ApiError,
+  fetchHabitLogs,
+  fetchHabits,
+  toggleHabitLogApi,
+} from '../habits/habits.api';
 import { fetchMeals } from '../meals/meals.api';
 import { MEAL_SLOTS } from '../meals/MealSlotForm';
 import { fetchQuoteOfTheDay } from '../personal/personal.api';
 import { fetchBooks } from '../reading/reading.api';
 import { fetchShoppingItems, fetchShoppingLists } from '../shopping/shopping.api';
-import { fetchFastingSessions, fetchWaterLog } from '../wellness/wellness.api';
+import {
+  fetchFastingSessions,
+  fetchWaterLog,
+  upsertWaterLogApi,
+} from '../wellness/wellness.api';
+import { TodayActionHub } from './TodayActionHub';
 
 interface CardSlot<T> {
   data: T | null;
@@ -40,6 +62,8 @@ interface CardSlot<T> {
 interface HabitsSummaryData {
   scheduledToday: number;
   completedToday: number;
+  habitsToday: Habit[];
+  completedHabitIds: string[];
 }
 
 interface FocusSummaryData {
@@ -68,6 +92,7 @@ interface DashboardSnapshot {
   habits: CardSlot<HabitsSummaryData>;
   focus?: CardSlot<FocusSummaryData>;
   finances: CardSlot<FinanceSummary>;
+  upcomingBills?: CardSlot<FinanceBill[]>;
   shopping: CardSlot<ShoppingSummaryData>;
   reading: CardSlot<{ currentBook: Book | null }>;
   meals: CardSlot<MealsSummaryData>;
@@ -100,6 +125,11 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
     getCached<DashboardSnapshot>(cacheKey)
   );
   const [loading, setLoading] = useState<boolean>(() => snapshot === null);
+  const [togglingHabitIds, setTogglingHabitIds] = useState<Set<string>>(new Set());
+  const [payingBillIds, setPayingBillIds] = useState<Set<string>>(new Set());
+  const [updatingWater, setUpdatingWater] = useState(false);
+
+  const next7DaysKey = addLocalDays(todayKey, 7);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +163,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
           fetchDailyCheckin(token, todayKey),
         ]),
         Promise.all([fetchWaterLog(token, todayKey), fetchFastingSessions(token)]),
+        fetchFinanceBills(token),
       ]);
 
       if (cancelled) return;
@@ -153,6 +184,7 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         quoteRes,
         focusRes,
         wellnessRes,
+        billsRes,
       ] = results;
 
       const habitsSlot: CardSlot<HabitsSummaryData> =
@@ -172,6 +204,8 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                 data: {
                   scheduledToday: scheduledToday.length,
                   completedToday,
+                  habitsToday: scheduledToday,
+                  completedHabitIds: Array.from(completedSet),
                 },
                 error: null,
               };
@@ -281,6 +315,21 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
                 ),
               },
         finances: financeSlot,
+        upcomingBills:
+          billsRes.status === 'fulfilled'
+            ? {
+                data: billsRes.value.filter(
+                  (b) => b.paid_at === null && b.due_date <= next7DaysKey
+                ),
+                error: null,
+              }
+            : {
+                data: null,
+                error: getErrorMessage(
+                  billsRes.reason,
+                  'Não foi possível carregar as contas.'
+                ),
+              },
         shopping: shoppingSlot,
         reading: readingSlot,
         meals: mealsSlot,
@@ -315,7 +364,124 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
     return () => {
       cancelled = true;
     };
-  }, [token, todayKey, currentMonth, todayDayIndex, cacheKey, onUnauthorized]);
+  }, [
+    token,
+    todayKey,
+    next7DaysKey,
+    currentMonth,
+    todayDayIndex,
+    cacheKey,
+    onUnauthorized,
+  ]);
+
+  const handleToggleHabitToday = async (habitId: string) => {
+    if (!snapshot?.habits.data || togglingHabitIds.has(habitId)) return;
+    const currentlyDone = snapshot.habits.data.completedHabitIds.includes(habitId);
+    setTogglingHabitIds((prev) => new Set(prev).add(habitId));
+    try {
+      await toggleHabitLogApi(token, habitId, todayKey, !currentlyDone);
+      invalidateCachePrefix('habits:');
+      invalidateCachePrefix('dashboard:');
+      setSnapshot((prev) => {
+        if (!prev?.habits.data) return prev;
+        const nextSet = new Set(prev.habits.data.completedHabitIds);
+        if (currentlyDone) {
+          nextSet.delete(habitId);
+        } else {
+          nextSet.add(habitId);
+        }
+        const completedToday = prev.habits.data.habitsToday.filter((h) =>
+          nextSet.has(h.id)
+        ).length;
+        const nextSnap: DashboardSnapshot = {
+          ...prev,
+          habits: {
+            ...prev.habits,
+            data: {
+              ...prev.habits.data,
+              completedToday,
+              completedHabitIds: Array.from(nextSet),
+            },
+          },
+        };
+        setCached(cacheKey, nextSnap);
+        return nextSnap;
+      });
+    } catch (err: unknown) {
+      if (isUnauthorizedReason(err)) onUnauthorized();
+    } finally {
+      setTogglingHabitIds((prev) => {
+        const next = new Set(prev);
+        next.delete(habitId);
+        return next;
+      });
+    }
+  };
+
+  const handleMarkBillPaidToday = async (billId: string) => {
+    if (payingBillIds.has(billId)) return;
+    setPayingBillIds((prev) => new Set(prev).add(billId));
+    try {
+      await updateFinanceBillApi(token, billId, { paid: true });
+      invalidateCachePrefix('finance:');
+      invalidateCachePrefix('dashboard:');
+      setSnapshot((prev) => {
+        if (!prev?.upcomingBills?.data) return prev;
+        const nextSnap: DashboardSnapshot = {
+          ...prev,
+          upcomingBills: {
+            ...prev.upcomingBills,
+            data: prev.upcomingBills.data.filter((b) => b.id !== billId),
+          },
+        };
+        setCached(cacheKey, nextSnap);
+        return nextSnap;
+      });
+    } catch (err: unknown) {
+      if (isUnauthorizedReason(err)) onUnauthorized();
+    } finally {
+      setPayingBillIds((prev) => {
+        const next = new Set(prev);
+        next.delete(billId);
+        return next;
+      });
+    }
+  };
+
+  const handleAddWater250Today = async () => {
+    if (updatingWater) return;
+    const currentMl = snapshot?.wellness?.data?.waterMl ?? 0;
+    const goalMl = snapshot?.wellness?.data?.waterGoalMl ?? 2000;
+    setUpdatingWater(true);
+    try {
+      const updated = await upsertWaterLogApi(token, todayKey, {
+        water_ml: currentMl + 250,
+        water_goal_ml: goalMl,
+      });
+      invalidateCachePrefix('wellness:');
+      invalidateCachePrefix('dashboard:');
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const nextSnap: DashboardSnapshot = {
+          ...prev,
+          wellness: {
+            error: null,
+            data: {
+              waterMl: updated.water_ml,
+              waterGoalMl: updated.water_goal_ml,
+              hasActiveFast: prev.wellness?.data?.hasActiveFast ?? false,
+            },
+          },
+        };
+        setCached(cacheKey, nextSnap);
+        return nextSnap;
+      });
+    } catch (err: unknown) {
+      if (isUnauthorizedReason(err)) onUnauthorized();
+    } finally {
+      setUpdatingWater(false);
+    }
+  };
 
   const HabitsIcon = MODULE_THEMES.habits.icon;
   const FinanceIcon = MODULE_THEMES.finances.icon;
@@ -358,6 +524,25 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         </div>
       ) : snapshot ? (
         <>
+          <TodayActionHub
+            todayKey={todayKey}
+            habitsToday={snapshot.habits.data?.habitsToday ?? []}
+            completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
+            togglingHabitIds={togglingHabitIds}
+            onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
+            upcomingBills={snapshot.upcomingBills?.data ?? []}
+            payingBillIds={payingBillIds}
+            onMarkBillPaid={(billId) => void handleMarkBillPaidToday(billId)}
+            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
+            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
+            updatingWater={updatingWater}
+            hasActiveFast={snapshot.wellness?.data?.hasActiveFast ?? false}
+            onAddWater250={() => void handleAddWater250Today()}
+            todayMeals={snapshot.meals.data?.todayMeals ?? []}
+            currentBook={snapshot.reading.data?.currentBook ?? null}
+            onNavigate={onNavigate}
+          />
+
           {/* Compact KPI Strip */}
           <section
             aria-label="Indicadores rápidos"
