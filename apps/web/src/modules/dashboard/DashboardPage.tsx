@@ -526,6 +526,8 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
         </div>
       ) : snapshot ? (
         <>
+          <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
+
           <TodayActionHub
             todayKey={todayKey}
             habitsToday={snapshot.habits.data?.habitsToday ?? []}
@@ -1171,8 +1173,6 @@ export function DashboardPage({ token, onNavigate, onUnauthorized }: DashboardPa
               </button>
             </section>
           </div>
-
-          <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
         </>
       ) : null}
     </div>
