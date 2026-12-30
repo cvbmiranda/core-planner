@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Lock, MailWarning, Send, Users, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  CheckCircle2,
+  Dumbbell,
+  Lock,
+  Mail,
+  MailWarning,
+  Send,
+  ShieldCheck,
+  User as UserIcon,
+  Users,
+  X,
+} from 'lucide-react';
 import type {
   PlanOverviewResponse,
   ShareableModuleId,
@@ -336,169 +349,306 @@ export function App() {
     }
 
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-4 py-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <div className="mb-4 flex w-full max-w-sm items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setPublicView('landing')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-left transition-opacity hover:opacity-80"
-          >
-            <BrandMark className="h-7 w-7 shrink-0" />
-            <span className="text-lg font-semibold tracking-tight">Core Planner</span>
-          </button>
-          <ThemeToggle />
-        </div>
+      <div className="grid min-h-dvh grid-cols-1 bg-slate-50 text-slate-900 lg:grid-cols-12 dark:bg-slate-950 dark:text-slate-100">
+        {/* Left Editorial Panel (desktop) */}
+        <aside className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-900 p-10 text-white lg:col-span-5 lg:flex dark:from-indigo-950 dark:via-slate-900 dark:to-slate-950">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-sky-400/20 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-emerald-400/15 blur-3xl"
+          />
 
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <h1 className="text-lg font-semibold">
-            {authMode === 'login'
-              ? 'Entrar na sua conta'
-              : authMode === 'register'
-                ? 'Criar conta'
-                : 'Recuperar senha'}
-          </h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {authMode === 'forgot'
-              ? 'Informe seu e-mail cadastrado para receber o link de redefinição.'
-              : 'Organize hábitos, finanças e compras com isolamento por conta.'}
-          </p>
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setPublicView('landing')}
+              className="inline-flex items-center gap-2.5 text-left transition-opacity hover:opacity-85"
+            >
+              <BrandMark className="h-8 w-8 shrink-0" />
+              <span className="text-lg font-bold tracking-tight">Core Planner</span>
+            </button>
+          </div>
 
-          <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
-            {authMode === 'register' && (
-              <div>
-                <label
-                  htmlFor="auth-name"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Nome
-                </label>
-                <input
-                  id="auth-name"
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Seu nome"
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-                />
-              </div>
-            )}
-
+          <div className="relative z-10 space-y-6">
             <div>
-              <label
-                htmlFor="auth-email"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-              >
-                E-mail
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                required
-                maxLength={254}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="voce@exemplo.com"
-                className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-              />
+              <p className="text-xs font-semibold uppercase tracking-widest text-indigo-200">
+                Planejamento pessoal
+              </p>
+              <h2 className="mt-2 text-3xl font-bold leading-tight tracking-tight">
+                Sua rotina, finanças e saúde no mesmo compasso.
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-indigo-100/85">
+                Centralize compromissos, treinos, estudos, idiomas e finanças protegidas
+                por cofre de PIN em uma experiência rápida e privada.
+              </p>
             </div>
 
-            {authMode !== 'forgot' && (
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="auth-password"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    Senha
-                  </label>
-                  {authMode === 'login' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('forgot');
-                        setAuthError(null);
-                        setAuthNotice(null);
-                      }}
-                      className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-                    >
-                      Esqueci minha senha
-                    </button>
-                  )}
-                </div>
-                <PasswordInput
-                  id="auth-password"
-                  required
-                  minLength={authMode === 'register' ? 8 : 1}
-                  autoComplete={
-                    authMode === 'register' ? 'new-password' : 'current-password'
-                  }
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="••••••••"
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-                />
-              </div>
-            )}
+            <ul className="space-y-3 text-xs text-indigo-100/90">
+              <li className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+                <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+                <span>
+                  <strong className="font-semibold text-white">
+                    Agenda &amp; Clima:
+                  </strong>{' '}
+                  calendário com visão horária, Spotify e Radar de notícias.
+                </span>
+              </li>
+              <li className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+                <Dumbbell className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+                <span>
+                  <strong className="font-semibold text-white">
+                    Saúde, Estudos &amp; Idiomas:
+                  </strong>{' '}
+                  cardápio/treino por PDF, Pomodoro, tradutor com áudio e devocional.
+                </span>
+              </li>
+              <li className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <span>
+                  <strong className="font-semibold text-white">Privacidade real:</strong>{' '}
+                  Cofre Financeiro com PIN e controle total para exportar seus dados.
+                </span>
+              </li>
+            </ul>
+          </div>
 
-            {authError && (
-              <p
-                role="alert"
-                className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-              >
-                {authError}
-              </p>
-            )}
+          <div className="relative z-10 flex items-center gap-2 text-xs text-indigo-200/80">
+            <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Sessão segura com renovação automática e isolamento por conta.</span>
+          </div>
+        </aside>
 
-            {authNotice && (
-              <p
-                role="status"
-                className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-              >
-                <CheckCircle2
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  strokeWidth={1.75}
-                />
-                <span>{authNotice}</span>
-              </p>
-            )}
-
+        {/* Right Auth Form Column */}
+        <div className="relative flex flex-col justify-between px-4 py-6 sm:px-8 lg:col-span-7">
+          <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2">
             <button
-              type="submit"
-              disabled={authLoading}
-              className="min-h-11 w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              type="button"
+              onClick={() => setPublicView('landing')}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             >
-              {authLoading
-                ? 'Aguarde...'
-                : authMode === 'login'
-                  ? 'Entrar'
-                  : authMode === 'register'
-                    ? 'Cadastrar'
-                    : 'Enviar link de recuperação'}
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} />
+              <span className="lg:hidden">Core Planner</span>
+              <span className="hidden lg:inline">Voltar para apresentação</span>
             </button>
-          </form>
+            <ThemeToggle />
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMode((prev) => (prev === 'login' ? 'register' : 'login'));
-              setAuthError(null);
-              setAuthNotice(null);
-            }}
-            className="mt-3 inline-flex min-h-11 w-full items-center justify-center text-center text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-          >
-            {authMode === 'login'
-              ? 'Não tem conta? Criar cadastro'
-              : 'Já tem conta? Fazer login'}
-          </button>
+          <div className="mx-auto my-auto w-full max-w-md py-6">
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/30">
+              {/* Brand badge on mobile */}
+              <div className="mb-4 flex items-center gap-2.5 lg:hidden">
+                <BrandMark className="h-7 w-7 shrink-0" />
+                <span className="text-base font-bold tracking-tight">Core Planner</span>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => setPublicView('landing')}
-            className="inline-flex min-h-11 w-full items-center justify-center text-center text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-          >
-            Voltar para apresentação
-          </button>
+              {/* Segmented mode switch (Login | Register) */}
+              {authMode !== 'forgot' && (
+                <div className="mb-5 grid grid-cols-2 rounded-2xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-950/70">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setAuthError(null);
+                      setAuthNotice(null);
+                    }}
+                    className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
+                      authMode === 'login'
+                        ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Já tenho conta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('register');
+                      setAuthError(null);
+                      setAuthNotice(null);
+                    }}
+                    className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
+                      authMode === 'register'
+                        ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Novo cadastro
+                  </button>
+                </div>
+              )}
+
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                {authMode === 'login'
+                  ? 'Entrar na sua conta'
+                  : authMode === 'register'
+                    ? 'Criar conta'
+                    : 'Recuperar senha'}
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {authMode === 'forgot'
+                  ? 'Informe seu e-mail cadastrado e enviaremos um link seguro para redefinir sua senha.'
+                  : authMode === 'register'
+                    ? 'Comece gratuitamente em segundos e personalize seus módulos depois.'
+                    : 'Bem-vindo de volta! Acesse seu painel diário com segurança.'}
+              </p>
+
+              <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
+                {authMode === 'register' && (
+                  <div>
+                    <label
+                      htmlFor="auth-name"
+                      className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      Nome
+                    </label>
+                    <div className="relative">
+                      <UserIcon
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-slate-400"
+                        strokeWidth={1.75}
+                      />
+                      <input
+                        id="auth-name"
+                        type="text"
+                        required
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        placeholder="Seu nome"
+                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="auth-email"
+                    className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    E-mail
+                  </label>
+                  <div className="relative">
+                    <Mail
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-slate-400"
+                      strokeWidth={1.75}
+                    />
+                    <input
+                      id="auth-email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="voce@exemplo.com"
+                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
+                    />
+                  </div>
+                </div>
+
+                {authMode !== 'forgot' && (
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        Senha
+                      </label>
+                      {authMode === 'login' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode('forgot');
+                            setAuthError(null);
+                            setAuthNotice(null);
+                          }}
+                          className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                        >
+                          Esqueci minha senha
+                        </button>
+                      )}
+                    </div>
+                    <PasswordInput
+                      id="auth-password"
+                      required
+                      minLength={authMode === 'register' ? 8 : 1}
+                      autoComplete={
+                        authMode === 'register' ? 'new-password' : 'current-password'
+                      }
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="••••••••"
+                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
+                    />
+                    {authMode === 'register' && (
+                      <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+                        Use pelo menos 8 caracteres.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {authError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-300"
+                  >
+                    {authError}
+                  </p>
+                )}
+
+                {authNotice && (
+                  <p
+                    role="status"
+                    className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-200"
+                  >
+                    <CheckCircle2
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      strokeWidth={1.75}
+                    />
+                    <span>{authNotice}</span>
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="min-h-11 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-500 hover:to-sky-500 disabled:opacity-50 dark:from-indigo-500 dark:to-sky-500"
+                >
+                  {authLoading
+                    ? 'Aguarde...'
+                    : authMode === 'login'
+                      ? 'Entrar'
+                      : authMode === 'register'
+                        ? 'Cadastrar'
+                        : 'Enviar link de recuperação'}
+                </button>
+              </form>
+
+              {authMode === 'forgot' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError(null);
+                    setAuthNotice(null);
+                  }}
+                  className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} />
+                  Voltar para o login
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="text-center text-[11px] text-slate-400 dark:text-slate-500">
+            Core Planner · Seus dados permanecem privados na sua conta.
+          </p>
         </div>
       </div>
     );
