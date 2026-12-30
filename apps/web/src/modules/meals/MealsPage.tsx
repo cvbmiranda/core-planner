@@ -3,7 +3,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Circle,
-  Clock,
+  Droplets,
   Dumbbell,
   FileUp,
   Plus,
@@ -368,7 +368,7 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
         {(
           [
             ['menu', 'Cardápio', UtensilsCrossed],
-            ['fasting', 'Jejum, Água & Sono', Clock],
+            ['fasting', 'Água & Sono', Droplets],
             ['workout', 'Treino & Remédios', Dumbbell],
           ] as const
         ).map(([key, label, TabIcon]) => (

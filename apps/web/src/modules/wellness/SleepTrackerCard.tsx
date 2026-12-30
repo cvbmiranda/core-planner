@@ -1,32 +1,62 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { MoonStar } from 'lucide-react';
+import { BedDouble, CheckCircle2, MoonStar, Sunrise } from 'lucide-react';
 import type { DailyHealthLog } from '@core-planner/shared-types';
-import { ProgressBar } from '../../shared/components/ProgressBar';
 import {
   getCached,
   invalidateCachePrefix,
   setCached,
 } from '../../shared/cache/memoryCache';
 import {
-  formatLocalDatePtBR,
+  addLocalDays,
   getActiveTimeZone,
   getLocalTodayKey,
+  parseLocalDateKey,
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
 import { fetchSleepLogs, upsertSleepLogApi } from './wellness.api';
 
 function formatMinutesAsHours(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m === 0 ? `${h}h` : `${h}h ${String(m).padStart(2, '0')}m`;
+  const abs = Math.abs(Math.round(minutes));
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  const sign = minutes < 0 ? '-' : '';
+  return m === 0 ? `${sign}${h}h` : `${sign}${h}h ${String(m).padStart(2, '0')}m`;
 }
+
+function calcHoursFromBedWake(bedtime: string, waketime: string): number | null {
+  const [bh, bm] = bedtime.split(':').map(Number);
+  const [wh, wm] = waketime.split(':').map(Number);
+  if (
+    !Number.isFinite(bh) ||
+    !Number.isFinite(bm) ||
+    !Number.isFinite(wh) ||
+    !Number.isFinite(wm)
+  ) {
+    return null;
+  }
+  const bedMin = bh * 60 + bm;
+  let wakeMin = wh * 60 + wm;
+  if (wakeMin <= bedMin) {
+    wakeMin += 24 * 60;
+  }
+  const diffMin = wakeMin - bedMin;
+  if (diffMin <= 0 || diffMin > 24 * 60) return null;
+  return Number((diffMin / 60).toFixed(2));
+}
+
+const SLEEP_PRESETS = [6, 7, 7.5, 8, 9] as const;
 
 interface SleepTrackerCardProps {
   token: string;
   onUnauthorized: () => void;
+  onLogsLoaded?: (logs: DailyHealthLog[]) => void;
 }
 
-export function SleepTrackerCard({ token, onUnauthorized }: SleepTrackerCardProps) {
+export function SleepTrackerCard({
+  token,
+  onUnauthorized,
+  onLogsLoaded,
+}: SleepTrackerCardProps) {
   const todayKey = getLocalTodayKey();
   const tz = getActiveTimeZone();
   const cacheKey = `wellness:sleep:${todayKey}:${tz}`;
@@ -43,6 +73,8 @@ export function SleepTrackerCard({ token, onUnauthorized }: SleepTrackerCardProp
   const [goalHoursInput, setGoalHoursInput] = useState<string>(() =>
     String(Math.round((todayLog?.sleep_goal_minutes ?? 480) / 60))
   );
+  const [bedtime, setBedtime] = useState('23:00');
+  const [waketime, setWaketime] = useState('07:00');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +85,7 @@ export function SleepTrackerCard({ token, onUnauthorized }: SleepTrackerCardProp
         if (cancelled) return;
         setCached(cacheKey, loaded);
         setLogs(loaded);
+        onLogsLoaded?.(loaded);
         const current = loaded.find((l) => l.log_date === todayKey);
         if (current) {
           if (current.sleep_minutes > 0) {
@@ -73,7 +106,14 @@ export function SleepTrackerCard({ token, onUnauthorized }: SleepTrackerCardProp
     return () => {
       cancelled = true;
     };
-  }, [token, todayKey, cacheKey, onUnauthorized]);
+  }, [token, todayKey, cacheKey, onUnauthorized, onLogsLoaded]);
+
+  const applyBedWakeCalc = (nextBed: string, nextWake: string) => {
+    const computed = calcHoursFromBedWake(nextBed, nextWake);
+    if (computed !== null) {
+      setHoursInput(String(computed).replace('.', ','));
+    }
+  };
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
@@ -111,6 +151,7 @@ export function SleepTrackerCard({ token, onUnauthorized }: SleepTrackerCardProp
           b.log_date.localeCompare(a.log_date)
         );
         setCached(cacheKey, next);
+        onLogsLoaded?.(next);
         return next;
       });
       invalidateCachePrefix('wellness:');
@@ -128,124 +169,304 @@ export function SleepTrackerCard({ token, onUnauthorized }: SleepTrackerCardProp
 
   const currentMinutes = todayLog?.sleep_minutes ?? 0;
   const currentGoalMinutes = todayLog?.sleep_goal_minutes ?? 480;
-  const historyWithSleep = logs.filter((l) => l.sleep_minutes > 0).slice(0, 7);
+  const pct =
+    currentGoalMinutes > 0
+      ? Math.min(100, Math.round((currentMinutes / currentGoalMinutes) * 100))
+      : 0;
+  const metToday = currentMinutes >= currentGoalMinutes && currentGoalMinutes > 0;
+
+  // Last 7 days chart + stats
+  const byDate = new Map(logs.map((l) => [l.log_date, l]));
+  const last7Days: Array<{
+    dateKey: string;
+    shortDay: string;
+    minutes: number;
+    goalMinutes: number;
+  }> = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const key = addLocalDays(todayKey, offset);
+    const entry = byDate.get(key);
+    const dt = parseLocalDateKey(key);
+    const shortDay = dt
+      .toLocaleDateString('pt-BR', { weekday: 'short' })
+      .replace('.', '')
+      .slice(0, 3);
+    last7Days.push({
+      dateKey: key,
+      shortDay: shortDay.charAt(0).toUpperCase() + shortDay.slice(1),
+      minutes: entry?.sleep_minutes ?? 0,
+      goalMinutes: entry?.sleep_goal_minutes ?? currentGoalMinutes,
+    });
+  }
+
+  const recordedDays = last7Days.filter((d) => d.minutes > 0);
+  const avgMinutes =
+    recordedDays.length > 0
+      ? Math.round(
+          recordedDays.reduce((sum, d) => sum + d.minutes, 0) / recordedDays.length
+        )
+      : 0;
+  const weeklyBalanceMinutes = recordedDays.reduce(
+    (sum, d) => sum + (d.minutes - d.goalMinutes),
+    0
+  );
+  const maxBarMinutes = Math.max(
+    currentGoalMinutes,
+    ...last7Days.map((d) => d.minutes),
+    540
+  );
+
+  const ringRadius = 36;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - pct / 100);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300"
-          >
-            <MoonStar className="h-4 w-4" strokeWidth={1.75} />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">Sono de Hoje</h2>
-            <p className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-              {formatMinutesAsHours(currentMinutes)} de{' '}
-              {formatMinutesAsHours(currentGoalMinutes)}
-            </p>
+    <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div>
+        {/* Cabeçalho + anel de progresso */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300"
+              >
+                <MoonStar className="h-4.5 w-4.5" strokeWidth={1.75} />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold tracking-tight">Sono</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Qualidade, meta e regularidade semanal
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-baseline gap-2">
+              <span className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                {formatMinutesAsHours(currentMinutes)}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                de {formatMinutesAsHours(currentGoalMinutes)}
+              </span>
+              {metToday && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Meta batida
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
+            <svg viewBox="0 0 84 84" className="h-20 w-20 -rotate-90" aria-hidden="true">
+              <circle
+                cx="42"
+                cy="42"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="7"
+                className="stroke-slate-100 dark:stroke-slate-800"
+              />
+              <circle
+                cx="42"
+                cy="42"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="stroke-indigo-600 transition-[stroke-dashoffset] duration-300 dark:stroke-indigo-400"
+              />
+            </svg>
+            <span className="absolute text-xs font-bold tabular-nums text-slate-800 dark:text-slate-100">
+              {pct}%
+            </span>
           </div>
         </div>
+
+        {/* Calculadora por horário de dormir e acordar */}
+        <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+          <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            Calcular pelo horário
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2.5">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+              <BedDouble className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Dormiu
+              </span>
+              <input
+                type="time"
+                value={bedtime}
+                onChange={(e) => {
+                  setBedtime(e.target.value);
+                  applyBedWakeCalc(e.target.value, waketime);
+                }}
+                className="ml-auto bg-transparent text-xs font-semibold tabular-nums focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+              <Sunrise className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Acordou
+              </span>
+              <input
+                type="time"
+                value={waketime}
+                onChange={(e) => {
+                  setWaketime(e.target.value);
+                  applyBedWakeCalc(bedtime, e.target.value);
+                }}
+                className="ml-auto bg-transparent text-xs font-semibold tabular-nums focus:outline-none"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Presets rápidos de horas */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">Atalhos:</span>
+          {SLEEP_PRESETS.map((h) => (
+            <button
+              key={h}
+              type="button"
+              onClick={() => setHoursInput(String(h).replace('.', ','))}
+              className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/50"
+            >
+              {String(h).replace('.', ',')}h
+            </button>
+          ))}
+        </div>
+
+        {/* Formulário de registro */}
+        <form onSubmit={handleSave} className="mt-3 flex flex-wrap items-end gap-2.5">
+          <div className="w-28">
+            <label
+              htmlFor="sleep-hours-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Total dormido (h)
+            </label>
+            <input
+              id="sleep-hours-input"
+              type="text"
+              inputMode="decimal"
+              required
+              value={hoursInput}
+              onChange={(event) => setHoursInput(event.target.value)}
+              placeholder="Ex.: 7,5"
+              className="mt-1 min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm tabular-nums focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <div className="w-24">
+            <label
+              htmlFor="sleep-goal-input"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            >
+              Meta (h)
+            </label>
+            <input
+              id="sleep-goal-input"
+              type="text"
+              inputMode="decimal"
+              required
+              value={goalHoursInput}
+              onChange={(event) => setGoalHoursInput(event.target.value)}
+              placeholder="8"
+              className="mt-1 min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm tabular-nums focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-9 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+          >
+            {saving ? 'Salvando...' : 'Salvar sono'}
+          </button>
+        </form>
+
+        {error && (
+          <p
+            role="alert"
+            className="mt-2.5 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+          >
+            {error}
+          </p>
+        )}
       </div>
 
-      <div className="mt-4">
-        <ProgressBar
-          completed={Math.min(currentMinutes, currentGoalMinutes)}
-          total={currentGoalMinutes}
-          label="Meta de sono"
-          barClassName="bg-indigo-600 dark:bg-indigo-500"
-        />
-      </div>
-
-      <form onSubmit={handleSave} className="mt-4 flex flex-wrap items-end gap-2.5">
-        <div className="w-28">
-          <label
-            htmlFor="sleep-hours-input"
-            className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
-          >
-            Dormiu (horas)
-          </label>
-          <input
-            id="sleep-hours-input"
-            type="text"
-            inputMode="decimal"
-            required
-            value={hoursInput}
-            onChange={(event) => setHoursInput(event.target.value)}
-            placeholder="Ex.: 7,5"
-            className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm tabular-nums focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-          />
-        </div>
-        <div className="w-24">
-          <label
-            htmlFor="sleep-goal-input"
-            className="block text-[11px] font-medium text-slate-600 dark:text-slate-300"
-          >
-            Meta (horas)
-          </label>
-          <input
-            id="sleep-goal-input"
-            type="text"
-            inputMode="decimal"
-            required
-            value={goalHoursInput}
-            onChange={(event) => setGoalHoursInput(event.target.value)}
-            placeholder="8"
-            className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm tabular-nums focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="min-h-10 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-        >
-          {saving ? 'Salvando...' : 'Salvar sono'}
-        </button>
-      </form>
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-2.5 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-        >
-          {error}
-        </p>
-      )}
-
-      {historyWithSleep.length > 0 && (
-        <div className="mt-4 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Histórico recente
-          </h3>
-          <ul className="mt-2 space-y-1.5 text-xs">
-            {historyWithSleep.map((item) => {
-              const metGoal = item.sleep_minutes >= item.sleep_goal_minutes;
-              return (
-                <li
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-950/40"
+      {/* Gráfico semanal de 7 dias + estatísticas */}
+      <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">
+            Últimos 7 dias
+          </span>
+          <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>
+              Média:{' '}
+              <strong className="tabular-nums text-slate-800 dark:text-slate-100">
+                {avgMinutes > 0 ? formatMinutesAsHours(avgMinutes) : '—'}
+              </strong>
+            </span>
+            {recordedDays.length > 0 && (
+              <span>
+                Saldo:{' '}
+                <strong
+                  className={`tabular-nums ${
+                    weeklyBalanceMinutes >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }`}
                 >
-                  <span className="text-slate-600 dark:text-slate-300">
-                    {formatLocalDatePtBR(item.log_date)}
-                  </span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      metGoal
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-slate-800 dark:text-slate-100'
-                    }`}
-                  >
-                    {formatMinutesAsHours(item.sleep_minutes)} /{' '}
-                    {formatMinutesAsHours(item.sleep_goal_minutes)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+                  {weeklyBalanceMinutes > 0 ? '+' : ''}
+                  {formatMinutesAsHours(weeklyBalanceMinutes)}
+                </strong>
+              </span>
+            )}
+          </div>
         </div>
-      )}
+
+        <div className="grid grid-cols-7 gap-1.5">
+          {last7Days.map((day) => {
+            const heightPct =
+              day.minutes > 0
+                ? Math.max(12, Math.round((day.minutes / maxBarMinutes) * 100))
+                : 4;
+            const met = day.minutes >= day.goalMinutes && day.minutes > 0;
+            const isToday = day.dateKey === todayKey;
+            return (
+              <div
+                key={day.dateKey}
+                title={`${day.shortDay}: ${day.minutes > 0 ? formatMinutesAsHours(day.minutes) : 'Sem registro'}`}
+                className="flex flex-col items-center gap-1"
+              >
+                <div className="flex h-16 w-full items-end justify-center rounded-md bg-slate-100/80 p-1 dark:bg-slate-800/60">
+                  <div
+                    className={`w-full rounded-sm transition-all ${
+                      day.minutes === 0
+                        ? 'bg-slate-200 dark:bg-slate-700'
+                        : met
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-indigo-500 dark:bg-indigo-400'
+                    }`}
+                    style={{ height: `${heightPct}%` }}
+                  />
+                </div>
+                <span
+                  className={`text-[10px] font-medium ${
+                    isToday
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {day.shortDay}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </section>
   );
 }
