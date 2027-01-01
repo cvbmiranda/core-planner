@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { DailyHealthLog, FastingSession } from '@core-planner/shared-types';
 import { ProgressBar } from '../../shared/components/ProgressBar';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 import {
   getCached,
   invalidateCachePrefix,
@@ -679,15 +681,39 @@ export function FastingHydrationPanel({
                   </label>
                 </div>
 
-                <label className="inline-flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="inline-flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <span>Início (vazio = agora):</span>
-                  <input
-                    type="datetime-local"
-                    value={customStartAt}
-                    onChange={(e) => setCustomStartAt(e.target.value)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  <AppDatePicker
+                    aria-label="Data de início do jejum"
+                    value={customStartAt ? customStartAt.slice(0, 10) : ''}
+                    onChange={(e) => {
+                      const d = e.target.value;
+                      if (!d) {
+                        setCustomStartAt('');
+                        return;
+                      }
+                      const t = customStartAt.includes('T')
+                        ? customStartAt.slice(11, 16)
+                        : '20:00';
+                      setCustomStartAt(`${d}T${t}`);
+                    }}
+                    className="w-36 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   />
-                </label>
+                  <AppTimePicker
+                    aria-label="Horário de início do jejum"
+                    value={customStartAt.includes('T') ? customStartAt.slice(11, 16) : ''}
+                    onChange={(e) => {
+                      const t = e.target.value;
+                      if (!t) {
+                        setCustomStartAt('');
+                        return;
+                      }
+                      const d = customStartAt ? customStartAt.slice(0, 10) : todayKey;
+                      setCustomStartAt(`${d}T${t}`);
+                    }}
+                    className="w-24 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  />
+                </div>
               </div>
             )}
 
