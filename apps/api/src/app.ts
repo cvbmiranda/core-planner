@@ -75,7 +75,7 @@ export async function buildApp() {
 
   await app.register(rateLimit, {
     global: true,
-    max: 200,
+    max: env.NODE_ENV === 'test' ? 1000 : 400,
     timeWindow: '1 minute',
     allowList: (request) => request.method === 'OPTIONS',
     errorResponseBuilder: (_request, context) => ({
