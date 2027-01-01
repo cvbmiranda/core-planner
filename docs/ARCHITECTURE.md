@@ -10,7 +10,7 @@ O projeto utiliza **npm workspaces** com três pacotes principais:
 - `apps/api`: servidor HTTP em **Fastify 5** + TypeScript + **PostgreSQL 16** usando `pg` com SQL parametrizado e validação de entrada com **Zod** (mensagens em pt-BR).
 - `apps/web`: SPA mobile-first em **React 19** + **Vite 6** + **Tailwind CSS v4** + `lucide-react`, com cache leve em memória (`memoryCache.ts`) invalidado após mutações e na troca de fuso horário.
 
-## 2. Modelo de Dados e Migrations (`001` a `028`)
+## 2. Modelo de Dados e Migrations (`001` a `029`)
 
 Todas as migrations em `apps/api/src/db/migrations/` são idempotentes e controladas pela tabela `schema_migrations`:
 
@@ -29,6 +29,7 @@ Todas as migrations em `apps/api/src/db/migrations/` são idempotentes e control
 - `019_v3_productivity_health_cashflow.sql`: colunas de Kanban/calendário em `urgent_tasks`, `bill_type`/`transaction_id` em `finance_bills`, `sleep_logs` e suporte a `image_url` em refeições e treinos.
 - `020_v4_media_languages_spirituality_integrations.sql`, `023_media_series_kind.sql`, `024_media_details.sql` e `027_spirituality_devotional.sql`: `media_items` (filmes, séries e jogos com detalhes de temporada/episódio/minutagem), `language_tracks`, `language_logs`, `spirituality_settings`, `spirituality_entries` (caderno devocional), `spotify_connections` (tokens criptografados com AES-256-GCM) e `news_preferences`.
 - `021_v5_plans_and_shared_workspaces.sql`: `workspaces`, `workspace_members` e `workspace_invites` (planos Individual, Casal até 2 membros e Família até 6 membros, com compartilhamento seletivo por módulo).
+- `029_life_goals_and_dream_board.sql`: `life_goals` (com vínculo opcional a hábitos e livros), `life_goal_subtasks` e `dream_board_items` (Quadro de Sonhos).
 
 Regra estrutural: toda tabela de domínio possui `user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` e índices compostos iniciados por `user_id`.
 
