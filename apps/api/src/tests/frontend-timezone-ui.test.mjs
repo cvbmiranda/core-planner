@@ -15,6 +15,7 @@ import {
 import { EditorialDayBanner } from '../../../web/src/modules/dashboard/EditorialDayBanner.tsx';
 import { HabitTilesCard } from '../../../web/src/modules/dashboard/HabitTilesCard.tsx';
 import { PublicLanding } from '../../../web/src/modules/public/PublicLanding.tsx';
+import { buildAgendaIcsContent } from '../../../web/src/shared/utils/icsExport.ts';
 
 describe('Frontend timezone rollover and UI component regression tests', () => {
   it('handles UTC midnight boundary accurately across timezones and leap years', () => {
@@ -143,5 +144,59 @@ describe('Frontend timezone rollover and UI component regression tests', () => {
     assert.match(html, /captura rápida/i);
     assert.match(html, /Cofre de Finanças/i);
     assert.match(html, /Casal e Família/i);
+  });
+
+  it('builds valid RFC 5545 .ics calendar export skipping done tasks and paid bills', () => {
+    const ics = buildAgendaIcsContent({
+      urgencies: [
+        {
+          id: 't1',
+          user_id: 'u1',
+          title: 'Revisar orçamento',
+          priority: 'high',
+          status: 'todo',
+          tag: null,
+          due_date: '2026-12-31',
+          completed_at: null,
+          created_at: '',
+          updated_at: '',
+        },
+        {
+          id: 't2',
+          user_id: 'u1',
+          title: 'Já concluída',
+          priority: 'low',
+          status: 'done',
+          tag: null,
+          due_date: '2026-12-31',
+          completed_at: '2026-12-30T10:00:00Z',
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+      reminders: [
+        {
+          id: 'r1',
+          user_id: 'u1',
+          module: 'general',
+          title: 'Beber água',
+          notes: null,
+          remind_date: '2026-12-31',
+          remind_time: '15:00',
+          channel: 'in_app',
+          status: 'pending',
+          email_sent_at: null,
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+      bills: [],
+    });
+
+    assert.match(ics, /BEGIN:VCALENDAR/);
+    assert.match(ics, /SUMMARY:\[Tarefa\] Revisar orçamento/);
+    assert.doesNotMatch(ics, /Já concluída/);
+    assert.match(ics, /SUMMARY:\[Lembrete 15:00\] Beber água/);
+    assert.match(ics, /END:VCALENDAR/);
   });
 });

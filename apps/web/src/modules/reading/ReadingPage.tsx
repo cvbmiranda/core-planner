@@ -35,6 +35,7 @@ import { ApiError } from '../habits/habits.api';
 import { MediaLibraryPanel } from '../media/MediaLibraryPanel';
 import { BookForm } from './BookForm';
 import { QuotesList } from './QuotesList';
+import { ReadingTimerCard } from './ReadingTimerCard';
 import {
   createBookApi,
   createBookQuoteApi,
@@ -381,6 +382,10 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
           </button>
         ))}
       </div>
+
+      {mediaSubTab === 'books' && (
+        <ReadingTimerCard bookTitle={selectedBook?.title ?? null} />
+      )}
 
       {mediaSubTab === 'movies' ? (
         <MediaLibraryPanel

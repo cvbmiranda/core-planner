@@ -15,6 +15,7 @@ import {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { ApiError } from '../habits/habits.api';
 import { RecurrencesCard } from '../automation/RecurrencesCard';
+import { fetchMeals } from '../meals/meals.api';
 import {
   createShoppingItemApi,
   createShoppingListApi,
@@ -46,6 +47,8 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [newListTitle, setNewListTitle] = useState('');
   const [creatingList, setCreatingList] = useState(false);
+  const [importingFromMeals, setImportingFromMeals] = useState(false);
+  const [mealImportFeedback, setMealImportFeedback] = useState<string | null>(null);
   const itemNameInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleApiError = useCallback(
@@ -134,6 +137,55 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
       handleApiError(err, 'Erro ao criar nova lista.');
     } finally {
       setCreatingList(false);
+    }
+  };
+
+  const handleDeriveFromMeals = async () => {
+    if (!activeListId || importingFromMeals) return;
+    setImportingFromMeals(true);
+    setMealImportFeedback(null);
+    setError(null);
+    try {
+      const meals = await fetchMeals(token);
+      const existingNames = new Set(items.map((i) => i.name.trim().toLowerCase()));
+      const candidates: string[] = [];
+      for (const meal of meals) {
+        const clean = meal.title.trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (!existingNames.has(key)) {
+          existingNames.add(key);
+          candidates.push(clean.slice(0, 120));
+        }
+      }
+      if (candidates.length === 0) {
+        setMealImportFeedback(
+          meals.length === 0
+            ? 'Nenhuma refeição cadastrada no cardápio semanal.'
+            : 'Todos os pratos do cardápio já estão na lista ativa.'
+        );
+        return;
+      }
+      const created: ShoppingItem[] = [];
+      for (const name of candidates.slice(0, 20)) {
+        const item = await createShoppingItemApi(token, {
+          list_id: activeListId,
+          name,
+          category: 'Mercearia',
+          quantity: '1',
+        });
+        created.push(item);
+      }
+      setItems((prev) => [...created, ...prev]);
+      invalidateCachePrefix('shopping:');
+      invalidateCachePrefix('dashboard:');
+      setMealImportFeedback(
+        `${created.length} item(ns) derivado(s) do cardápio adicionado(s) à lista.`
+      );
+    } catch (err: unknown) {
+      handleApiError(err, 'Não foi possível derivar itens do cardápio.');
+    } finally {
+      setImportingFromMeals(false);
     }
   };
 
@@ -252,8 +304,27 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             Lista
           </button>
+          {activeListId && (
+            <button
+              type="button"
+              disabled={importingFromMeals}
+              onClick={() => void handleDeriveFromMeals()}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {importingFromMeals ? 'Gerando...' : 'Do cardápio'}
+            </button>
+          )}
         </form>
       </div>
+
+      {mealImportFeedback && (
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+        >
+          {mealImportFeedback}
+        </p>
+      )}
 
       {lists.length > 0 && (
         <div
