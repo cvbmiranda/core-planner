@@ -150,12 +150,17 @@ export function ShoppingPage({ token, onUnauthorized }: ShoppingPageProps) {
       const existingNames = new Set(items.map((i) => i.name.trim().toLowerCase()));
       const candidates: string[] = [];
       for (const meal of meals) {
-        const clean = meal.title.trim();
-        if (!clean) continue;
-        const key = clean.toLowerCase();
-        if (!existingNames.has(key)) {
-          existingNames.add(key);
-          candidates.push(clean.slice(0, 120));
+        const parts = meal.title
+          .split(/(?:,|;|\+|\/|\s+e\s+|\s+com\s+)/i)
+          .map((p) => p.replace(/^[-•*\s]+|[-•*\s]+$/g, '').trim())
+          .filter((p) => p.length >= 2);
+        for (const rawPart of parts) {
+          const clean = rawPart.charAt(0).toUpperCase() + rawPart.slice(1);
+          const key = clean.toLowerCase();
+          if (!existingNames.has(key)) {
+            existingNames.add(key);
+            candidates.push(clean.slice(0, 120));
+          }
         }
       }
       if (candidates.length === 0) {

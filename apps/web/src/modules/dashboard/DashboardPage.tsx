@@ -761,6 +761,27 @@ export function DashboardPage({
             onUnauthorized={onUnauthorized}
           />
 
+          <TodayActionHub
+            todayKey={todayKey}
+            habitsToday={snapshot.habits.data?.habitsToday ?? []}
+            completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
+            togglingHabitIds={togglingHabitIds}
+            onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
+            upcomingBills={financeVaultLocked ? [] : (snapshot.upcomingBills?.data ?? [])}
+            financeVaultLocked={financeVaultLocked}
+            payingBillIds={payingBillIds}
+            onMarkBillPaid={(billId) => void handleMarkBillPaidToday(billId)}
+            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
+            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
+            updatingWater={updatingWater}
+            hasActiveFast={snapshot.wellness?.data?.hasActiveFast ?? false}
+            todayWorkout={snapshot.wellness?.data?.todayWorkout ?? null}
+            onAddWater250={() => void handleAddWater250Today()}
+            todayMeals={snapshot.meals.data?.todayMeals ?? []}
+            currentBook={snapshot.reading.data?.currentBook ?? null}
+            onNavigate={onNavigate}
+          />
+
           <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
 
           {/* Indicadores rápidos */}
@@ -897,27 +918,6 @@ export function DashboardPage({
             onCreateReminder={handleCreateReminder}
             onToggleReminderDone={handleToggleReminderDone}
             onDeleteReminder={handleDeleteReminder}
-          />
-
-          <TodayActionHub
-            todayKey={todayKey}
-            habitsToday={snapshot.habits.data?.habitsToday ?? []}
-            completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
-            togglingHabitIds={togglingHabitIds}
-            onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
-            upcomingBills={financeVaultLocked ? [] : (snapshot.upcomingBills?.data ?? [])}
-            financeVaultLocked={financeVaultLocked}
-            payingBillIds={payingBillIds}
-            onMarkBillPaid={(billId) => void handleMarkBillPaidToday(billId)}
-            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
-            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
-            updatingWater={updatingWater}
-            hasActiveFast={snapshot.wellness?.data?.hasActiveFast ?? false}
-            todayWorkout={snapshot.wellness?.data?.todayWorkout ?? null}
-            onAddWater250={() => void handleAddWater250Today()}
-            todayMeals={snapshot.meals.data?.todayMeals ?? []}
-            currentBook={snapshot.reading.data?.currentBook ?? null}
-            onNavigate={onNavigate}
           />
 
           <BalanceIndicatorsCard

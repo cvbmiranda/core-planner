@@ -106,7 +106,18 @@ export function App() {
   const [authLoading, setAuthLoading] = useState(false);
 
   // Optional non-blocking email verification banner state
-  const [verificationBannerDismissed, setVerificationBannerDismissed] = useState(false);
+  const [verificationBannerDismissed, setVerificationBannerDismissed] = useState<boolean>(
+    () => {
+      try {
+        const until = Number(
+          window.localStorage.getItem('core-planner:verify-banner-dismissed-until') ?? '0'
+        );
+        return Number.isFinite(until) && until > Date.now();
+      } catch {
+        return false;
+      }
+    }
+  );
   const [resendingBanner, setResendingBanner] = useState(false);
   const [bannerFeedback, setBannerFeedback] = useState<string | null>(null);
 
@@ -746,8 +757,19 @@ export function App() {
             </button>
             <button
               type="button"
-              aria-label="Dispensar aviso de verificação"
-              onClick={() => setVerificationBannerDismissed(true)}
+              aria-label="Dispensar aviso de verificação por 7 dias"
+              onClick={() => {
+                setVerificationBannerDismissed(true);
+                try {
+                  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+                  window.localStorage.setItem(
+                    'core-planner:verify-banner-dismissed-until',
+                    String(Date.now() + sevenDaysMs)
+                  );
+                } catch {
+                  // Ignore storage errors
+                }
+              }}
               className="flex h-6 w-6 items-center justify-center rounded-md text-amber-800/80 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.75} />

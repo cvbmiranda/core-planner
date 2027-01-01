@@ -65,15 +65,17 @@ function computePaceStats(book: Book, customPaceInput: string, todayKey: string)
   const todayDate = parseLocalDateKey(todayKey);
   const elapsedMs = todayDate.getTime() - startDate.getTime();
   const elapsedDays = Math.max(1, Math.floor(elapsedMs / 86_400_000) + 1);
+  const effectiveWindowDays = Math.min(7, elapsedDays);
 
   const avgPagesPerDay =
-    book.current_page > 0 ? Number((book.current_page / elapsedDays).toFixed(1)) : 0;
+    book.current_page > 0
+      ? Number((book.current_page / effectiveWindowDays).toFixed(1))
+      : 0;
 
   const parsedCustom = customPaceInput.trim() ? Number(customPaceInput) : null;
-  const effectivePace =
-    parsedCustom !== null && Number.isFinite(parsedCustom) && parsedCustom > 0
-      ? parsedCustom
-      : avgPagesPerDay;
+  const hasCustomPace =
+    parsedCustom !== null && Number.isFinite(parsedCustom) && parsedCustom > 0;
+  const effectivePace = hasCustomPace ? parsedCustom : avgPagesPerDay;
 
   if (remainingPages === 0) {
     return {
@@ -82,6 +84,17 @@ function computePaceStats(book: Book, customPaceInput: string, todayKey: string)
       daysRemaining: 0,
       estimatedFinishDate: null as string | null,
       statusMessage: 'Leitura concluída!',
+    };
+  }
+
+  if (!hasCustomPace && elapsedDays < 3) {
+    return {
+      remainingPages,
+      avgPagesPerDay,
+      daysRemaining: null as number | null,
+      estimatedFinishDate: null as string | null,
+      statusMessage:
+        'A previsão de término aparece após 3 dias de leitura (média de 7 dias), ou informe uma meta de páginas/dia acima.',
     };
   }
 

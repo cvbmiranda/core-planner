@@ -588,7 +588,7 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
                         type="button"
                         onClick={(e) => openEditWorkoutModal(w, e.currentTarget)}
                         title="Trocar imagem do exercício"
-                        className="group relative h-24 w-28 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-900 shadow-xs dark:border-slate-700"
+                        className="group relative aspect-video w-36 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-900 shadow-xs dark:border-slate-700"
                       >
                         <img
                           src={w.image_url!}
@@ -603,15 +603,34 @@ export function WorkoutMedsPanel({ token, onUnauthorized }: WorkoutMedsPanelProp
                           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                         />
                       </button>
+                    ) : w.image_url && failedImages[w.image_url] ? (
+                      <div className="flex aspect-video w-36 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-2 text-center dark:border-amber-800/70 dark:bg-amber-950/20">
+                        <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                          Imagem indisponível
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFailedImages((prev) => {
+                              const next = { ...prev };
+                              delete next[w.image_url!];
+                              return next;
+                            })
+                          }
+                          className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 shadow-2xs hover:bg-amber-100 dark:bg-slate-900 dark:text-amber-200"
+                        >
+                          Tentar novamente
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"
                         onClick={(e) => openEditWorkoutModal(w, e.currentTarget)}
                         title="Adicionar imagem do exercício"
-                        className="flex h-24 w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-white/80 text-slate-400 transition-colors hover:border-orange-400 hover:text-orange-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-500 dark:hover:border-orange-600 dark:hover:text-orange-400"
+                        className="flex aspect-video w-36 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-white/80 text-slate-400 transition-colors hover:border-orange-400 hover:text-orange-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-500 dark:hover:border-orange-600 dark:hover:text-orange-400"
                       >
                         <Dumbbell className="h-5 w-5" strokeWidth={1.75} />
-                        <span className="text-[10px] font-medium">+ Foto</span>
+                        <span className="text-[11px] font-medium">+ Foto 16:9</span>
                       </button>
                     )}
 

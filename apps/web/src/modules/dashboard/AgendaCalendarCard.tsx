@@ -733,6 +733,7 @@ export function AgendaCalendarCard({
                                 <button
                                   key={item.id}
                                   type="button"
+                                  title={`${item.time ? `${item.time} · ` : ''}${item.title}${item.subtitle ? ` — ${item.subtitle}` : ''}`}
                                   onClick={() => {
                                     setSelectedDay(dk);
                                     setCalendarScope('day');
@@ -814,6 +815,7 @@ export function AgendaCalendarCard({
                     {events.slice(0, 3).map((ev) => (
                       <span
                         key={ev.id}
+                        title={`${ev.time ? `${ev.time} · ` : ''}${ev.title}${ev.subtitle ? ` — ${ev.subtitle}` : ''}`}
                         className={`truncate rounded px-1 py-0.5 text-[10px] font-medium leading-tight ${ev.pillClass}`}
                       >
                         {ev.title}
