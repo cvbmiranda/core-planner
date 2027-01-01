@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
@@ -24,8 +25,38 @@ import { workspacesRoutes } from './modules/workspaces/workspaces.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
-    logger: true,
+    logger: {
+      redact: {
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'res.headers["set-cookie"]',
+          '*.password',
+          '*.current_password',
+          '*.new_password',
+          '*.pin',
+          '*.current_pin',
+          '*.token',
+          '*.refreshToken',
+        ],
+        censor: '[REDACTED]',
+      },
+    },
     trustProxy: env.TRUST_PROXY,
+    bodyLimit: 1024 * 1024, // 1 MiB payload cap
+    requestIdHeader: 'x-request-id',
+    genReqId: (req) => {
+      const incoming = req.headers['x-request-id'];
+      if (typeof incoming === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(incoming)) {
+        return incoming;
+      }
+      return randomUUID();
+    },
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('X-Request-Id', request.id);
+    return payload;
   });
 
   app.decorateRequest('userId', '');

@@ -1321,6 +1321,10 @@ export function AccountPage({
                 Baixe um JSON completo com perfil, hábitos, finanças, compras, leitura,
                 alimentação e desenvolvimento pessoal.
               </p>
+              <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Aviso de segurança: o arquivo exportado contém dados pessoais e
+                financeiros em texto plano. Guarde-o em local protegido.
+              </p>
             </div>
           </div>
 

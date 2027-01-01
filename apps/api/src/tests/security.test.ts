@@ -27,10 +27,14 @@ describe('Security hardening checks', () => {
     }
   });
 
-  it('includes security headers from @fastify/helmet', async () => {
+  it('includes security headers from @fastify/helmet and X-Request-Id correlation header', async () => {
     const res = await app.inject({ method: 'GET', url: '/health' });
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.ok(
+      typeof res.headers['x-request-id'] === 'string' &&
+        res.headers['x-request-id'].length >= 8
+    );
   });
 
   it('rejects emails longer than 254 characters with Portuguese validation message', async () => {
