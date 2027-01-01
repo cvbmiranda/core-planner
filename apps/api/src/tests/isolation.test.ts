@@ -178,10 +178,28 @@ describe('Multi-tenant user_id isolation across all modules', () => {
   });
 
   it('isolates Finance transactions and summary strictly by user_id', async () => {
-    const created = await app.inject({
+    // CSRF required on POST /finance/transactions
+    const txNoCsrf = await app.inject({
       method: 'POST',
       url: '/finance/transactions',
       headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        type: 'expense',
+        category: 'Alimentação',
+        description: 'Sem CSRF',
+        amount_cents: 1000,
+        occurred_at: '2026-12-19',
+      },
+    });
+    assert.equal(txNoCsrf.statusCode, 403);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/finance/transactions',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
       payload: {
         type: 'expense',
         category: 'Alimentação',
@@ -214,7 +232,10 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     const badPatchA = await app.inject({
       method: 'PATCH',
       url: `/finance/transactions/${transactionIdA}`,
-      headers: { authorization: `Bearer ${tokenA}` },
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
       payload: { amount_cents: 12.5 },
     });
     assert.equal(badPatchA.statusCode, 400);
@@ -222,7 +243,10 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     const patchA = await app.inject({
       method: 'PATCH',
       url: `/finance/transactions/${transactionIdA}`,
-      headers: { authorization: `Bearer ${tokenA}` },
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'x-requested-with': 'CorePlanner',
+      },
       payload: { description: 'Supermercado mensal', amount_cents: 27500 },
     });
     assert.equal(patchA.statusCode, 200);
@@ -235,7 +259,10 @@ describe('Multi-tenant user_id isolation across all modules', () => {
         await app.inject({
           method: 'PATCH',
           url: `/finance/transactions/${transactionIdA}`,
-          headers: { authorization: `Bearer ${tokenB}` },
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
           payload: { description: 'Hijacked', amount_cents: 100 },
         })
       ).statusCode,
@@ -246,7 +273,10 @@ describe('Multi-tenant user_id isolation across all modules', () => {
         await app.inject({
           method: 'DELETE',
           url: `/finance/transactions/${transactionIdA}`,
-          headers: { authorization: `Bearer ${tokenB}` },
+          headers: {
+            authorization: `Bearer ${tokenB}`,
+            'x-requested-with': 'CorePlanner',
+          },
         })
       ).statusCode,
       404
@@ -2639,7 +2669,7 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     });
     assert.equal(acceptB.statusCode, 200);
 
-    // Non-owner User B cannot change shared_modules or delete workspace -> 403
+    // Non-owner User B cannot change shared_modules, send invites or delete workspace -> 403
     assert.equal(
       (
         await app.inject({
@@ -2655,6 +2685,18 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     assert.equal(
       (
         await app.inject({
+          method: 'POST',
+          url: `/workspaces/${wsId}/invites`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { email: `other-${randomUUID()}@coreplanner.test` },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
           method: 'DELETE',
           url: `/workspaces/${wsId}`,
           remoteAddress: ip,
@@ -2662,6 +2704,43 @@ describe('Multi-tenant user_id isolation across all modules', () => {
         })
       ).statusCode,
       403
+    );
+
+    // Outsider User C cannot mutate modules, invite or remove members from wsId -> 404
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/workspaces/${wsId}/modules`,
+          remoteAddress: ip,
+          headers: headersC,
+          payload: { shared_modules: ['shopping'] },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/workspaces/${wsId}/invites`,
+          remoteAddress: ip,
+          headers: headersC,
+          payload: { email: `hijack-${randomUUID()}@coreplanner.test` },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/workspaces/${wsId}/members/${userIdB}`,
+          remoteAddress: ip,
+          headers: headersC,
+        })
+      ).statusCode,
+      404
     );
 
     // 5. Finance Vault privacy: User A enables PIN -> User B sees finance_vault_protected=true and NO transaction count

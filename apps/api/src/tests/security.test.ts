@@ -188,4 +188,66 @@ describe('Security hardening checks', () => {
     });
     assert.equal(secondLogin.statusCode, 200);
   });
+
+  it('enforces CSRF and rate limit on Finance Vault PIN verification', async () => {
+    const email = `sec-vault-${randomUUID()}@example.com`;
+    const ip = '127.0.0.44';
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      remoteAddress: ip,
+      payload: { name: 'Vault Rate User', email, password: 'password123' },
+    });
+    assert.equal(reg.statusCode, 201);
+    const { token, user } = reg.json() as { token: string; user: { id: string } };
+    createdUserIds.push(user.id);
+
+    const authHeaders = {
+      authorization: `Bearer ${token}`,
+      'x-requested-with': 'CorePlanner',
+    };
+
+    // Enable vault PIN
+    const setRes = await app.inject({
+      method: 'PUT',
+      url: '/me/finance-vault',
+      remoteAddress: ip,
+      headers: authHeaders,
+      payload: { pin: '246810' },
+    });
+    assert.equal(setRes.statusCode, 200);
+
+    // Missing CSRF header returns 403
+    const noCsrf = await app.inject({
+      method: 'POST',
+      url: '/me/finance-vault/verify',
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { pin: '000000' },
+    });
+    assert.equal(noCsrf.statusCode, 403);
+
+    // The 403 above already consumed 1 of 5 allowed requests in the rate-limit window.
+    // 4 wrong PIN attempts return 401 (total 5); 6th request returns 429.
+    for (let i = 0; i < 4; i += 1) {
+      const attempt = await app.inject({
+        method: 'POST',
+        url: '/me/finance-vault/verify',
+        remoteAddress: ip,
+        headers: authHeaders,
+        payload: { pin: '999999' },
+      });
+      assert.equal(attempt.statusCode, 401, `PIN attempt ${i + 1} should return 401`);
+    }
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/me/finance-vault/verify',
+      remoteAddress: ip,
+      headers: authHeaders,
+      payload: { pin: '246810' },
+    });
+    assert.equal(blocked.statusCode, 429);
+    assert.match(blocked.json().message, /Muitas tentativas de desbloqueio/i);
+  });
 });

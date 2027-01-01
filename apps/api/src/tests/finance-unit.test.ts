@@ -384,4 +384,125 @@ describe('Finance unit tests: cents, installments, forecast, score, timezone and
     ]);
     assert.match(exportedCsv, /'=CMD\|calc/);
   });
+
+  it('handles malformed CSV/OFX statements safely, enforces row caps and rejects unsafe amounts', () => {
+    // Empty and whitespace-only inputs
+    assert.deepEqual(parseCsvStatement(''), { rows: [], invalidRows: [] });
+    assert.deepEqual(parseCsvStatement('   \n\r\n  '), { rows: [], invalidRows: [] });
+    assert.deepEqual(parseOfxStatement('not-ofx-at-all'), { rows: [], invalidRows: [] });
+
+    // Malformed monetary values (zero, overflow beyond MAX_SAFE_INTEGER, NaN, multiple decimals)
+    assert.equal(parseSignedMonetaryToCents('-0,00'), null);
+    assert.equal(parseSignedMonetaryToCents('99999999999999999,99'), null);
+    assert.equal(parseSignedMonetaryToCents('12,345'), null);
+    assert.equal(parseSignedMonetaryToCents('12..34'), null);
+    assert.equal(parseSignedMonetaryToCents('NaN'), null);
+    assert.equal(parseSignedMonetaryToCents('Infinity'), null);
+
+    // Malformed CSV with BOM, missing columns, unclosed quote, empty description, invalid dates
+    const malformedCsv = [
+      '\uFEFFData;Descrição;Valor',
+      '15/12/2026;"Compra válida; com ponto e vírgula";-45,90',
+      '15/12/2026;;-10,00',
+      '99/99/2026;Data impossível;-10,00',
+      '15/12/2026;Valor texto;abc',
+      '15/12/2026;Só duas colunas',
+      '15/12/2026;"Aspas não fechadas;-20,00',
+    ].join('\n');
+    const parsedMalformedCsv = parseCsvStatement(malformedCsv);
+    assert.equal(parsedMalformedCsv.rows.length, 1);
+    assert.equal(parsedMalformedCsv.rows[0].amount_cents, 4590);
+    assert.equal(parsedMalformedCsv.invalidRows.length, 5);
+
+    // CSV row cap (500 rows max)
+    const manyCsvLines = ['Data;Descrição;Valor'];
+    for (let i = 1; i <= 505; i += 1) {
+      manyCsvLines.push(`2026-12-01;Item ${i};-1,00`);
+    }
+    const cappedCsv = parseCsvStatement(manyCsvLines.join('\n'));
+    assert.equal(cappedCsv.rows.length, 500);
+    assert.equal(cappedCsv.invalidRows.length, 1);
+    assert.match(cappedCsv.invalidRows[0].reason, /Limite máximo de 500/);
+
+    // Malformed OFX: truncated tag, missing DTPOSTED, invalid date, zero amount, valid fallback
+    const malformedOfx = `
+      <OFX><BANKTRANLIST>
+        <STMTTRN><TRNAMT>-10.00<MEMO>Sem data</STMTTRN>
+        <STMTTRN><DTPOSTED>20260230<TRNAMT>-10.00<MEMO>Data invalida</STMTTRN>
+        <STMTTRN><DTPOSTED>20261215<TRNAMT>0.00<MEMO>Valor zero</STMTTRN>
+        <STMTTRN><DTPOSTED>20261215<TRNAMT>-50.25<FITID>ID-1<MEMO>Ok</STMTTRN>
+        <STMTTRN><DTPOSTED>20261215<TRNAMT>-99.00<MEMO>Bloco truncado sem fechamento
+      </BANKTRANLIST></OFX>
+    `;
+    const parsedMalformedOfx = parseOfxStatement(malformedOfx);
+    assert.equal(parsedMalformedOfx.rows.length, 1);
+    assert.equal(parsedMalformedOfx.rows[0].amount_cents, 5025);
+    assert.equal(parsedMalformedOfx.invalidRows.length, 3);
+  });
+
+  it('preserves exact cents across extreme installment counts and boundary forecast/score edges', () => {
+    // 1 centavo split across 36 installments -> [1, 0, 0, ...] sum = 1
+    const tiny = splitInstallmentCents(1, 36);
+    assert.equal(tiny.length, 36);
+    assert.equal(tiny[0], 1);
+    assert.equal(
+      tiny.reduce((a, b) => a + b, 0),
+      1
+    );
+
+    // 100000 cents across 12 months
+    const twelve = splitInstallmentCents(100000, 12);
+    assert.equal(
+      twelve.reduce((a, b) => a + b, 0),
+      100000
+    );
+    assert.equal(twelve[0], 8337);
+    assert.equal(twelve[1], 8333);
+
+    // Boundary forecast on day 1 and last day of month (no division by zero)
+    const day1 = computeFinanceForecast(
+      2026,
+      4,
+      300000,
+      10000,
+      'America/Sao_Paulo',
+      new Date('2026-04-01T15:00:00.000Z')
+    );
+    assert.equal(day1.days_elapsed, 1);
+    assert.equal(day1.remaining_days_in_month, 30);
+    assert.equal(day1.safe_to_spend_daily_cents, Math.floor(290000 / 30));
+
+    const lastDay = computeFinanceForecast(
+      2026,
+      4,
+      300000,
+      250000,
+      'America/Sao_Paulo',
+      new Date('2026-04-30T15:00:00.000Z')
+    );
+    assert.equal(lastDay.days_elapsed, 30);
+    assert.equal(lastDay.remaining_days_in_month, 1);
+    assert.equal(lastDay.safe_to_spend_daily_cents, 50000);
+
+    // Score with exceeded category limit never produces NaN
+    const limits: FinanceCategoryLimit[] = [
+      {
+        id: 'lim-over',
+        user_id: 'u-1',
+        category: 'Lazer',
+        monthly_limit_cents: 10000,
+        created_at: '',
+        updated_at: '',
+      },
+    ];
+    const exceeded = computeFinanceScore(
+      200000,
+      190000,
+      limits,
+      new Map([['Lazer', 50000]])
+    );
+    assert.ok(exceeded.value !== null && Number.isFinite(exceeded.value));
+    assert.equal(exceeded.limits_within_count, 0);
+    assert.equal(exceeded.limits_total_count, 1);
+  });
 });
