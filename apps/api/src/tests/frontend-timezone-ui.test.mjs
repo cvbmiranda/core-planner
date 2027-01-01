@@ -13,7 +13,11 @@ import {
   setActiveTimeZone,
 } from '../../../web/src/shared/utils/date.ts';
 import { EditorialDayBanner } from '../../../web/src/modules/dashboard/EditorialDayBanner.tsx';
-import { HabitTilesCard } from '../../../web/src/modules/dashboard/HabitTilesCard.tsx';
+import {
+  detectHabitDurationMinutes,
+  HabitTilesCard,
+} from '../../../web/src/modules/dashboard/HabitTilesCard.tsx';
+import { InteractiveWaterCup } from '../../../web/src/modules/wellness/InteractiveWaterCup.tsx';
 import { PublicLanding } from '../../../web/src/modules/public/PublicLanding.tsx';
 import { buildAgendaIcsContent } from '../../../web/src/shared/utils/icsExport.ts';
 
@@ -198,5 +202,23 @@ describe('Frontend timezone rollover and UI component regression tests', () => {
     assert.doesNotMatch(ics, /Já concluída/);
     assert.match(ics, /SUMMARY:\[Lembrete 15:00\] Beber água/);
     assert.match(ics, /END:VCALENDAR/);
+  });
+
+  it('detects habit durations and renders InteractiveWaterCup with accessible level', () => {
+    assert.equal(detectHabitDurationMinutes('Ler 20 minutos'), 20);
+    assert.equal(detectHabitDurationMinutes('Correr 45m'), 45);
+    assert.equal(detectHabitDurationMinutes('Estudar 1h'), 60);
+    assert.equal(detectHabitDurationMinutes('Beber água'), null);
+
+    const cupHtml = renderToStaticMarkup(
+      React.createElement(InteractiveWaterCup, {
+        waterMl: 1000,
+        waterGoalMl: 2000,
+        onAdd: () => {},
+        onSubtract: () => {},
+      })
+    );
+    assert.match(cupHtml, /50% da meta diária preenchida/);
+    assert.match(cupHtml, /1000 ml/);
   });
 });

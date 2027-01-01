@@ -36,6 +36,7 @@ import { MediaLibraryPanel } from '../media/MediaLibraryPanel';
 import { BookForm } from './BookForm';
 import { QuotesList } from './QuotesList';
 import { ReadingTimerCard } from './ReadingTimerCard';
+import { VisualBookshelfCard } from './VisualBookshelfCard';
 import {
   createBookApi,
   createBookQuoteApi,
@@ -384,7 +385,14 @@ export function ReadingPage({ token, onUnauthorized }: ReadingPageProps) {
       </div>
 
       {mediaSubTab === 'books' && (
-        <ReadingTimerCard bookTitle={selectedBook?.title ?? null} />
+        <>
+          <ReadingTimerCard bookTitle={selectedBook?.title ?? null} />
+          <VisualBookshelfCard
+            books={books}
+            selectedBookId={selectedBookId}
+            onSelectBook={setSelectedBookId}
+          />
+        </>
       )}
 
       {mediaSubTab === 'movies' ? (

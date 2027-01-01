@@ -27,6 +27,7 @@ import {
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
 import { SleepTrackerCard } from './SleepTrackerCard';
+import { InteractiveWaterCup } from './InteractiveWaterCup';
 import {
   deleteFastingApi,
   endFastingApi,
@@ -405,6 +406,19 @@ export function FastingHydrationPanel({
                   {waterPct}%
                 </span>
               </div>
+            </div>
+
+            {/* Copo interativo (+/- 250 ml) */}
+            <div className="mt-4">
+              <InteractiveWaterCup
+                waterMl={currentWaterMl}
+                waterGoalMl={currentGoalMl}
+                busy={waterBusy}
+                onAdd={(delta) => void updateWater(currentWaterMl + delta)}
+                onSubtract={(delta) =>
+                  void updateWater(Math.max(0, currentWaterMl - delta))
+                }
+              />
             </div>
 
             {/* Copos visuais clicáveis (250 ml cada) */}

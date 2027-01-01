@@ -439,6 +439,45 @@ export function SleepTrackerCard({
         )}
       </div>
 
+      {/* Controle visual rápido de duração do sono (slider em passos de 15 min) */}
+      <div className="mt-4 rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <label
+            htmlFor="sleep-duration-slider"
+            className="font-semibold text-indigo-900 dark:text-indigo-200"
+          >
+            Ajuste rápido da noite
+          </label>
+          <span className="font-bold tabular-nums text-indigo-700 dark:text-indigo-300">
+            {formatMinutesAsHours(
+              Math.round((Number(hoursInput.replace(',', '.')) || 0) * 60)
+            )}
+          </span>
+        </div>
+        <input
+          id="sleep-duration-slider"
+          type="range"
+          min={180}
+          max={720}
+          step={15}
+          value={Math.min(
+            720,
+            Math.max(180, Math.round((Number(hoursInput.replace(',', '.')) || 0) * 60))
+          )}
+          onChange={(e) => {
+            const total = Number(e.target.value);
+            const decimalHours = (total / 60).toFixed(2).replace(/\.?0+$/, '');
+            setHoursInput(decimalHours);
+          }}
+          className="mt-2 h-2 w-full cursor-pointer accent-indigo-600 dark:accent-indigo-400"
+        />
+        <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <span>3h</span>
+          <span>Meta: {formatMinutesAsHours(currentGoalMinutes)}</span>
+          <span>12h</span>
+        </div>
+      </div>
+
       {/* Gráfico semanal de 7 dias + estatísticas */}
       <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
