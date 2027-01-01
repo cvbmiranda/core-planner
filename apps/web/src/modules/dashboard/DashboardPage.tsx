@@ -7,6 +7,7 @@ import type {
   FinanceBill,
   FinanceSummary,
   Habit,
+  HabitLog,
   MealEntry,
   QuoteOfTheDay,
   Reminder,
@@ -70,7 +71,9 @@ import {
 } from '../wellness/wellness.api';
 import { RemindersCard } from '../automation/RemindersCard';
 import { IntegrationsHubCard } from '../integrations/IntegrationsHubCard';
+import { EditorialDayBanner } from './EditorialDayBanner';
 import { GreetingHeader } from './GreetingHeader';
+import { HabitTilesCard } from './HabitTilesCard';
 import { TodayActionHub } from './TodayActionHub';
 
 interface CardSlot<T> {
@@ -83,6 +86,7 @@ interface HabitsSummaryData {
   completedToday: number;
   habitsToday: Habit[];
   completedHabitIds: string[];
+  recentLogs: HabitLog[];
 }
 
 interface FocusSummaryData {
@@ -159,8 +163,40 @@ export function DashboardPage({
   );
   const [loading, setLoading] = useState<boolean>(() => snapshot === null);
   const [togglingHabitIds, setTogglingHabitIds] = useState<Set<string>>(new Set());
+  const [pausedHabitIds, setPausedHabitIds] = useState<Set<string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(`core-planner:paused-habits:${todayKey}`);
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed)
+        ? new Set(parsed.filter((v): v is string => typeof v === 'string'))
+        : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const [payingBillIds, setPayingBillIds] = useState<Set<string>>(new Set());
   const [updatingWater, setUpdatingWater] = useState(false);
+
+  const handleTogglePauseHabit = (habitId: string) => {
+    setPausedHabitIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(habitId)) {
+        next.delete(habitId);
+      } else {
+        next.add(habitId);
+      }
+      try {
+        window.localStorage.setItem(
+          `core-planner:paused-habits:${todayKey}`,
+          JSON.stringify(Array.from(next))
+        );
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  };
 
   const next7DaysKey = addLocalDays(todayKey, 7);
 
@@ -171,7 +207,7 @@ export function DashboardPage({
       const results = await Promise.allSettled([
         Promise.all([
           fetchHabits(token, false),
-          fetchHabitLogs(token, todayKey, todayKey),
+          fetchHabitLogs(token, addLocalDays(todayKey, -13), todayKey),
         ]),
         financeVaultLocked
           ? Promise.resolve<FinanceSummary | null>(null)
@@ -234,12 +270,15 @@ export function DashboardPage({
       const habitsSlot: CardSlot<HabitsSummaryData> =
         habitsRes.status === 'fulfilled'
           ? (() => {
-              const [habits, todayLogs] = habitsRes.value;
+              const [habits, rangeLogs] = habitsRes.value;
               const scheduledToday = habits.filter((h) =>
                 isScheduledOnDay(h.days_mask, todayDayIndex)
               );
+              const completedLogs = rangeLogs.filter((l) => l.completed);
               const completedSet = new Set(
-                todayLogs.filter((l) => l.completed).map((l) => l.habit_id)
+                completedLogs
+                  .filter((l) => l.log_date === todayKey)
+                  .map((l) => l.habit_id)
               );
               const completedToday = scheduledToday.filter((h) =>
                 completedSet.has(h.id)
@@ -250,6 +289,7 @@ export function DashboardPage({
                   completedToday,
                   habitsToday: scheduledToday,
                   completedHabitIds: Array.from(completedSet),
+                  recentLogs: completedLogs,
                 },
                 error: null,
               };
@@ -689,6 +729,24 @@ export function DashboardPage({
         </div>
       ) : snapshot ? (
         <>
+          <EditorialDayBanner
+            habitsTotal={snapshot.habits.data?.scheduledToday ?? 0}
+            habitsDone={snapshot.habits.data?.completedToday ?? 0}
+            habitsPaused={
+              snapshot.habits.data
+                ? snapshot.habits.data.habitsToday.filter(
+                    (h) =>
+                      pausedHabitIds.has(h.id) &&
+                      !snapshot.habits.data?.completedHabitIds.includes(h.id)
+                  ).length
+                : 0
+            }
+            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
+            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
+            mealsCount={snapshot.meals.data?.todayMeals.length ?? 0}
+            focusMinutes={snapshot.focus?.data?.focusMinutesToday ?? 0}
+          />
+
           <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
 
           {/* Indicadores rápidos */}
@@ -794,6 +852,19 @@ export function DashboardPage({
               </div>
             </button>
           </section>
+
+          {/* Azulejos de hábitos com sequência e pausa sem quebrar o histórico */}
+          <HabitTilesCard
+            todayKey={todayKey}
+            habitsToday={snapshot.habits.data?.habitsToday ?? []}
+            recentLogs={snapshot.habits.data?.recentLogs ?? []}
+            completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
+            pausedHabitIds={pausedHabitIds}
+            togglingHabitIds={togglingHabitIds}
+            onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
+            onTogglePauseHabit={handleTogglePauseHabit}
+            onNavigate={onNavigate}
+          />
 
           {/* Agenda e Calendário (estilo iOS com visão mensal + timeline do dia) */}
           <AgendaCalendarCard
