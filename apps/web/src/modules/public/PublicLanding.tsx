@@ -2,6 +2,7 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   CloudSun,
   Download,
   Dumbbell,
@@ -28,10 +29,10 @@ interface PublicLandingProps {
 
 const BENTO_MODULES = [
   {
-    title: 'Início, Clima & Agenda',
+    title: 'Início, Captura Rápida & Agenda',
     badge: 'Visão diária',
     description:
-      'Saudação com relógio e clima da sua cidade, Spotify integrado, Radar de notícias e calendário com visão do dia por horário.',
+      'Saudação com relógio e clima, captura rápida determinística em português (com pré-visualização antes de salvar), revisão semanal/mensal, Spotify, notícias e calendário por horário.',
     icon: CalendarDays,
     accent:
       'from-indigo-500/15 to-sky-500/5 border-indigo-200/80 dark:border-indigo-900/50',
@@ -42,7 +43,7 @@ const BENTO_MODULES = [
     title: 'Hábitos, Foco & Estudos',
     badge: 'Consistência',
     description:
-      'Checklist semanal, mapa de consistência em 12 semanas, Timer Pomodoro e objetivos de estudo com cálculo de ritmo diário.',
+      'Azulejos de hábito com sequência e pausa sem quebrar o histórico, mapa de consistência em 12 semanas, Timer Pomodoro e metas de estudo.',
     icon: GraduationCap,
     accent:
       'from-emerald-500/15 to-teal-500/5 border-emerald-200/80 dark:border-emerald-900/50',
@@ -54,7 +55,7 @@ const BENTO_MODULES = [
     title: 'Finanças com Cofre PIN',
     badge: 'Privacidade',
     description:
-      'Fluxo de caixa, projeção mensal, metas, parcelamentos, importação CSV/OFX e proteção opcional por teclado numérico de PIN.',
+      'Centavos inteiros exatos, projeção mensal, metas, parcelamentos, importação CSV/OFX com revisão e Cofre opcional por PIN que oculta saldos no Início e em espaços compartilhados.',
     icon: Wallet,
     accent: 'from-sky-500/15 to-cyan-500/5 border-sky-200/80 dark:border-sky-900/50',
     iconClass: 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300',
@@ -123,6 +124,29 @@ const TRUST_PILLARS = [
     title: 'Controle total dos seus dados',
     description:
       'Exporte tudo em JSON quando quiser ou exclua sua conta de forma definitiva com um clique. Sem anúncios e sem travas.',
+  },
+] as const;
+
+const FAQ_ITEMS = [
+  {
+    question: 'Como funciona a captura rápida em português?',
+    answer:
+      'Ela usa um interpretador local e determinístico no próprio navegador para reconhecer tarefas, gastos/receitas em centavos exatos, hábitos e lembretes. Nenhuma frase é enviada para modelos externos e nada é salvo antes da sua confirmação explícita na pré-visualização.',
+  },
+  {
+    question: 'O que o Cofre de Finanças por PIN protege?',
+    answer:
+      'Ao ativar um PIN (4 a 32 dígitos, armazenado como hash scrypt), a aba Finanças exige desbloqueio na sessão em memória. Enquanto o cofre está bloqueado, saldos e contas a vencer também ficam ocultos no Início e no resumo de espaços compartilhados.',
+  },
+  {
+    question: 'Como funciona o compartilhamento Casal e Família?',
+    answer:
+      'Você pode começar no plano Individual gratuitamente e criar um espaço Casal (até 2 membros) ou Família (até 6 membros) na aba Conta. Apenas os módulos escolhidos pelo administrador são compartilhados; registros pessoais e contas protegidas pelo Cofre de Finanças nunca são expostos aos demais membros.',
+  },
+  {
+    question: 'Como meus dados são protegidos e posso exportá-los?',
+    answer:
+      'Todos os dados são isolados por conta no banco de dados. A sessão mantém o token de acesso apenas em memória com refresh rotativo em cookie httpOnly e proteção CSRF, e o PWA nunca armazena dados autenticados offline. Você pode exportar tudo em JSON ou excluir sua conta em cascata a qualquer momento.',
   },
 ] as const;
 
@@ -405,6 +429,49 @@ export function PublicLanding({ onOpenLogin, onOpenRegister }: PublicLandingProp
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* Transparent FAQ */}
+        <section
+          aria-labelledby="landing-faq-heading"
+          className="mx-auto max-w-4xl px-4 py-10 sm:px-6"
+        >
+          <div className="text-center">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              Transparência
+            </p>
+            <h2
+              id="landing-faq-heading"
+              className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white"
+            >
+              Perguntas frequentes
+            </h2>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              Como o aplicativo trata captura rápida, privacidade financeira e
+              compartilhamento.
+            </p>
+          </div>
+
+          <div className="mt-6 space-y-2.5">
+            {FAQ_ITEMS.map((item) => (
+              <details
+                key={item.question}
+                className="group rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
+              >
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:text-white">
+                  <span>{item.question}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 group-open:rotate-180"
+                    strokeWidth={1.75}
+                  />
+                </summary>
+                <p className="border-t border-slate-100 px-5 py-3.5 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                  {item.answer}
+                </p>
+              </details>
+            ))}
           </div>
         </section>
 
