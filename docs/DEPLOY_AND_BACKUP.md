@@ -15,6 +15,7 @@ Configure no provedor da API (ex.: Render, Fly.io, Railway ou Koyeb):
 - `COOKIE_SECURE=true`
 - `COOKIE_SAME_SITE=none` se API e frontend estiverem em domínios distintos (ou `lax` se estiverem no mesmo domínio/subdomínio com proxy reverso)
 - E-mail opcional em produção: `MAIL_PROVIDER=resend`, `RESEND_API_KEY`, `MAIL_FROM`
+- Spotify opcional em produção: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, `SPOTIFY_TOKEN_ENCRYPTION_KEY`
 
 Antes de liberar um novo build da API, rode as migrations:
 
@@ -26,10 +27,10 @@ npm run db:migrate
 
 O script de inicialização de tema foi extraído para `apps/web/public/theme-init.js`, permitindo `script-src 'self'` sem `'unsafe-inline'`.
 
-O arquivo `apps/web/public/_headers` já aplica a CSP base para **Cloudflare Pages** e **Netlify**:
+O arquivo `apps/web/public/_headers` (Cloudflare Pages / Netlify) e `apps/web/vercel.json` (Vercel) aplicam a CSP base sem `'unsafe-inline'` em `script-src`, preservando a allowlist de imagens das integrações externas (Spotify, capas de livros/mídia e biblioteca de exercícios):
 
 ```text
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.scdn.co https://*.spotifycdn.com https://books.google.com https://books.googleusercontent.com https://covers.openlibrary.org https://*.mzstatic.com https://static.tvmaze.com https://*.steamstatic.com https://m.media-amazon.com https://raw.githubusercontent.com; font-src 'self'; connect-src 'self' https://sua-api.exemplo.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
 ### Ajuste recomendado por provedor

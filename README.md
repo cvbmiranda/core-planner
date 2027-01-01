@@ -16,14 +16,14 @@ Monorepo de planejamento pessoal com backend em Fastify + PostgreSQL e frontend 
 
 A interface utiliza navegação responsiva (barra lateral no desktop e barra inferior + gaveta "Mais" no mobile), ícones `lucide-react` consistentes, tokens de cor por módulo e tema claro/escuro:
 
-- **Início**: dashboard com resumo dos módulos ativos (hábitos, foco/urgências, finanças, compras, leitura, hidratação/saúde e frase do dia), lembretes com notificações do navegador/PWA, widget Spotify (tocando agora e playlists com fallback quando não conectado) e feed de Notícias & Trends do Dia por tópicos escolhidos.
-- **Hábitos, Tarefas e Foco**: CRUD de hábitos por dia da semana, checklist diário, grade semanal, mapa de consistência em 12 semanas alinhado ao fuso horário ativo, timer de foco (baseado em `Date.now()`), gestor de tarefas com visões de **Lista**, **Quadro (Kanban)** e **Calendário** (com filtros por status, prioridade e etiqueta) e check-in diário de humor/energia.
+- **Início**: dashboard com saudação dinâmica, relógio ao vivo e clima (Open-Meteo por cidade ou GPS opcional), agenda/calendário unificado (visão mensal, timeline diária, tarefas em lista/quadro e lembretes com notificações do navegador/PWA), painel "Hoje" com ações diretas, resumo dos módulos ativos (ocultando saldos e contas quando o Cofre de Finanças está bloqueado), widget Spotify (tocando agora e playlists com fallback quando não conectado) e feed de Notícias & Trends do Dia por tópicos escolhidos.
+- **Hábitos & Foco**: CRUD de hábitos por dia da semana, checklist diário, grade semanal, mapa de consistência em 12 semanas alinhado ao fuso horário ativo, timer de foco (baseado em `Date.now()`), metas de estudo (`026_study_goals.sql`) e check-in diário de humor/energia.
 - **Finanças**: receitas, despesas e patrimônio em centavos inteiros (`BIGINT`), entrada rápida determinística por frase, parcelamentos com soma exata em centavos, limites por categoria, score financeiro, previsão mensal com "livre para gastar/dia", metas e lista de desejos com aportes/retiradas atômicas e histórico, visão anual (12 meses + categorias), projeção de fluxo de caixa (3/6 meses), contas a pagar e a receber com conciliação rápida no extrato, importação/conciliação CSV e OFX, relatórios por período e investimentos simples.
 - **Compras**: listas múltiplas agrupadas por categoria, progresso por grupo, status pendente/no carrinho e adição/edição rápida de itens.
-- **Leitura & Mídia**: destaque do livro atual, atualização rápida de página, cálculo de ritmo e previsão de término, citações por livro e bibliotecas de **Filmes** e **Jogos/Campanhas** com capa validada, status, progresso e avaliação.
-- **Alimentação, Jejum, Hidratação, Sono, Treino e Remédios**: cardápio semanal por dia e horário com imagens ilustrativas, controle de jejum (com bloqueio de sessões ativas simultâneas), meta de hidratação diária, rastreador de horas de sono (meta, duração e histórico), registro de treinos com imagens ilustrativas, importador local de PDF de dieta/treino (com revisão e confirmação manual antes de salvar) e acompanhamento de medicamentos por dia.
-- **Desenvolvimento Pessoal, Idiomas e Espiritualidade**: motivações, afirmações, forças, fraquezas, diário de gratidão, respiração guiada local (respeitando `prefers-reduced-motion`), frase do dia determinística em português, módulo de **Idiomas** (meta diária de prática, vocabulário e notas) e bloco de **Espiritualidade** (trecho/versículo diário configurável por tradição ou fé e histórico de reflexões).
-- **Conta**: perfil com foto de avatar (exibida na navegação junto ao nome do usuário), status de verificação de e-mail com reenvio, controle de tema claro/escuro (inicializado por `prefers-color-scheme` com opção de seguir o sistema), seleção de módulos visíveis na barra lateral, múltiplos focos ativos, fuso horário, paleta de destaque (`accent_color`), frases próprias, reabertura do onboarding, **Planos e Espaço Compartilhado (Individual, Casal e Família)** com gestão de membros, convites e visibilidade por módulo, Cofre de Finanças opcional por PIN, troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
+- **Mídia & Lazer**: destaque do livro atual com busca de capas, atualização rápida de página, cálculo de ritmo e previsão de término, citações por livro e bibliotecas de **Filmes**, **Séries** e **Jogos/Campanhas** com capa validada, temporada/episódio/minutagem, status, progresso e avaliação.
+- **Saúde**: cardápio semanal por dia e horário com imagens ilustrativas, controle de jejum (com bloqueio de sessões ativas simultâneas), meta de hidratação diária, rastreador de horas de sono (meta, duração e histórico), registro de treinos com imagens ilustrativas e agenda integrada aos hábitos/calendário, importador local de PDF de dieta/treino (com revisão e confirmação manual antes de salvar), acompanhamento de medicamentos por horário do dia e painel **Corpo & Evolução** (silhueta paramétrica atual vs. meta, IMC, histórico de peso/medidas e comparador de fotos antes/depois).
+- **Desenvolvimento Pessoal, Idiomas e Espiritualidade**: motivações, afirmações, forças, fraquezas, diário de gratidão, respiração guiada local (respeitando `prefers-reduced-motion`), frase do dia determinística em português, laboratório de **Idiomas** (tradutor, pronúncia via Web Speech API, flashcards, registro de prática por habilidade e caderno de estudos) e módulo de **Espiritualidade** (entrevista inicial por tradição/fé, acervo diário e caderno devocional).
+- **Conta**: perfil com foto de avatar (exibida na navegação junto ao nome do usuário), status de verificação de e-mail com reenvio, controle de tema claro/escuro (inicializado por `prefers-color-scheme` com opção de seguir o sistema), seleção de módulos visíveis na barra lateral, múltiplos focos ativos, fuso horário, paleta de destaque (`accent_color`), frases próprias, reabertura do onboarding em 5 etapas, **Planos e Espaço Compartilhado (Individual, Casal e Família)** com gestão de membros, convites e visibilidade por módulo, Cofre de Finanças opcional por PIN (4 a 32 dígitos), troca de senha, encerramento de sessões, exportação completa em JSON (`GET /me/export`) e exclusão permanente da conta (`DELETE /me`).
 
 No primeiro acesso após o cadastro, um onboarding leve (sem paywall) permite escolher um ou mais focos iniciais, meta opcional e fuso horário (padrão `America/Sao_Paulo`), podendo ser pulado ou reaberto posteriormente em **Conta**. Os formulários de login, cadastro, troca e redefinição de senha contam com alternância acessível para mostrar ou ocultar a senha.
 
@@ -67,7 +67,7 @@ cp .env.example .env
 docker compose up -d --wait
 ```
 
-4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, cobrindo `001` a `021_v5_plans_and_shared_workspaces.sql`):
+4. Aplique as migrações do banco de dados (idempotentes via tabela `schema_migrations`, cobrindo `001` a `028_body_metrics.sql`):
 
 ```bash
 npm run db:migrate
@@ -87,7 +87,7 @@ npm run dev:web
 
 - `npm run dev:api`: inicia a API em modo watch.
 - `npm run dev:web`: inicia o servidor de desenvolvimento do Vite.
-- `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/` (`001` a `021`).
+- `npm run db:migrate`: aplica `schema.sql` e todas as migrações pendentes em `apps/api/src/db/migrations/` (`001` a `028`).
 - `npm run db:cleanup-tokens`: remove de forma idempotente apenas `refresh_tokens` expirados (`expires_at <= NOW()`).
 - `npm run build`: compila `shared-types`, `api` e `web`.
 - `npm run typecheck`: compila `shared-types` e valida a tipagem TypeScript nos 3 workspaces.
@@ -95,7 +95,7 @@ npm run dev:web
 - `npm run lint:fix`: corrige automaticamente problemas suportados pelo ESLint.
 - `npm run format:check`: verifica a formatação com Prettier.
 - `npm run format`: aplica formatação com Prettier.
-- `npm run test:unit`: executa os testes unitários de dinheiro em centavos, parcelas, projeções, score, fuso horário e retirada de metas.
+- `npm run test:unit`: executa os testes unitários de dinheiro em centavos, parcelas, projeções, score, fuso horário, retirada de metas e importadores CSV/OFX/PDF (incluindo entradas malformadas).
 - `npm run test:isolation`: executa a suíte de isolamento por `user_id` em todos os módulos e cascata de `DELETE /me`.
 - `npm run test:security`: executa os testes de rate limit, proteção contra timing attack, algoritmo JWT (`HS256`) e rehash automático de senhas.
 - `npm run test:session`: executa os testes de refresh token com rotação, detecção de reutilização, CSRF, logout, troca de senha, rate limit em rotas sensíveis, limpeza de tokens, exclusão de conta, recuperação de senha e verificação de e-mail.

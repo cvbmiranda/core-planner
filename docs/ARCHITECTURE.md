@@ -10,20 +10,25 @@ O projeto utiliza **npm workspaces** com três pacotes principais:
 - `apps/api`: servidor HTTP em **Fastify 5** + TypeScript + **PostgreSQL 16** usando `pg` com SQL parametrizado e validação de entrada com **Zod** (mensagens em pt-BR).
 - `apps/web`: SPA mobile-first em **React 19** + **Vite 6** + **Tailwind CSS v4** + `lucide-react`, com cache leve em memória (`memoryCache.ts`) invalidado após mutações e na troca de fuso horário.
 
-## 2. Modelo de Dados e Migrations (`001` a `015`)
+## 2. Modelo de Dados e Migrations (`001` a `028`)
 
 Todas as migrations em `apps/api/src/db/migrations/` são idempotentes e controladas pela tabela `schema_migrations`:
 
 - `001_schema.sql` / `008_users_security.sql` / `010_user_preferences.sql`: tabela `users` (`plan_tier`, `timezone`, `onboarding_*`, trigger de `updated_at`).
 - `009_refresh_tokens.sql` e `011_email_actions.sql`: sessões rotativas (`refresh_tokens` com `token_hash` SHA-256, `family_id`, `expires_at`, `revoked_at`) e tokens de uso único (`email_action_tokens` para recuperação de senha e verificação de e-mail).
 - `002_habits.sql`: `habits` (`days_mask` em bitmask de 7 dias) e `habit_logs`.
-- `003_finance.sql`, `012_finance_planning.sql` e `015_finance_advanced_and_personalization.sql`: `transactions` (`amount_cents BIGINT`, parcelamento com `installment_group_id`/`installment_number`/`installment_total`), `finance_category_limits`, `finance_goals`, `finance_goal_entries`, `finance_bills`, `finance_investments` e `users.accent_color`.
+- `003_finance.sql`, `012_finance_planning.sql`, `015_finance_advanced_and_personalization.sql` e `017_finance_import_rules.sql`: `transactions` (`amount_cents BIGINT`, parcelamento com `installment_group_id`/`installment_number`/`installment_total`, deduplicação `import_hash`), `finance_category_limits`, `finance_goals`, `finance_goal_entries`, `finance_bills`, `finance_investments`, `finance_categorization_rules` e `users.accent_color`.
 - `004_shopping.sql`: `shopping_lists` e `shopping_items`.
-- `005_reading.sql`: `books` e `book_quotes`.
+- `005_reading.sql` e `022_book_covers.sql`: `books` (com `cover_url`) e `book_quotes`.
 - `006_meals.sql`: `meal_entries` (cardápio semanal por dia e refeição).
 - `007_personal.sql`: `personal_notes` (motivações, afirmações, forças, fraquezas e gratidão).
-- `013_focus_routine.sql`: `focus_sessions`, `urgent_tasks` e `daily_checkins`.
-- `014_wellness_personal.sql`: `workout_logs`, `fasting_sessions` (índice único parcial garantindo no máximo um jejum ativo por usuário), `daily_health_logs`, `medication_items` e `medication_logs`.
+- `013_focus_routine.sql` e `026_study_goals.sql`: `focus_sessions`, `urgent_tasks`, `daily_checkins` e `study_goals`.
+- `014_wellness_personal.sql`, `025_workout_schedule.sql` e `028_body_metrics.sql`: `workout_logs`, `workout_schedules`, `fasting_sessions` (índice único parcial garantindo no máximo um jejum ativo por usuário), `daily_health_logs`, `medication_items`, `medication_logs`, `body_profiles` e `body_metric_logs`.
+- `016_recurrences_and_reminders.sql`: `recurrence_rules`, `recurrence_occurrences` (controle idempotente anti-duplicação) e `reminders`.
+- `018_v2_profile_and_finance_vault.sql`: `users.avatar_url`, `users.visible_modules`, `users.onboarding_focuses` e `users.finance_pin_hash` (Cofre de Finanças por PIN com hash `scrypt`).
+- `019_v3_productivity_health_cashflow.sql`: colunas de Kanban/calendário em `urgent_tasks`, `bill_type`/`transaction_id` em `finance_bills`, `sleep_logs` e suporte a `image_url` em refeições e treinos.
+- `020_v4_media_languages_spirituality_integrations.sql`, `023_media_series_kind.sql`, `024_media_details.sql` e `027_spirituality_devotional.sql`: `media_items` (filmes, séries e jogos com detalhes de temporada/episódio/minutagem), `language_tracks`, `language_logs`, `spirituality_settings`, `spirituality_entries` (caderno devocional), `spotify_connections` (tokens criptografados com AES-256-GCM) e `news_preferences`.
+- `021_v5_plans_and_shared_workspaces.sql`: `workspaces`, `workspace_members` e `workspace_invites` (planos Individual, Casal até 2 membros e Família até 6 membros, com compartilhamento seletivo por módulo).
 
 Regra estrutural: toda tabela de domínio possui `user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` e índices compostos iniciados por `user_id`.
 
@@ -35,7 +40,8 @@ Regra estrutural: toda tabela de domínio possui `user_id UUID NOT NULL REFERENC
   - Access token curto (`15m`) mantido exclusivamente em memória no cliente (`apps/web/src/shared/api/http.ts`).
   - Refresh token opaco em cookie `httpOnly` (`SameSite`, `Secure` em produção), rotacionado a cada `POST /auth/refresh`. A reapresentação de um token já revogado derruba toda a `family_id`.
   - No frontend, `refreshSession()` usa Web Locks (`navigator.locks`) + `BroadcastChannel` para serializar renovações entre abas e sincronizar estado de sessão/logout no React.
-- **CSRF e Cabeçalhos**: rotas mutáveis exigem o cabeçalho customizado `X-Requested-With: CorePlanner` combinado com `CORS_ORIGIN` explícito e `credentials: true`. A API aplica `@fastify/helmet` e `@fastify/rate-limit` (global e limites específicos em auth, `POST /me/password` e `DELETE /me`). O frontend aplica CSP sem `'unsafe-inline'` em scripts (`apps/web/public/_headers` + `theme-init.js`).
+- **CSRF e Cabeçalhos**: rotas mutáveis exigem o cabeçalho customizado `X-Requested-With: CorePlanner` combinado com `CORS_ORIGIN` explícito e `credentials: true`. A API aplica `@fastify/helmet` e `@fastify/rate-limit` (global e limites específicos em auth, `POST /me/password`, `DELETE /me` e rotas do Cofre de Finanças). O frontend aplica CSP sem `'unsafe-inline'` em scripts (`apps/web/vercel.json`, `apps/web/public/_headers` + `theme-init.js`), mantendo apenas a allowlist de imagens das integrações.
+- **Cofre de Finanças e Workspaces Compartilhados**: quando o PIN do Cofre (`finance_pin_hash`) está ativo, o frontend bloqueia a aba Finanças e suprime o carregamento/exibição de saldos e contas no Dashboard até o desbloqueio em memória; no backend, `GET /workspaces/:id/shared-overview` oculta automaticamente qualquer métrica financeira de membros com cofre ativo e exige associação/permissão de proprietário nas mutações do espaço.
 
 ## 4. Decisões Principais
 
