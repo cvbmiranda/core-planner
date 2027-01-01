@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MoreHorizontal, Search, X } from 'lucide-react';
+import { MoreHorizontal, Plus, Search, X } from 'lucide-react';
 import type { ToggleableModuleId, User } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../theme/moduleTheme';
 import { BrandMark } from './BrandMark';
@@ -77,16 +77,32 @@ export function AppShell({
   const [moreOpen, setMoreOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  const triggerQuickCapture = () => {
+    setMoreOpen(false);
+    setPaletteOpen(false);
+    if (activeSection !== 'home') {
+      onSelectSection('home');
+      window.setTimeout(() => {
+        window.dispatchEvent(new Event('core-planner:focus-quick-capture'));
+      }, 120);
+    } else {
+      window.dispatchEvent(new Event('core-planner:focus-quick-capture'));
+    }
+  };
+
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if (event.altKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        triggerQuickCapture();
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, []);
+  });
   const activeTheme = MODULE_THEMES[activeSection];
 
   const primaryItems = useMemo(
@@ -137,20 +153,35 @@ export function AppShell({
           <span className="truncate text-lg font-semibold tracking-tight">{title}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-          aria-label="Abrir busca rápida (Ctrl+K)"
-          className="mb-4 flex min-h-10 shrink-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400 dark:hover:bg-slate-800"
-        >
-          <span className="inline-flex items-center gap-2">
-            <Search className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            <span>Ir para...</span>
-          </span>
-          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-900">
-            Ctrl+K
-          </kbd>
-        </button>
+        <div className="mb-4 flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Abrir busca rápida (Ctrl+K)"
+            className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <Search
+                className="h-3.5 w-3.5 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="truncate">Ir para...</span>
+            </span>
+            <kbd className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+              Ctrl+K
+            </kbd>
+          </button>
+          <button
+            type="button"
+            onClick={triggerQuickCapture}
+            aria-label="Captura rápida (Alt+N)"
+            title="Captura rápida (Alt+N)"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
 
         <nav
           aria-label="Navegação principal"

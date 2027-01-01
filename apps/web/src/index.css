@@ -179,8 +179,28 @@ body {
   animation: cp-section-enter 160ms ease-out;
 }
 
+@keyframes cp-gentle-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.cp-gentle-float {
+  animation: cp-gentle-float 6s ease-in-out infinite;
+}
+
+.cp-scene-paused,
+.cp-scene-paused * {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .cp-section-enter {
+  .cp-section-enter,
+  .cp-gentle-float {
     animation: none;
   }
 

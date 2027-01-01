@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Bell,
   CheckCircle2,
@@ -74,6 +74,17 @@ export function QuickCaptureCard({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleFocusEvent = () => {
+      inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      inputRef.current?.focus();
+    };
+    window.addEventListener('core-planner:focus-quick-capture', handleFocusEvent);
+    return () =>
+      window.removeEventListener('core-planner:focus-quick-capture', handleFocusEvent);
+  }, []);
 
   const preview = useMemo(
     () => parseQuickCaptureInput(input, todayKey),
@@ -180,6 +191,7 @@ export function QuickCaptureCard({
               Frase para captura rápida
             </label>
             <input
+              ref={inputRef}
               id="quick-capture-input"
               type="text"
               value={input}
