@@ -89,7 +89,7 @@ const PERIOD_META: Record<
     surfaceClass:
       'border-amber-200/80 bg-gradient-to-br from-amber-50 via-orange-50/60 to-amber-100/40 dark:border-amber-500/20 dark:from-[#17120d] dark:via-[#1e150d] dark:to-[#121622]',
     glowClass:
-      'bg-[radial-gradient(ellipse_at_68%_22%,rgba(251,191,36,0.28),transparent_62%)] dark:bg-[radial-gradient(ellipse_at_68%_22%,rgba(245,158,11,0.22),transparent_64%)]',
+      'bg-[radial-gradient(ellipse_at_58%_30%,rgba(251,191,36,0.28),transparent_58%)] dark:bg-[radial-gradient(ellipse_at_58%_30%,rgba(245,158,11,0.22),transparent_60%)]',
     badgeIconClass: 'text-amber-600 dark:text-amber-400',
     barClass:
       'bg-gradient-to-r from-amber-500 to-orange-500 dark:from-amber-400 dark:to-orange-400',
@@ -106,7 +106,7 @@ const PERIOD_META: Record<
     surfaceClass:
       'border-sky-200/80 bg-gradient-to-br from-sky-50 via-cyan-50/50 to-indigo-50/40 dark:border-sky-500/20 dark:from-[#0b1523] dark:via-[#0d1c2e] dark:to-[#0f172a]',
     glowClass:
-      'bg-[radial-gradient(ellipse_at_68%_18%,rgba(56,189,248,0.28),transparent_62%)] dark:bg-[radial-gradient(ellipse_at_68%_18%,rgba(56,189,248,0.2),transparent_64%)]',
+      'bg-[radial-gradient(ellipse_at_58%_25%,rgba(56,189,248,0.28),transparent_58%)] dark:bg-[radial-gradient(ellipse_at_58%_25%,rgba(56,189,248,0.2),transparent_60%)]',
     badgeIconClass: 'text-sky-600 dark:text-sky-400',
     barClass:
       'bg-gradient-to-r from-sky-500 to-cyan-500 dark:from-sky-400 dark:to-cyan-300',
@@ -123,7 +123,7 @@ const PERIOD_META: Record<
     surfaceClass:
       'border-rose-200/80 bg-gradient-to-br from-orange-50 via-rose-50/70 to-fuchsia-50/40 dark:border-rose-500/20 dark:from-[#1c1018] dark:via-[#26121b] dark:to-[#131424]',
     glowClass:
-      'bg-[radial-gradient(ellipse_at_68%_65%,rgba(251,113,133,0.32),transparent_64%)] dark:bg-[radial-gradient(ellipse_at_68%_65%,rgba(244,63,94,0.24),transparent_66%)]',
+      'bg-[radial-gradient(ellipse_at_58%_68%,rgba(251,113,133,0.32),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_58%_68%,rgba(244,63,94,0.24),transparent_62%)]',
     badgeIconClass: 'text-rose-600 dark:text-rose-400',
     barClass:
       'bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 dark:from-orange-400 dark:via-rose-400 dark:to-pink-400',
@@ -140,7 +140,7 @@ const PERIOD_META: Record<
     surfaceClass:
       'border-indigo-200/80 bg-gradient-to-br from-slate-100 via-indigo-50/70 to-violet-50/40 dark:border-indigo-500/25 dark:from-[#090d1e] dark:via-[#10142c] dark:to-[#151229]',
     glowClass:
-      'bg-[radial-gradient(ellipse_at_68%_24%,rgba(129,140,248,0.24),transparent_64%)] dark:bg-[radial-gradient(ellipse_at_68%_24%,rgba(99,102,241,0.22),transparent_66%)]',
+      'bg-[radial-gradient(ellipse_at_58%_30%,rgba(129,140,248,0.24),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_58%_30%,rgba(99,102,241,0.22),transparent_62%)]',
     badgeIconClass: 'text-indigo-600 dark:text-indigo-400',
     barClass:
       'bg-gradient-to-r from-indigo-500 to-violet-500 dark:from-indigo-400 dark:to-violet-400',
@@ -203,9 +203,9 @@ export function EditorialDayBanner({
   const moonMaskId = `cp-moon-${svgUid}`;
   const ridgeGradId = `cp-ridge-${svgUid}`;
 
-  const orbCx = period === 'morning' ? 235 : period === 'afternoon' ? 260 : 250;
-  const orbCy = period === 'sunset' ? 86 : period === 'morning' ? 56 : 42;
-  const orbR = period === 'sunset' ? 22 : 17;
+  const orbCx = period === 'morning' ? 210 : period === 'afternoon' ? 220 : 215;
+  const orbCy = period === 'sunset' ? 86 : period === 'morning' ? 58 : 44;
+  const orbR = period === 'sunset' ? 22 : 18;
 
   return (
     <section
@@ -221,12 +221,12 @@ export function EditorialDayBanner({
         className={`pointer-events-none absolute inset-0 ${meta.glowClass}`}
       />
 
-      {/* Aspect-ratio-preserving celestial illustration (never stretches circles) */}
+      {/* Aspect-ratio-preserving celestial illustration positioned in the open sky between copy and progress */}
       <svg
         aria-hidden="true"
         viewBox="0 0 420 140"
-        preserveAspectRatio="xMaxYMid slice"
-        className="pointer-events-none absolute inset-y-0 right-0 h-full w-72 opacity-85 sm:w-[420px] dark:opacity-90"
+        preserveAspectRatio="xMidYMid slice"
+        className="pointer-events-none absolute top-0 right-0 h-32 w-64 opacity-90 sm:inset-y-0 sm:right-64 sm:h-full sm:w-[340px] lg:w-[400px] dark:opacity-95"
       >
         <defs>
           <radialGradient id={haloGradId} cx="50%" cy="50%" r="50%">
@@ -248,40 +248,40 @@ export function EditorialDayBanner({
 
           <mask id={moonMaskId}>
             <rect x="0" y="0" width="420" height="140" fill="white" />
-            <circle cx="268" cy="36" r="15.5" fill="black" />
+            <circle cx="226" cy="40" r="16.5" fill="black" />
           </mask>
         </defs>
 
         {period === 'night' ? (
           <g>
             {/* Delicate starfield */}
-            <circle cx="152" cy="26" r="1" fill="#c7d2fe" opacity="0.55" />
-            <circle cx="186" cy="48" r="0.9" fill="#e0e7ff" opacity="0.45" />
-            <circle cx="212" cy="20" r="1.2" fill="#e0e7ff" opacity="0.7" />
-            <circle cx="298" cy="24" r="1" fill="#c7d2fe" opacity="0.6" />
-            <circle cx="332" cy="42" r="1.3" fill="#e0e7ff" opacity="0.65" />
-            <circle cx="364" cy="22" r="0.9" fill="#c7d2fe" opacity="0.5" />
-            <circle cx="388" cy="56" r="1" fill="#e0e7ff" opacity="0.45" />
-            <circle cx="312" cy="64" r="0.8" fill="#a5b4fc" opacity="0.4" />
+            <circle cx="118" cy="28" r="1" fill="#c7d2fe" opacity="0.55" />
+            <circle cx="148" cy="52" r="0.9" fill="#e0e7ff" opacity="0.45" />
+            <circle cx="172" cy="22" r="1.2" fill="#e0e7ff" opacity="0.7" />
+            <circle cx="262" cy="26" r="1" fill="#c7d2fe" opacity="0.6" />
+            <circle cx="294" cy="44" r="1.3" fill="#e0e7ff" opacity="0.65" />
+            <circle cx="326" cy="24" r="0.9" fill="#c7d2fe" opacity="0.5" />
+            <circle cx="352" cy="58" r="1" fill="#e0e7ff" opacity="0.45" />
+            <circle cx="276" cy="68" r="0.8" fill="#a5b4fc" opacity="0.4" />
             {/* 4-point subtle sparkle */}
             <path
-              d="M204 34 L205.2 37.8 L209 39 L205.2 40.2 L204 44 L202.8 40.2 L199 39 L202.8 37.8 Z"
+              d="M164 36 L165.2 39.8 L169 41 L165.2 42.2 L164 46 L162.8 42.2 L159 41 L162.8 39.8 Z"
               fill="#e0e7ff"
-              opacity="0.7"
+              opacity="0.75"
             />
             <path
-              d="M346 28 L346.8 30.6 L349.4 31.4 L346.8 32.2 L346 34.8 L345.2 32.2 L342.6 31.4 L345.2 30.6 Z"
+              d="M308 30 L308.8 32.6 L311.4 33.4 L308.8 34.2 L308 36.8 L307.2 34.2 L304.6 33.4 L307.2 32.6 Z"
               fill="#c7d2fe"
-              opacity="0.6"
+              opacity="0.65"
             />
 
             {/* Lunar atmospheric halo + crisp crescent moon */}
             <g className="cp-gentle-float">
-              <circle cx="258" cy="42" r="46" fill={`url(#${haloGradId})`} />
+              <circle cx="216" cy="46" r="48" fill={`url(#${haloGradId})`} />
               <circle
-                cx="258"
-                cy="42"
-                r="17"
+                cx="216"
+                cy="46"
+                r="18"
                 fill={`url(#${orbGradId})`}
                 mask={`url(#${moonMaskId})`}
               />
@@ -314,10 +314,10 @@ export function EditorialDayBanner({
 
             {/* Warm horizon shimmer lines on sunset */}
             {period === 'sunset' && (
-              <g opacity="0.28" stroke="#fed7aa" strokeLinecap="round">
-                <line x1="210" y1="108" x2="290" y2="108" strokeWidth="1.5" />
-                <line x1="226" y1="115" x2="274" y2="115" strokeWidth="1.2" />
-                <line x1="238" y1="122" x2="262" y2="122" strokeWidth="1" />
+              <g opacity="0.32" stroke="#fed7aa" strokeLinecap="round">
+                <line x1="175" y1="108" x2="255" y2="108" strokeWidth="1.5" />
+                <line x1="191" y1="115" x2="239" y2="115" strokeWidth="1.2" />
+                <line x1="203" y1="122" x2="227" y2="122" strokeWidth="1" />
               </g>
             )}
           </g>
