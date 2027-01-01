@@ -291,7 +291,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.post(
     '/finance/transactions',
-    { preHandler: [authenticate] },
+    { preHandler: [requireCsrfHeader, authenticate] },
     async (request, reply) => {
       const parsed = createTransactionSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -318,7 +318,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch<{ Params: { id: string } }>(
     '/finance/transactions/:id',
-    { preHandler: [authenticate] },
+    { preHandler: [requireCsrfHeader, authenticate] },
     async (request, reply) => {
       const idParsed = uuidSchema.safeParse(request.params.id);
       if (!idParsed.success) {
@@ -357,7 +357,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete<{ Params: { id: string } }>(
     '/finance/transactions/:id',
-    { preHandler: [authenticate] },
+    { preHandler: [requireCsrfHeader, authenticate] },
     async (request, reply) => {
       const idParsed = uuidSchema.safeParse(request.params.id);
       if (!idParsed.success) {

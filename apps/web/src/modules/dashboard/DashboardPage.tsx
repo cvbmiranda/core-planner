@@ -136,6 +136,7 @@ function isUnauthorizedReason(reason: unknown): boolean {
 interface DashboardPageProps {
   token: string;
   userName?: string | null;
+  financeVaultLocked?: boolean;
   onNavigate: (section: NavSection) => void;
   onUnauthorized: () => void;
 }
@@ -143,6 +144,7 @@ interface DashboardPageProps {
 export function DashboardPage({
   token,
   userName,
+  financeVaultLocked = false,
   onNavigate,
   onUnauthorized,
 }: DashboardPageProps) {
@@ -150,7 +152,7 @@ export function DashboardPage({
   const todayKey = getLocalTodayKey();
   const currentMonth = todayKey.slice(0, 7);
   const todayDayIndex = getDayOfWeekFromKey(todayKey);
-  const cacheKey = `dashboard:${activeTimeZone}:${todayKey}`;
+  const cacheKey = `dashboard:${activeTimeZone}:${todayKey}:${financeVaultLocked ? 'locked' : 'open'}`;
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(() =>
     getCached<DashboardSnapshot>(cacheKey)
@@ -171,7 +173,9 @@ export function DashboardPage({
           fetchHabits(token, false),
           fetchHabitLogs(token, todayKey, todayKey),
         ]),
-        fetchFinanceSummary(token, currentMonth),
+        financeVaultLocked
+          ? Promise.resolve<FinanceSummary | null>(null)
+          : fetchFinanceSummary(token, currentMonth),
         (async () => {
           const lists = await fetchShoppingLists(token);
           if (lists.length === 0) {
@@ -199,7 +203,9 @@ export function DashboardPage({
           fetchFastingSessions(token),
           fetchWorkoutSchedule(token).catch(() => null),
         ]),
-        fetchFinanceBills(token),
+        financeVaultLocked
+          ? Promise.resolve<FinanceBill[]>([])
+          : fetchFinanceBills(token),
         fetchReminders(token).catch(() => []),
       ]);
 
@@ -428,6 +434,7 @@ export function DashboardPage({
     token,
     todayKey,
     next7DaysKey,
+    financeVaultLocked,
     currentMonth,
     todayDayIndex,
     cacheKey,
@@ -727,14 +734,18 @@ export function DashboardPage({
                 </p>
                 <p
                   className={`truncate text-sm font-semibold tabular-nums ${
-                    snapshot.finances.data && snapshot.finances.data.balance_cents < 0
+                    !financeVaultLocked &&
+                    snapshot.finances.data &&
+                    snapshot.finances.data.balance_cents < 0
                       ? 'text-rose-600 dark:text-rose-400'
                       : ''
                   }`}
                 >
-                  {snapshot.finances.data
-                    ? formatCentsBRL(snapshot.finances.data.balance_cents)
-                    : '—'}
+                  {financeVaultLocked
+                    ? 'Cofre ativo'
+                    : snapshot.finances.data
+                      ? formatCentsBRL(snapshot.finances.data.balance_cents)
+                      : '—'}
                 </p>
               </div>
             </button>
@@ -788,7 +799,11 @@ export function DashboardPage({
           <AgendaCalendarCard
             urgencies={snapshot.focus?.data?.urgencies ?? []}
             reminders={snapshot.reminders?.data ?? []}
-            bills={snapshot.allBills?.data ?? snapshot.upcomingBills?.data ?? []}
+            bills={
+              financeVaultLocked
+                ? []
+                : (snapshot.allBills?.data ?? snapshot.upcomingBills?.data ?? [])
+            }
             studyGoals={snapshot.focus?.data?.studyGoals ?? []}
             workoutSchedule={snapshot.wellness?.data?.workoutSchedule ?? null}
             onCreateTask={handleCreateUrgency}
@@ -805,7 +820,8 @@ export function DashboardPage({
             completedHabitIds={new Set(snapshot.habits.data?.completedHabitIds ?? [])}
             togglingHabitIds={togglingHabitIds}
             onToggleHabit={(habitId) => void handleToggleHabitToday(habitId)}
-            upcomingBills={snapshot.upcomingBills?.data ?? []}
+            upcomingBills={financeVaultLocked ? [] : (snapshot.upcomingBills?.data ?? [])}
+            financeVaultLocked={financeVaultLocked}
             payingBillIds={payingBillIds}
             onMarkBillPaid={(billId) => void handleMarkBillPaidToday(billId)}
             waterMl={snapshot.wellness?.data?.waterMl ?? 0}

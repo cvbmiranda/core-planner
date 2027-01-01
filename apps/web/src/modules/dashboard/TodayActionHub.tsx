@@ -25,6 +25,7 @@ interface TodayActionHubProps {
   togglingHabitIds: Set<string>;
   onToggleHabit: (habitId: string) => void;
   upcomingBills: FinanceBill[];
+  financeVaultLocked?: boolean;
   payingBillIds: Set<string>;
   onMarkBillPaid: (billId: string) => void;
   waterMl: number;
@@ -45,6 +46,7 @@ export function TodayActionHub({
   togglingHabitIds,
   onToggleHabit,
   upcomingBills,
+  financeVaultLocked = false,
   payingBillIds,
   onMarkBillPaid,
   waterMl,
@@ -176,7 +178,12 @@ export function TodayActionHub({
             </button>
           </div>
 
-          {upcomingBills.length === 0 ? (
+          {financeVaultLocked ? (
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              Cofre de Finanças ativo. Desbloqueie em Finanças para visualizar contas a
+              vencer.
+            </p>
+          ) : upcomingBills.length === 0 ? (
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
               Nenhuma conta pendente para hoje ou para os próximos 7 dias.
             </p>

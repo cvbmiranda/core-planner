@@ -5,6 +5,15 @@ import type { MealSlot } from '@core-planner/shared-types';
  * Preserves table rows by grouping text items with similar Y coordinates.
  */
 export async function extractTextFromPdfBuffer(buffer: ArrayBuffer): Promise<string> {
+  if (!buffer || buffer.byteLength < 5) {
+    throw new Error('Arquivo PDF vazio ou corrompido.');
+  }
+  const headerBytes = new Uint8Array(buffer, 0, Math.min(1024, buffer.byteLength));
+  const headerText = new TextDecoder('ascii', { fatal: false }).decode(headerBytes);
+  if (!headerText.includes('%PDF-')) {
+    throw new Error('Arquivo inválido: cabeçalho PDF não encontrado.');
+  }
+
   const [pdfjs, workerModule] = await Promise.all([
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),

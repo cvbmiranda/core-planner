@@ -761,6 +761,9 @@ export function App() {
           <DashboardPage
             token={token}
             userName={user?.name}
+            financeVaultLocked={Boolean(
+              preferences?.finance_vault_enabled && !financeVaultUnlocked
+            )}
             onNavigate={setSection}
             onUnauthorized={clearClientSession}
           />
