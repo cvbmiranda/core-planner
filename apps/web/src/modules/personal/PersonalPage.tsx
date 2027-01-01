@@ -25,6 +25,7 @@ import {
   updatePersonalNoteApi,
 } from './personal.api';
 import { BreathingCard } from './BreathingCard';
+import { ShortJournalCard } from './ShortJournalCard';
 import { PERSONAL_KINDS, PersonalNoteForm } from './PersonalNoteForm';
 
 const QUICK_PROMPTS_BY_KIND: Record<
@@ -571,6 +572,13 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                   </div>
                 )}
               </section>
+
+              <ShortJournalCard
+                token={token}
+                gratitudeNotes={notes.filter((n) => n.kind === 'gratitude')}
+                onGratitudeAdded={(created) => setNotes((prev) => [created, ...prev])}
+                onUnauthorized={onUnauthorized}
+              />
 
               <BreathingCard />
             </>

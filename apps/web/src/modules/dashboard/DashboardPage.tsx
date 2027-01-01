@@ -71,6 +71,7 @@ import {
 } from '../wellness/wellness.api';
 import { RemindersCard } from '../automation/RemindersCard';
 import { IntegrationsHubCard } from '../integrations/IntegrationsHubCard';
+import { BalanceIndicatorsCard } from './BalanceIndicatorsCard';
 import { EditorialDayBanner } from './EditorialDayBanner';
 import { GreetingHeader } from './GreetingHeader';
 import { HabitTilesCard } from './HabitTilesCard';
@@ -917,6 +918,17 @@ export function DashboardPage({
             todayMeals={snapshot.meals.data?.todayMeals ?? []}
             currentBook={snapshot.reading.data?.currentBook ?? null}
             onNavigate={onNavigate}
+          />
+
+          <BalanceIndicatorsCard
+            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
+            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
+            mealsCount={snapshot.meals.data?.todayMeals.length ?? 0}
+            focusMinutesToday={snapshot.focus?.data?.focusMinutesToday ?? 0}
+            hasActiveBook={Boolean(snapshot.reading.data?.currentBook)}
+            habitsDone={snapshot.habits.data?.completedToday ?? 0}
+            habitsTotal={snapshot.habits.data?.scheduledToday ?? 0}
+            pendingUrgencies={snapshot.focus?.data?.pendingUrgencies ?? 0}
           />
 
           <ReviewSummaryCard

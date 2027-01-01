@@ -74,6 +74,19 @@ export async function deleteUrgentTaskApi(token: string, taskId: string): Promis
   });
 }
 
+export async function fetchDailyCheckins(
+  token: string,
+  from: string,
+  to: string
+): Promise<DailyCheckin[]> {
+  const params = new URLSearchParams({ from, to });
+  const data = await apiRequest<{ checkins: DailyCheckin[] }>(
+    `/focus/checkins?${params.toString()}`,
+    { token }
+  );
+  return data.checkins;
+}
+
 export async function fetchDailyCheckin(
   token: string,
   date: string

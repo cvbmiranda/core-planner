@@ -54,6 +54,8 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
   const [activeSubTab, setActiveSubTab] = useState<'habits' | 'focus'>('habits');
   const [todayKey] = useState<string>(getLocalTodayKey);
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [heatmapWeeks, setHeatmapWeeks] = useState<12 | 52>(HEATMAP_WEEKS);
+  const [scheduleFilter, setScheduleFilter] = useState<'all' | 'daily' | 'custom'>('all');
   const initialCache = getCached<{ habits: Habit[]; logs: HabitLog[] }>(
     `habits:${todayKey}`
   );
@@ -81,8 +83,8 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
 
   useEffect(() => {
     let cancelled = false;
-    const cacheKey = `habits:${selectedDate}`;
-    const heatmapStart = addLocalDays(todayKey, -(HEATMAP_WEEKS * 7 - 1));
+    const cacheKey = `habits:${selectedDate}:${heatmapWeeks}`;
+    const heatmapStart = addLocalDays(todayKey, -(heatmapWeeks * 7 - 1));
     const from = selectedDate < heatmapStart ? selectedDate : heatmapStart;
     const to = selectedDate > todayKey ? selectedDate : todayKey;
 
@@ -108,7 +110,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [token, todayKey, selectedDate, handleApiError]);
+  }, [token, todayKey, selectedDate, heatmapWeeks, handleApiError]);
 
   const handleToggleHabit = async (habitId: string) => {
     setPendingHabitIds((prev) => new Set(prev).add(habitId));
@@ -275,10 +277,77 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
             </div>
           ) : (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  role="group"
+                  aria-label="Filtrar hábitos por frequência"
+                  className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  {(
+                    [
+                      ['all', 'Todos'],
+                      ['daily', 'Diários'],
+                      ['custom', 'Dias específicos'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={scheduleFilter === id}
+                      onClick={() => setScheduleFilter(id)}
+                      className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                        scheduleFilter === id
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Período do mapa de consistência"
+                  className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={heatmapWeeks === 12}
+                    onClick={() => setHeatmapWeeks(12)}
+                    className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                      heatmapWeeks === 12
+                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    12 semanas
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={heatmapWeeks === 52}
+                    onClick={() => setHeatmapWeeks(52)}
+                    className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                      heatmapWeeks === 52
+                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    Ano (52 sem)
+                  </button>
+                </div>
+              </div>
+
               <HabitChecklist
                 selectedDate={selectedDate}
                 onChangeDate={setSelectedDate}
-                habits={habits}
+                habits={habits.filter((h) =>
+                  scheduleFilter === 'daily'
+                    ? h.days_mask === 127
+                    : scheduleFilter === 'custom'
+                      ? h.days_mask !== 127
+                      : true
+                )}
                 logs={logs}
                 pendingHabitIds={pendingHabitIds}
                 onToggleHabit={handleToggleHabit}
@@ -291,7 +360,7 @@ export function HabitsPage({ token, onUnauthorized }: HabitsPageProps) {
 
               <ConsistencyHeatmap
                 endDate={todayKey}
-                weeks={HEATMAP_WEEKS}
+                weeks={heatmapWeeks}
                 habits={habits}
                 logs={logs}
                 onSelectDate={setSelectedDate}

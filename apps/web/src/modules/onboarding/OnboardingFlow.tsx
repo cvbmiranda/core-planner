@@ -27,6 +27,7 @@ import { BrandMark } from '../../shared/components/BrandMark';
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { ThemeToggle } from '../../shared/components/ThemeToggle';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
+import { THEME_PRESETS, useTheme } from '../../shared/hooks/useTheme';
 import { COMMON_TIMEZONES, getLocalTodayKey } from '../../shared/utils/date';
 import { updateSpiritualitySettingsApi } from '../lifestyle/lifestyle.api';
 import {
@@ -168,6 +169,7 @@ export function OnboardingFlow({
   );
 
   // Step 5: Main Goal
+  const { preset: themePreset, setPreset: setThemePreset } = useTheme();
   const [goal, setGoal] = useState<string>(initialPreferences?.onboarding_goal ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -558,6 +560,41 @@ export function OnboardingFlow({
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Personalize a cor principal, a cidade do clima no Início e seu fuso.
               </p>
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Tema da interface
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {THEME_PRESETS.map((opt) => {
+                  const selected = themePreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setThemePreset(opt.id)}
+                      className={`flex min-h-11 flex-col items-start justify-center gap-1 rounded-xl border px-2.5 py-2 text-left text-xs font-semibold transition-colors ${
+                        selected
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1" aria-hidden="true">
+                        {opt.swatches.map((hex, i) => (
+                          <span
+                            key={`${opt.id}-${i}`}
+                            className="h-2.5 w-2.5 rounded-full border border-black/15"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                      <span className="truncate">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>
