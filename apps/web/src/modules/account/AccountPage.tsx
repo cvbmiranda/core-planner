@@ -43,8 +43,7 @@ import type {
 } from '@core-planner/shared-types';
 import { invalidateCachePrefix } from '../../shared/cache/memoryCache';
 import { PasswordInput } from '../../shared/components/PasswordInput';
-import { ThemeToggle } from '../../shared/components/ThemeToggle';
-import { useTheme } from '../../shared/hooks/useTheme';
+import { THEME_PRESETS, useTheme } from '../../shared/hooks/useTheme';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { COMMON_TIMEZONES, getLocalTodayKey } from '../../shared/utils/date';
 import { resendVerificationApi } from '../auth/auth.api';
@@ -158,7 +157,7 @@ export function AccountPage({
   onLogout,
   onUnauthorized,
 }: AccountPageProps) {
-  const { isSystemTheme, useSystemTheme } = useTheme();
+  const { preset, activePreset, isSystemTheme, setPreset } = useTheme();
   const [exporting, setExporting] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -841,30 +840,73 @@ export function AccountPage({
           </button>
         </div>
 
-        {/* Tema claro / escuro / sistema */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-950/40">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              Tema da interface
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isSystemTheme
-                ? 'Seguindo automaticamente o tema do sistema operacional.'
-                : 'Preferência manual salva neste navegador.'}
-            </p>
+        {/* Tema da interface: Automático + temas nomeados */}
+        <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-950/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                Tema da interface
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {isSystemTheme
+                  ? `Automático (seguindo o sistema: ${activePreset === 'midnight' ? 'Meia-noite' : 'Papel Editorial'}).`
+                  : 'Tema editorial salvo neste navegador com contraste AA.'}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              <Monitor className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+              {THEME_PRESETS.find((t) => t.id === preset)?.label ?? 'Automático'}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ThemeToggle />
-            {!isSystemTheme && (
-              <button
-                type="button"
-                onClick={useSystemTheme}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <Monitor className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Seguir sistema
-              </button>
-            )}
+
+          <div
+            role="group"
+            aria-label="Escolher tema da interface"
+            className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5"
+          >
+            {THEME_PRESETS.map((option) => {
+              const selected = preset === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setPreset(option.id)}
+                  aria-pressed={selected}
+                  className={`flex min-h-11 flex-col items-start justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+                    selected
+                      ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30 dark:border-indigo-400 dark:bg-indigo-950/50 dark:ring-indigo-400/30'
+                      : 'border-slate-200 bg-white hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="flex items-center gap-1" aria-hidden="true">
+                      {option.swatches.map((hex, idx) => (
+                        <span
+                          key={`${option.id}-${idx}`}
+                          className="h-3.5 w-3.5 rounded-full border border-black/15 dark:border-white/20"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                    {selected && (
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {option.label}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {option.description}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 

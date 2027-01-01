@@ -1,27 +1,62 @@
 @import 'tailwindcss';
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --surface-page: #f8fafc;
+:root,
+[data-theme='paper'] {
+  --surface-page: #f7f5f0;
   --surface-card: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border-subtle: #e2e8f0;
+  --surface-subtle: #efece4;
+  --surface-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --border-subtle: #e4dfd3;
+  --border-strong: #cfc8b8;
   --accent-home: #4f46e5;
-  --accent-habits: #059669;
-  --accent-finances: #0284c7;
-  --accent-shopping: #d97706;
-  --accent-reading: #7c3aed;
-  --accent-meals: #ea580c;
-  --accent-personal: #e11d48;
+  --accent-habits: #047857;
+  --accent-finances: #0369a1;
+  --accent-shopping: #b45309;
+  --accent-reading: #6d28d9;
+  --accent-meals: #c2410c;
+  --accent-personal: #be123c;
   --accent-account: #475569;
   --cp-accent: #4f46e5;
+  --cp-ring: #4f46e5;
 }
 
-.dark {
+[data-theme='sage'] {
+  --surface-page: #f1f5f2;
+  --surface-card: #ffffff;
+  --surface-subtle: #e5eee8;
+  --surface-elevated: #ffffff;
+  --text-primary: #0f1f18;
+  --text-secondary: #2c4438;
+  --text-muted: #476255;
+  --border-subtle: #d6e4db;
+  --border-strong: #b7cfc0;
+  --accent-home: #047857;
+  --accent-habits: #047857;
+  --accent-finances: #0369a1;
+  --accent-shopping: #b45309;
+  --accent-reading: #6d28d9;
+  --accent-meals: #c2410c;
+  --accent-personal: #be123c;
+  --accent-account: #3f594d;
+  --cp-accent: #047857;
+  --cp-ring: #047857;
+}
+
+.dark,
+[data-theme='midnight'] {
   --surface-page: #020617;
   --surface-card: #0f172a;
   --surface-subtle: #1e293b;
+  --surface-elevated: #172033;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
   --border-subtle: #1e293b;
+  --border-strong: #334155;
   --accent-home: #818cf8;
   --accent-habits: #34d399;
   --accent-finances: #38bdf8;
@@ -31,60 +66,103 @@
   --accent-personal: #fb7185;
   --accent-account: #94a3b8;
   --cp-accent: #818cf8;
+  --cp-ring: #818cf8;
+}
+
+[data-theme='espresso'] {
+  --surface-page: #120f0d;
+  --surface-card: #1d1815;
+  --surface-subtle: #2a231e;
+  --surface-elevated: #251f1b;
+  --text-primary: #f5f0ea;
+  --text-secondary: #d6cbc0;
+  --text-muted: #a99b8d;
+  --border-subtle: #2f2822;
+  --border-strong: #463c33;
+  --accent-home: #f59e0b;
+  --accent-habits: #34d399;
+  --accent-finances: #38bdf8;
+  --accent-shopping: #fbbf24;
+  --accent-reading: #c084fc;
+  --accent-meals: #fb923c;
+  --accent-personal: #fb7185;
+  --accent-account: #b6a89a;
+  --cp-accent: #f59e0b;
+  --cp-ring: #f59e0b;
 }
 
 [data-accent='indigo'] {
   --cp-accent: #4f46e5;
+  --cp-ring: #4f46e5;
 }
 [data-accent='emerald'] {
-  --cp-accent: #059669;
+  --cp-accent: #047857;
+  --cp-ring: #047857;
 }
 [data-accent='sky'] {
-  --cp-accent: #0284c7;
+  --cp-accent: #0369a1;
+  --cp-ring: #0369a1;
 }
 [data-accent='amber'] {
-  --cp-accent: #d97706;
+  --cp-accent: #b45309;
+  --cp-ring: #b45309;
 }
 [data-accent='violet'] {
-  --cp-accent: #7c3aed;
+  --cp-accent: #6d28d9;
+  --cp-ring: #6d28d9;
 }
 [data-accent='rose'] {
-  --cp-accent: #e11d48;
+  --cp-accent: #be123c;
+  --cp-ring: #be123c;
 }
 [data-accent='slate'] {
   --cp-accent: #475569;
+  --cp-ring: #475569;
 }
 
 .dark[data-accent='indigo'] {
   --cp-accent: #818cf8;
+  --cp-ring: #818cf8;
 }
 .dark[data-accent='emerald'] {
   --cp-accent: #34d399;
+  --cp-ring: #34d399;
 }
 .dark[data-accent='sky'] {
   --cp-accent: #38bdf8;
+  --cp-ring: #38bdf8;
 }
 .dark[data-accent='amber'] {
   --cp-accent: #fbbf24;
+  --cp-ring: #fbbf24;
 }
 .dark[data-accent='violet'] {
   --cp-accent: #a78bfa;
+  --cp-ring: #a78bfa;
 }
 .dark[data-accent='rose'] {
   --cp-accent: #fb7185;
+  --cp-ring: #fb7185;
 }
 .dark[data-accent='slate'] {
   --cp-accent: #94a3b8;
+  --cp-ring: #94a3b8;
 }
 
 html,
 body {
   overflow-x: hidden;
   background-color: var(--surface-page);
+  color: var(--text-primary);
 }
 
-:where(button, a, input, select, textarea):focus-visible {
-  outline: 2px solid var(--cp-accent);
+.cp-surface-card {
+  background-color: var(--surface-card);
+  border-color: var(--border-subtle);
+}
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--cp-ring);
   outline-offset: 2px;
 }
 
