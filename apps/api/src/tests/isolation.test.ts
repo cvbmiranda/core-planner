@@ -2797,6 +2797,256 @@ describe('Multi-tenant user_id isolation across all modules', () => {
     );
   });
 
+  it('isolates life goals linked to habits/books, subtasks and dream board with CSRF and boundary validation', async () => {
+    const ip = '127.0.0.22';
+    const headersA = {
+      authorization: `Bearer ${tokenA}`,
+      'x-requested-with': 'CorePlanner',
+    };
+    const headersB = {
+      authorization: `Bearer ${tokenB}`,
+      'x-requested-with': 'CorePlanner',
+    };
+
+    // CSRF required on mutations
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/life-goals',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { title: 'Sem CSRF' },
+        })
+      ).statusCode,
+      403
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/dream-board',
+          remoteAddress: ip,
+          headers: { authorization: `Bearer ${tokenA}` },
+          payload: { title: 'Sem CSRF' },
+        })
+      ).statusCode,
+      403
+    );
+
+    // Boundary validation (invalid target_count, invalid calendar date, unsafe image_url)
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/life-goals',
+          remoteAddress: ip,
+          headers: headersA,
+          payload: { title: 'Meta inválida', target_count: 0 },
+        })
+      ).statusCode,
+      400
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/life-goals',
+          remoteAddress: ip,
+          headers: headersA,
+          payload: { title: 'Data impossível', target_date: '2026-02-30' },
+        })
+      ).statusCode,
+      400
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/dream-board',
+          remoteAddress: ip,
+          headers: headersA,
+          payload: { title: 'XSS', image_url: 'javascript:alert(1)' },
+        })
+      ).statusCode,
+      400
+    );
+
+    // User B cannot link User A's habit or book -> 404
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/life-goals',
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { title: 'Hijack habit', linked_habit_id: habitIdA },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/personal/life-goals',
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { title: 'Hijack book', linked_book_id: bookIdA },
+        })
+      ).statusCode,
+      404
+    );
+
+    // User A creates life goal linked to own habit + book + subtasks
+    const createdGoal = await app.inject({
+      method: 'POST',
+      url: '/personal/life-goals',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        title: 'Consolidar leitura e rotina',
+        category: 'leitura',
+        linked_habit_id: habitIdA,
+        linked_book_id: bookIdA,
+        target_count: 2,
+        target_date: '2026-12-31',
+      },
+    });
+    assert.equal(createdGoal.statusCode, 201);
+    const goalId = createdGoal.json().goal.id as string;
+    assert.equal(createdGoal.json().goal.linked_habit_id, habitIdA);
+    assert.equal(createdGoal.json().goal.linked_book_id, bookIdA);
+
+    // Add 2 subtasks and complete 1
+    const sub1 = await app.inject({
+      method: 'POST',
+      url: `/personal/life-goals/${goalId}/subtasks`,
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { title: 'Escolher próximo livro' },
+    });
+    assert.equal(sub1.statusCode, 201);
+    const sub1Id = sub1.json().subtask.id as string;
+
+    const sub2 = await app.inject({
+      method: 'POST',
+      url: `/personal/life-goals/${goalId}/subtasks`,
+      remoteAddress: ip,
+      headers: headersA,
+      payload: { title: 'Fazer resumo final' },
+    });
+    assert.equal(sub2.statusCode, 201);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/personal/life-goals/subtasks/${sub1Id}`,
+          remoteAddress: ip,
+          headers: headersA,
+          payload: { completed: true },
+        })
+      ).statusCode,
+      200
+    );
+
+    const listA = await app.inject({
+      method: 'GET',
+      url: '/personal/life-goals',
+      remoteAddress: ip,
+      headers: headersA,
+    });
+    assert.equal(listA.statusCode, 200);
+    const goalA = listA.json().goals.find((g: { id: string }) => g.id === goalId);
+    assert.ok(goalA);
+    assert.equal(goalA.subtasks.length, 2);
+    assert.ok(goalA.progress_pct > 0);
+
+    // User B sees 0 goals and cannot mutate User A's goal or subtask -> 404
+    const listB = await app.inject({
+      method: 'GET',
+      url: '/personal/life-goals',
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(listB.statusCode, 200);
+    assert.equal(listB.json().goals.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `/personal/life-goals/${goalId}`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { status: 'completed' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/personal/life-goals/${goalId}/subtasks`,
+          remoteAddress: ip,
+          headers: headersB,
+          payload: { title: 'Hijack' },
+        })
+      ).statusCode,
+      404
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/personal/life-goals/subtasks/${sub1Id}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+
+    // Dream board create + isolation
+    const dreamA = await app.inject({
+      method: 'POST',
+      url: '/personal/dream-board',
+      remoteAddress: ip,
+      headers: headersA,
+      payload: {
+        title: 'Viagem para o Japão',
+        category: 'viagem',
+        target_year: 2028,
+        note: 'Roteiro cultural em Tóquio e Quioto.',
+      },
+    });
+    assert.equal(dreamA.statusCode, 201);
+    const dreamId = dreamA.json().item.id as string;
+
+    const dreamListB = await app.inject({
+      method: 'GET',
+      url: '/personal/dream-board',
+      remoteAddress: ip,
+      headers: headersB,
+    });
+    assert.equal(dreamListB.statusCode, 200);
+    assert.equal(dreamListB.json().items.length, 0);
+
+    assert.equal(
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/personal/dream-board/${dreamId}`,
+          remoteAddress: ip,
+          headers: headersB,
+        })
+      ).statusCode,
+      404
+    );
+  });
+
   it('scopes GET /me/export per user and cascades DELETE /me without affecting other users', async () => {
     // Create one record for User B to confirm User A's deletion does not affect User B
     const habitB = await app.inject({
@@ -2923,6 +3173,9 @@ describe('Multi-tenant user_id isolation across all modules', () => {
       'spotify_connections',
       'news_preferences',
       'workspace_members',
+      'life_goals',
+      'life_goal_subtasks',
+      'dream_board_items',
       'refresh_tokens',
     ]) {
       const res = await pool.query<{ c: number }>(

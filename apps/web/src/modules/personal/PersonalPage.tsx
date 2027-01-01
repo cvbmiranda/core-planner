@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { BookHeart, Languages, Plus, Quote, Search, Sparkles } from 'lucide-react';
+import {
+  BookHeart,
+  Languages,
+  Plus,
+  Quote,
+  Search,
+  Sparkles,
+  Target,
+} from 'lucide-react';
 import type {
   CreatePersonalNoteRequest,
   PersonalNote,
@@ -25,6 +33,7 @@ import {
   updatePersonalNoteApi,
 } from './personal.api';
 import { BreathingCard } from './BreathingCard';
+import { LifeGoalsPanel } from './LifeGoalsPanel';
 import { ShortJournalCard } from './ShortJournalCard';
 import { PERSONAL_KINDS, PersonalNoteForm } from './PersonalNoteForm';
 
@@ -96,7 +105,9 @@ interface PersonalPageProps {
 }
 
 export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
-  const [subTab, setSubTab] = useState<'notes' | 'languages' | 'spirituality'>('notes');
+  const [subTab, setSubTab] = useState<'notes' | 'goals' | 'languages' | 'spirituality'>(
+    'notes'
+  );
   const todayKey = getLocalTodayKey();
   const initialNotes = getCached<PersonalNote[]>('personal:notes');
   const initialQuote = getCached<QuoteOfTheDay>(`personal:quote:${todayKey}`);
@@ -293,6 +304,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
         {(
           [
             ['notes', 'Notas & Frase', Sparkles],
+            ['goals', 'Metas & Sonhos', Target],
             ['languages', 'Idiomas', Languages],
             ['spirituality', 'Espiritualidade', BookHeart],
           ] as const
@@ -315,7 +327,9 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
         ))}
       </div>
 
-      {subTab === 'languages' ? (
+      {subTab === 'goals' ? (
+        <LifeGoalsPanel token={token} onUnauthorized={onUnauthorized} />
+      ) : subTab === 'languages' ? (
         <LanguagesPanel token={token} onUnauthorized={onUnauthorized} />
       ) : subTab === 'spirituality' ? (
         <SpiritualityPanel token={token} onUnauthorized={onUnauthorized} />
