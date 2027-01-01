@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Flame, MoonStar, Sun, Sunrise, Sunset } from 'lucide-react';
 import { useInViewActive } from '../../shared/hooks/useInViewActive';
 import { getActiveTimeZone } from '../../shared/utils/date';
@@ -72,9 +72,14 @@ const PERIOD_META: Record<
     label: string;
     subtitle: string;
     surfaceClass: string;
+    glowClass: string;
+    badgeIconClass: string;
     barClass: string;
-    accentColor: string;
-    secondaryColor: string;
+    orbCore: string;
+    orbMid: string;
+    orbGlow: string;
+    ridgeBack: string;
+    ridgeFront: string;
     Icon: typeof Sun;
   }
 > = {
@@ -82,40 +87,68 @@ const PERIOD_META: Record<
     label: 'Manhã em curso',
     subtitle: 'Comece pelos hábitos essenciais enquanto a energia está alta.',
     surfaceClass:
-      'border-amber-200/80 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-white dark:border-amber-900/40 dark:from-slate-900 dark:via-amber-950/35 dark:to-slate-900',
-    barClass: 'bg-amber-600 dark:bg-amber-400',
-    accentColor: '#d97706',
-    secondaryColor: '#f59e0b',
+      'border-amber-200/80 bg-gradient-to-br from-amber-50 via-orange-50/60 to-amber-100/40 dark:border-amber-500/20 dark:from-[#17120d] dark:via-[#1e150d] dark:to-[#121622]',
+    glowClass:
+      'bg-[radial-gradient(ellipse_at_68%_22%,rgba(251,191,36,0.28),transparent_62%)] dark:bg-[radial-gradient(ellipse_at_68%_22%,rgba(245,158,11,0.22),transparent_64%)]',
+    badgeIconClass: 'text-amber-600 dark:text-amber-400',
+    barClass:
+      'bg-gradient-to-r from-amber-500 to-orange-500 dark:from-amber-400 dark:to-orange-400',
+    orbCore: '#fef3c7',
+    orbMid: '#fbbf24',
+    orbGlow: '#f59e0b',
+    ridgeBack: '#d97706',
+    ridgeFront: '#b45309',
     Icon: Sunrise,
   },
   afternoon: {
     label: 'Tarde produtiva',
     subtitle: 'Mantenha o ritmo com hidratação e blocos curtos de foco.',
     surfaceClass:
-      'border-sky-200/80 bg-gradient-to-r from-sky-50/90 via-indigo-50/40 to-white dark:border-sky-900/40 dark:from-slate-900 dark:via-sky-950/35 dark:to-slate-900',
-    barClass: 'bg-sky-600 dark:bg-sky-400',
-    accentColor: '#0284c7',
-    secondaryColor: '#38bdf8',
+      'border-sky-200/80 bg-gradient-to-br from-sky-50 via-cyan-50/50 to-indigo-50/40 dark:border-sky-500/20 dark:from-[#0b1523] dark:via-[#0d1c2e] dark:to-[#0f172a]',
+    glowClass:
+      'bg-[radial-gradient(ellipse_at_68%_18%,rgba(56,189,248,0.28),transparent_62%)] dark:bg-[radial-gradient(ellipse_at_68%_18%,rgba(56,189,248,0.2),transparent_64%)]',
+    badgeIconClass: 'text-sky-600 dark:text-sky-400',
+    barClass:
+      'bg-gradient-to-r from-sky-500 to-cyan-500 dark:from-sky-400 dark:to-cyan-300',
+    orbCore: '#f0f9ff',
+    orbMid: '#7dd3fc',
+    orbGlow: '#0ea5e9',
+    ridgeBack: '#0284c7',
+    ridgeFront: '#0369a1',
     Icon: Sun,
   },
   sunset: {
     label: 'Pôr do sol',
     subtitle: 'Hora de encerrar pendências principais e desacelerar o passo.',
     surfaceClass:
-      'border-rose-200/80 bg-gradient-to-r from-orange-50/90 via-rose-50/60 to-amber-50/40 dark:border-rose-900/40 dark:from-slate-900 dark:via-rose-950/40 dark:to-slate-900',
-    barClass: 'bg-rose-600 dark:bg-rose-400',
-    accentColor: '#e11d48',
-    secondaryColor: '#fb923c',
+      'border-rose-200/80 bg-gradient-to-br from-orange-50 via-rose-50/70 to-fuchsia-50/40 dark:border-rose-500/20 dark:from-[#1c1018] dark:via-[#26121b] dark:to-[#131424]',
+    glowClass:
+      'bg-[radial-gradient(ellipse_at_68%_65%,rgba(251,113,133,0.32),transparent_64%)] dark:bg-[radial-gradient(ellipse_at_68%_65%,rgba(244,63,94,0.24),transparent_66%)]',
+    badgeIconClass: 'text-rose-600 dark:text-rose-400',
+    barClass:
+      'bg-gradient-to-r from-orange-500 via-rose-500 to-pink-500 dark:from-orange-400 dark:via-rose-400 dark:to-pink-400',
+    orbCore: '#ffedd5',
+    orbMid: '#fb923c',
+    orbGlow: '#e11d48',
+    ridgeBack: '#be123c',
+    ridgeFront: '#881337',
     Icon: Sunset,
   },
   night: {
     label: 'Fechamento da noite',
     subtitle: 'Revise o que avançou hoje e prepare uma boa noite de sono.',
     surfaceClass:
-      'border-indigo-200/80 bg-gradient-to-r from-slate-100 via-indigo-50/60 to-white dark:border-indigo-900/50 dark:from-slate-900 dark:via-indigo-950/50 dark:to-slate-900',
-    barClass: 'bg-indigo-600 dark:bg-indigo-400',
-    accentColor: '#6366f1',
-    secondaryColor: '#a78bfa',
+      'border-indigo-200/80 bg-gradient-to-br from-slate-100 via-indigo-50/70 to-violet-50/40 dark:border-indigo-500/25 dark:from-[#090d1e] dark:via-[#10142c] dark:to-[#151229]',
+    glowClass:
+      'bg-[radial-gradient(ellipse_at_68%_24%,rgba(129,140,248,0.24),transparent_64%)] dark:bg-[radial-gradient(ellipse_at_68%_24%,rgba(99,102,241,0.22),transparent_66%)]',
+    badgeIconClass: 'text-indigo-600 dark:text-indigo-400',
+    barClass:
+      'bg-gradient-to-r from-indigo-500 to-violet-500 dark:from-indigo-400 dark:to-violet-400',
+    orbCore: '#eef2ff',
+    orbMid: '#c7d2fe',
+    orbGlow: '#6366f1',
+    ridgeBack: '#4338ca',
+    ridgeFront: '#312e81',
     Icon: MoonStar,
   },
 };
@@ -130,6 +163,7 @@ export function EditorialDayBanner({
   focusMinutes,
 }: EditorialDayBannerProps) {
   const { ref, active } = useInViewActive<HTMLElement>();
+  const svgUid = useId().replace(/:/g, '');
   const activeTimeZone = getActiveTimeZone();
   const [selection, setSelection] = useState<DaySceneSelection>(readStoredSceneSelection);
   const autoPeriod = useMemo(() => resolveDayPeriod(activeTimeZone), [activeTimeZone]);
@@ -164,72 +198,171 @@ export function EditorialDayBanner({
         ? 'Bom avanço hoje. Falta pouco para completar sua meta.'
         : meta.subtitle;
 
+  const orbGradId = `cp-orb-${svgUid}`;
+  const haloGradId = `cp-halo-${svgUid}`;
+  const moonMaskId = `cp-moon-${svgUid}`;
+  const ridgeGradId = `cp-ridge-${svgUid}`;
+
+  const orbCx = period === 'morning' ? 235 : period === 'afternoon' ? 260 : 250;
+  const orbCy = period === 'sunset' ? 86 : period === 'morning' ? 56 : 42;
+  const orbR = period === 'sunset' ? 22 : 17;
+
   return (
     <section
       ref={ref}
       aria-label="Cenário e progresso do dia"
-      className={`relative overflow-hidden rounded-2xl border p-4 shadow-xs sm:px-5 sm:py-4 ${meta.surfaceClass} ${
+      className={`relative overflow-hidden rounded-2xl border p-4 shadow-xs transition-colors duration-300 sm:px-5 sm:py-4.5 ${meta.surfaceClass} ${
         active ? '' : 'cp-scene-paused'
       }`}
     >
-      {/* Lightweight decorative editorial horizon (zero external requests, paused off-screen) */}
+      {/* Atmospheric sky radial glow */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 ${meta.glowClass}`}
+      />
+
+      {/* Aspect-ratio-preserving celestial illustration (never stretches circles) */}
       <svg
         aria-hidden="true"
-        viewBox="0 0 320 96"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute right-0 bottom-0 h-full w-48 opacity-20 sm:w-64 dark:opacity-20"
+        viewBox="0 0 420 140"
+        preserveAspectRatio="xMaxYMid slice"
+        className="pointer-events-none absolute inset-y-0 right-0 h-full w-72 opacity-85 sm:w-[420px] dark:opacity-90"
       >
+        <defs>
+          <radialGradient id={haloGradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={meta.orbGlow} stopOpacity="0.42" />
+            <stop offset="55%" stopColor={meta.orbGlow} stopOpacity="0.12" />
+            <stop offset="100%" stopColor={meta.orbGlow} stopOpacity="0" />
+          </radialGradient>
+
+          <radialGradient id={orbGradId} cx="35%" cy="32%" r="70%">
+            <stop offset="0%" stopColor={meta.orbCore} stopOpacity="1" />
+            <stop offset="55%" stopColor={meta.orbMid} stopOpacity="0.95" />
+            <stop offset="100%" stopColor={meta.orbGlow} stopOpacity="0.88" />
+          </radialGradient>
+
+          <linearGradient id={ridgeGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={meta.ridgeBack} stopOpacity="0.22" />
+            <stop offset="100%" stopColor={meta.ridgeFront} stopOpacity="0.06" />
+          </linearGradient>
+
+          <mask id={moonMaskId}>
+            <rect x="0" y="0" width="420" height="140" fill="white" />
+            <circle cx="268" cy="36" r="15.5" fill="black" />
+          </mask>
+        </defs>
+
         {period === 'night' ? (
-          <>
-            <circle cx="215" cy="22" r="2" fill={meta.secondaryColor} />
-            <circle cx="268" cy="18" r="1.5" fill={meta.secondaryColor} />
-            <circle cx="292" cy="34" r="2" fill={meta.secondaryColor} />
+          <g>
+            {/* Delicate starfield */}
+            <circle cx="152" cy="26" r="1" fill="#c7d2fe" opacity="0.55" />
+            <circle cx="186" cy="48" r="0.9" fill="#e0e7ff" opacity="0.45" />
+            <circle cx="212" cy="20" r="1.2" fill="#e0e7ff" opacity="0.7" />
+            <circle cx="298" cy="24" r="1" fill="#c7d2fe" opacity="0.6" />
+            <circle cx="332" cy="42" r="1.3" fill="#e0e7ff" opacity="0.65" />
+            <circle cx="364" cy="22" r="0.9" fill="#c7d2fe" opacity="0.5" />
+            <circle cx="388" cy="56" r="1" fill="#e0e7ff" opacity="0.45" />
+            <circle cx="312" cy="64" r="0.8" fill="#a5b4fc" opacity="0.4" />
+            {/* 4-point subtle sparkle */}
             <path
-              className="cp-gentle-float"
-              d="M250 22 A14 14 0 1 0 264 38 A11 11 0 1 1 250 22 Z"
-              fill={meta.accentColor}
+              d="M204 34 L205.2 37.8 L209 39 L205.2 40.2 L204 44 L202.8 40.2 L199 39 L202.8 37.8 Z"
+              fill="#e0e7ff"
+              opacity="0.7"
             />
-          </>
+            <path
+              d="M346 28 L346.8 30.6 L349.4 31.4 L346.8 32.2 L346 34.8 L345.2 32.2 L342.6 31.4 L345.2 30.6 Z"
+              fill="#c7d2fe"
+              opacity="0.6"
+            />
+
+            {/* Lunar atmospheric halo + crisp crescent moon */}
+            <g className="cp-gentle-float">
+              <circle cx="258" cy="42" r="46" fill={`url(#${haloGradId})`} />
+              <circle
+                cx="258"
+                cy="42"
+                r="17"
+                fill={`url(#${orbGradId})`}
+                mask={`url(#${moonMaskId})`}
+              />
+            </g>
+          </g>
         ) : (
-          <circle
-            className="cp-gentle-float"
-            cx={period === 'morning' ? 225 : period === 'sunset' ? 255 : 248}
-            cy={period === 'sunset' ? 54 : 30}
-            r={period === 'sunset' ? 28 : 22}
-            fill={meta.secondaryColor}
-          />
+          <g>
+            {/* Atmospheric solar aura + crisp sun orb */}
+            <g className="cp-gentle-float">
+              <circle cx={orbCx} cy={orbCy} r="58" fill={`url(#${haloGradId})`} />
+              <circle
+                cx={orbCx}
+                cy={orbCy}
+                r={orbR + 7}
+                fill={meta.orbGlow}
+                opacity="0.14"
+              />
+              <circle cx={orbCx} cy={orbCy} r={orbR} fill={`url(#${orbGradId})`} />
+            </g>
+
+            {/* Subtle translucent cloud wisps in morning/afternoon */}
+            {period !== 'sunset' && (
+              <g opacity="0.16" fill="#ffffff">
+                <rect x="172" y="54" width="44" height="6" rx="3" />
+                <rect x="184" y="49" width="24" height="6" rx="3" />
+                <rect x="304" y="34" width="52" height="5" rx="2.5" />
+                <rect x="318" y="30" width="26" height="5" rx="2.5" />
+              </g>
+            )}
+
+            {/* Warm horizon shimmer lines on sunset */}
+            {period === 'sunset' && (
+              <g opacity="0.28" stroke="#fed7aa" strokeLinecap="round">
+                <line x1="210" y1="108" x2="290" y2="108" strokeWidth="1.5" />
+                <line x1="226" y1="115" x2="274" y2="115" strokeWidth="1.2" />
+                <line x1="238" y1="122" x2="262" y2="122" strokeWidth="1" />
+              </g>
+            )}
+          </g>
         )}
+
+        {/* Layered atmospheric horizon ridges */}
         <path
-          d="M0 96 Q 80 56 165 74 T 320 58 L 320 96 Z"
-          fill={meta.accentColor}
-          opacity="0.45"
+          d="M70 140 C 135 104, 210 118, 285 98 C 340 84, 385 96, 420 88 L 420 140 Z"
+          fill={`url(#${ridgeGradId})`}
+        />
+        <path
+          d="M120 140 C 185 118, 255 126, 325 110 C 368 100, 398 108, 420 104 L 420 140 Z"
+          fill={meta.ridgeFront}
+          opacity="0.16"
         />
       </svg>
 
-      <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-2">
+      <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-0.5 text-xs font-semibold text-slate-800 shadow-2xs dark:bg-slate-900/85 dark:text-slate-100">
-              <PeriodIcon className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/70 bg-white/80 px-2.5 py-0.5 text-xs font-semibold text-slate-800 shadow-2xs backdrop-blur-xs dark:border-white/10 dark:bg-slate-900/75 dark:text-slate-100">
+              <PeriodIcon
+                className={`h-3.5 w-3.5 ${meta.badgeIconClass}`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
               {meta.label}
             </span>
             {weightedPct >= 75 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/75 dark:text-emerald-300">
                 <Flame className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                 Ritmo forte
               </span>
             )}
           </div>
 
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+          <p className="max-w-xl text-sm font-medium text-slate-800 dark:text-slate-100">
             {progressCopy}
           </p>
 
-          {/* Seletor de período do cenário (Automático ou manual) */}
+          {/* Seletor de período em segmented pill */}
           <div
             role="group"
             aria-label="Cenário do período do dia"
-            className="flex flex-wrap items-center gap-1"
+            className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/65 p-0.5 backdrop-blur-xs dark:border-white/10 dark:bg-slate-950/55"
           >
             {SCENE_OPTIONS.map((opt) => {
               const selected = selection === opt.id;
@@ -239,10 +372,10 @@ export function EditorialDayBanner({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => handleSelectScene(opt.id)}
-                  className={`min-h-8 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                  className={`min-h-7 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all duration-150 ${
                     selected
-                      ? 'border-slate-800 bg-slate-900 text-white dark:border-slate-200 dark:bg-slate-100 dark:text-slate-950'
-                      : 'border-slate-200/90 bg-white/75 text-slate-700 hover:bg-white dark:border-slate-700/80 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                      ? 'bg-slate-900 text-white shadow-2xs dark:bg-white dark:text-slate-950'
+                      : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -252,12 +385,13 @@ export function EditorialDayBanner({
           </div>
         </div>
 
-        <div className="w-full shrink-0 sm:w-56">
+        {/* Cartão translúcido de progresso (sempre legível sobre o cenário) */}
+        <div className="w-full shrink-0 rounded-xl border border-white/70 bg-white/65 p-3 shadow-2xs backdrop-blur-md sm:w-60 dark:border-white/10 dark:bg-slate-950/55">
           <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-medium text-slate-700 dark:text-slate-300">
+            <span className="font-medium text-slate-600 dark:text-slate-300">
               Progresso do dia
             </span>
-            <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+            <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-white">
               {weightedPct}%
             </span>
           </div>
@@ -267,14 +401,14 @@ export function EditorialDayBanner({
             aria-valuenow={weightedPct}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800"
+            className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200/85 dark:bg-slate-800/90"
           >
             <div
               className={`h-full rounded-full transition-all duration-300 ${meta.barClass}`}
               style={{ width: `${weightedPct}%` }}
             />
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 text-xs tabular-nums text-slate-700 dark:text-slate-300">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">
             <span>
               Hábitos: {habitsDone}/{activeHabitsCount}
               {habitsPaused > 0 ? ` (${habitsPaused} pausa)` : ''}
