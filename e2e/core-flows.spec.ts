@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
-const TEST_EMAIL = `e2e-${randomUUID()}@coreplanner.test`;
+let testEmail = '';
 const TEST_PASSWORD = 'e2e-password-123';
 
 async function skipOnboardingIfShown(page: Page) {
@@ -43,6 +43,7 @@ test.describe.serial('Core Planner E2E critical flows', () => {
   test('1. renders public landing cleanly, registers account, logs out and logs back in', async ({
     page,
   }) => {
+    testEmail = `e2e-${randomUUID()}@coreplanner.test`;
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
@@ -58,7 +59,7 @@ test.describe.serial('Core Planner E2E critical flows', () => {
     await expect(page.getByRole('heading', { name: 'Criar conta' })).toBeVisible();
 
     await page.getByPlaceholder('Seu nome').fill('E2E User');
-    await page.getByPlaceholder('voce@exemplo.com').fill(TEST_EMAIL);
+    await page.getByPlaceholder('voce@exemplo.com').fill(testEmail);
     await page.getByPlaceholder('••••••••').fill(TEST_PASSWORD);
 
     const [registerRes, prefsRes] = await Promise.all([
@@ -92,14 +93,14 @@ test.describe.serial('Core Planner E2E critical flows', () => {
     ).toBeVisible();
 
     // Log back in
-    await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
+    await loginAndSkipOnboarding(page, testEmail, TEST_PASSWORD);
     expect(consoleErrors.filter((e) => !e.includes('401'))).toEqual([]);
   });
 
   test('2. creates a habit, toggles daily checklist and persists across reload', async ({
     page,
   }) => {
-    await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
+    await loginAndSkipOnboarding(page, testEmail, TEST_PASSWORD);
 
     await page.getByRole('button', { name: 'Hábitos' }).first().click();
     await expect(page.getByRole('heading', { name: 'Hábitos' })).toBeVisible();
@@ -132,11 +133,20 @@ test.describe.serial('Core Planner E2E critical flows', () => {
   test('3. uses Today water action, logs a quick finance transaction and signs out cleanly', async ({
     page,
   }) => {
-    await loginAndSkipOnboarding(page, TEST_EMAIL, TEST_PASSWORD);
+    await loginAndSkipOnboarding(page, testEmail, TEST_PASSWORD);
 
     // Unified "Hoje" hub is visible with direct +250 ml hydration action
     await expect(page.getByRole('heading', { name: 'Hoje' })).toBeVisible();
-    await page.getByRole('button', { name: '+250 ml' }).click();
+    const waterBtn = page.getByRole('button', { name: '+250 ml' });
+    await waterBtn.scrollIntoViewIfNeeded();
+    const [waterRes] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/wellness/water/') && res.request().method() === 'PUT'
+      ),
+      waterBtn.click(),
+    ]);
+    expect(waterRes.status(), await waterRes.text()).toBe(200);
     await expect(page.getByText(/Água hoje: 250 ml/i)).toBeVisible();
 
     await page.getByRole('button', { name: 'Finanças' }).first().click();
