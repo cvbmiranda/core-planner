@@ -11,6 +11,7 @@ import { getLocalTodayKey } from '../../shared/utils/date';
 import { resizeImageFileToDataUrl } from '../../shared/utils/image';
 import { searchBookCoversApi } from './reading.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 interface BookFormProps {
   token: string;
@@ -393,9 +394,8 @@ export function BookForm({ token, initialBook, onClose, onSubmit }: BookFormProp
               >
                 Início
               </label>
-              <input
+              <AppDatePicker
                 id="book-started-at"
-                type="date"
                 required
                 value={startedAt}
                 onChange={(event) => {

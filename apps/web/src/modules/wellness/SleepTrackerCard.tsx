@@ -15,6 +15,8 @@ import {
 } from '../../shared/utils/date';
 import { ApiError } from '../habits/habits.api';
 import { fetchSleepLogs, upsertSleepLogApi } from './wellness.api';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 
 function formatMinutesAsHours(minutes: number): string {
   const abs = Math.abs(Math.round(minutes));
@@ -318,8 +320,7 @@ export function SleepTrackerCard({
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 Dormiu
               </span>
-              <input
-                type="time"
+              <AppTimePicker
                 value={bedtime}
                 onChange={(e) => {
                   setBedtime(e.target.value);
@@ -333,8 +334,7 @@ export function SleepTrackerCard({
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 Acordou
               </span>
-              <input
-                type="time"
+              <AppTimePicker
                 value={waketime}
                 onChange={(e) => {
                   setWaketime(e.target.value);
@@ -370,9 +370,8 @@ export function SleepTrackerCard({
             >
               Noite do dia
             </label>
-            <input
+            <AppDatePicker
               id="sleep-date-input"
-              type="date"
               max={yesterdayKey}
               required
               value={selectedDate}

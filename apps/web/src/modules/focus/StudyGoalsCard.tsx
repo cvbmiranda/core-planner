@@ -21,6 +21,7 @@ import type {
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatLocalDatePtBR, getLocalTodayKey } from '../../shared/utils/date';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 const CATEGORY_SUGGESTIONS = [
   'Carreira',
@@ -718,9 +719,8 @@ export function StudyGoalsCard({
                   >
                     Prazo / Prova (opc.)
                   </label>
-                  <input
+                  <AppDatePicker
                     id="study-goal-deadline"
-                    type="date"
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"

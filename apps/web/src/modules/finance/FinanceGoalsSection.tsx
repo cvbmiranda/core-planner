@@ -16,6 +16,7 @@ import {
   parseLocalDateKey,
 } from '../../shared/utils/date';
 import { fetchGoalEntries, formatCentsBRL, parseCurrencyToCents } from './finance.api';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 interface FinanceGoalsSectionProps {
   token: string;
@@ -306,8 +307,7 @@ export function FinanceGoalsSection({
           aria-label="Valor já guardado opcional"
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm tabular-nums focus:border-sky-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
         />
-        <input
-          type="date"
+        <AppDatePicker
           value={targetDate}
           onChange={(event) => setTargetDate(event.target.value)}
           aria-label="Data alvo opcional"

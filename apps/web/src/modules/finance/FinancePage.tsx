@@ -81,6 +81,7 @@ import { FinanceSummary } from './FinanceSummary';
 import { parseQuickTransactionPhrase } from './quickParse';
 import { TransactionForm } from './TransactionForm';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 const ALL_CATEGORIES = [
   'Moradia',
@@ -543,8 +544,8 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
           {activeTab === 'monthly' && (
             <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
               <span>Mês:</span>
-              <input
-                type="month"
+              <AppDatePicker
+                mode="month"
                 value={selectedMonth}
                 onChange={(event) => {
                   if (event.target.value) {
@@ -888,8 +889,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                             </option>
                           ))}
                         </AppSelect>
-                        <input
-                          type="date"
+                        <AppDatePicker
                           required
                           value={editDate}
                           onChange={(event) => {

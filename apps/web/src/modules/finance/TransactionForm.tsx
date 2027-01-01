@@ -8,6 +8,7 @@ import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getLocalTodayKey } from '../../shared/utils/date';
 import { parseCurrencyToCents } from './finance.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 const EXPENSE_CATEGORIES = [
   'Moradia',
@@ -252,9 +253,8 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
               >
                 Data
               </label>
-              <input
+              <AppDatePicker
                 id="tx-date"
-                type="date"
                 required
                 value={occurredAt}
                 onChange={(event) => {

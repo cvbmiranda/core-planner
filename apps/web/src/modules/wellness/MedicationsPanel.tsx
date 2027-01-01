@@ -35,6 +35,7 @@ import {
   updateMedicationApi,
   upsertMedicationLogApi,
 } from './wellness.api';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 
 interface MedicationsPanelProps {
   token: string;
@@ -729,9 +730,8 @@ export function MedicationsPanel({ token, onUnauthorized }: MedicationsPanelProp
                 >
                   Horário (opcional)
                 </label>
-                <input
+                <AppTimePicker
                   id="med-modal-time"
-                  type="time"
                   value={scheduleTime}
                   onChange={(e) => setScheduleTime(e.target.value)}
                   className="w-full max-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"

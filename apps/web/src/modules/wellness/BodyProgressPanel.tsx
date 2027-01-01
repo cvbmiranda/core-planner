@@ -42,6 +42,7 @@ import {
   upsertBodyProfileApi,
 } from './wellness.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 interface BodyProgressPanelProps {
   token: string;
@@ -927,8 +928,7 @@ export function BodyProgressPanel({ token, onUnauthorized }: BodyProgressPanelPr
                   <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                     Data
                   </label>
-                  <input
-                    type="date"
+                  <AppDatePicker
                     required
                     value={logDate}
                     onChange={(e) => setLogDate(e.target.value)}

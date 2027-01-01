@@ -3,6 +3,7 @@
 
 :root,
 [data-theme='paper'] {
+  color-scheme: light;
   --surface-page: #f7f5f0;
   --surface-card: #ffffff;
   --surface-subtle: #efece4;
@@ -48,6 +49,7 @@
 
 .dark,
 [data-theme='midnight'] {
+  color-scheme: dark;
   --surface-page: #020617;
   --surface-card: #0f172a;
   --surface-subtle: #1e293b;

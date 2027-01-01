@@ -39,6 +39,8 @@ import { buildAgendaIcsContent, downloadIcsFile } from '../../shared/utils/icsEx
 import { formatCentsBRL } from '../finance/finance.api';
 import { UrgentTasksCard } from '../focus/UrgentTasksCard';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 
 const WEEKDAY_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] as const;
 const WEEKDAY_FULL = [
@@ -1168,9 +1170,8 @@ export function AgendaCalendarCard({
                   >
                     Data
                   </label>
-                  <input
+                  <AppDatePicker
                     id="agenda-date-input"
-                    type="date"
                     required
                     value={eventDate}
                     onChange={(e) => setEventDate(e.target.value)}
@@ -1186,9 +1187,8 @@ export function AgendaCalendarCard({
                     >
                       Horário
                     </label>
-                    <input
+                    <AppTimePicker
                       id="agenda-time-input"
-                      type="time"
                       required
                       value={eventTime}
                       onChange={(e) => setEventTime(e.target.value)}

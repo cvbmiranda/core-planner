@@ -7,6 +7,7 @@ import {
   getDayOfWeekFromKey,
   isScheduledOnDay,
 } from '../../shared/utils/date';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 const DOT_COLOR_MAP: Record<HabitColor, string> = {
   indigo: 'bg-indigo-500',
@@ -79,8 +80,7 @@ export function HabitChecklist({
         </div>
         <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
           <span>Data:</span>
-          <input
-            type="date"
+          <AppDatePicker
             value={selectedDate}
             onChange={(event) => {
               if (event.target.value) {

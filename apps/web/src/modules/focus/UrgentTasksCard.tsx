@@ -30,6 +30,7 @@ import {
   isScheduledOnDay,
 } from '../../shared/utils/date';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 const PRIORITY_META: Record<UrgentTaskPriority, { label: string; badge: string }> = {
   high: {
@@ -379,8 +380,7 @@ export function UrgentTasksCard({
           aria-label="Etiqueta da tarefa"
           className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs focus:border-emerald-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
         />
-        <input
-          type="date"
+        <AppDatePicker
           value={dueDate}
           onChange={(event) => setDueDate(event.target.value)}
           aria-label="Data agendada"

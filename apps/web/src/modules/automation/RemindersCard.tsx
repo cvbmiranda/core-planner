@@ -22,6 +22,8 @@ import {
   updateReminderApi,
 } from './automation.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 
 interface RemindersCardProps {
   token: string;
@@ -263,8 +265,7 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
             </option>
           ))}
         </AppSelect>
-        <input
-          type="date"
+        <AppDatePicker
           required
           value={remindDate}
           onChange={(event) => {
@@ -273,8 +274,7 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
           aria-label="Data do lembrete"
           className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs focus:border-indigo-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
         />
-        <input
-          type="time"
+        <AppTimePicker
           required
           value={remindTime}
           onChange={(event) => {

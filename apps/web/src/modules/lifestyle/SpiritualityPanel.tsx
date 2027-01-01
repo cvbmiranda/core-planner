@@ -34,6 +34,7 @@ import {
   fetchSpiritualitySettings,
   updateSpiritualitySettingsApi,
 } from './lifestyle.api';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 
 interface TraditionMeta {
   value: SpiritualityTradition;
@@ -443,9 +444,8 @@ export function SpiritualityPanel({ token, onUnauthorized }: SpiritualityPanelPr
                 Horário habitual do devocional (opcional)
               </label>
               <div className="flex flex-wrap items-center gap-2">
-                <input
+                <AppTimePicker
                   id="spirituality-time-input"
-                  type="time"
                   value={draftTime}
                   onChange={(e) => setDraftTime(e.target.value)}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"

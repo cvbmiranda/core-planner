@@ -28,6 +28,7 @@ import {
 } from '../habits/habits.api';
 import { fetchWorkoutSchedule, upsertWorkoutScheduleApi } from './wellness.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppTimePicker } from '../../shared/components/AppTimePicker';
 
 const WEEKDAYS = [
   { index: 0, short: 'Dom', full: 'Domingo' },
@@ -512,9 +513,8 @@ export function WorkoutScheduleCard({
                 >
                   Horário do treino
                 </label>
-                <input
+                <AppTimePicker
                   id="workout-schedule-time"
-                  type="time"
                   required
                   value={scheduledTime}
                   onChange={(e) => setScheduledTime(e.target.value)}

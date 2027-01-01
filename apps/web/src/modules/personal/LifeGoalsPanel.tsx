@@ -35,6 +35,7 @@ import {
   updateLifeGoalApi,
 } from './personal.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 interface LifeGoalsPanelProps {
   token: string;
@@ -384,8 +385,7 @@ export function LifeGoalsPanel({ token, onUnauthorized }: LifeGoalsPanelProps) {
                 className="min-h-11 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs tabular-nums disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950/60"
               />
 
-              <input
-                type="date"
+              <AppDatePicker
                 value={targetDate}
                 onChange={(e) => setTargetDate(e.target.value)}
                 aria-label="Data alvo opcional"

@@ -7,6 +7,7 @@ import { ApiError } from '../habits/habits.api';
 import { CategoryBreakdown } from './CategoryBreakdown';
 import { formatCentsBRL } from './finance.api';
 import { fetchFinancePeriodReport } from './finance-import.api';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 interface FinanceReportCardProps {
   token: string;
@@ -109,8 +110,7 @@ export function FinanceReportCard({ token, onUnauthorized }: FinanceReportCardPr
       <form onSubmit={handleGenerate} className="mt-4 flex flex-wrap items-end gap-2.5">
         <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
           De
-          <input
-            type="date"
+          <AppDatePicker
             required
             value={from}
             onChange={(event) => {
@@ -121,8 +121,7 @@ export function FinanceReportCard({ token, onUnauthorized }: FinanceReportCardPr
         </label>
         <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
           Até
-          <input
-            type="date"
+          <AppDatePicker
             required
             value={to}
             onChange={(event) => {

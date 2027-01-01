@@ -18,6 +18,7 @@ import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatLocalDatePtBR, getLocalTodayKey } from '../../shared/utils/date';
 import { formatCentsBRL, parseCurrencyToCents } from './finance.api';
 import { AppSelect } from '../../shared/components/AppSelect';
+import { AppDatePicker } from '../../shared/components/AppDatePicker';
 
 interface FinanceBillsCardProps {
   bills: FinanceBill[];
@@ -222,8 +223,7 @@ export function FinanceBillsCard({
           aria-label="Valor da conta"
           className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm tabular-nums focus:border-sky-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
         />
-        <input
-          type="date"
+        <AppDatePicker
           required
           value={dueDate}
           onChange={(event) => {
