@@ -52,14 +52,17 @@ export function toLocalDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function getTodayKeyInTimeZone(timeZone: string = activeTimeZone): string {
+export function getTodayKeyInTimeZone(
+  timeZone: string = activeTimeZone,
+  referenceDate: Date = new Date()
+): string {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).formatToParts(new Date());
+    }).formatToParts(referenceDate);
     const year = parts.find((p) => p.type === 'year')?.value;
     const month = parts.find((p) => p.type === 'month')?.value;
     const day = parts.find((p) => p.type === 'day')?.value;
@@ -69,7 +72,7 @@ export function getTodayKeyInTimeZone(timeZone: string = activeTimeZone): string
   } catch {
     // Fallback to device local date
   }
-  return toLocalDateKey(new Date());
+  return toLocalDateKey(referenceDate);
 }
 
 export function getLocalTodayKey(): string {
