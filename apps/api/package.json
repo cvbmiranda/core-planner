@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:cleanup-tokens": "tsx src/db/cleanup-refresh-tokens.ts",
-    "test:unit": "tsx --test src/tests/finance-unit.test.ts src/tests/pdf-importer.test.mjs",
+    "test:unit": "tsx --test src/tests/finance-unit.test.ts src/tests/pdf-importer.test.mjs src/tests/quick-capture.test.mjs",
     "test:isolation": "tsx --test src/tests/isolation.test.ts",
     "test:security": "tsx --test src/tests/security.test.ts",
     "test:session": "tsx --test src/tests/session.test.ts"
