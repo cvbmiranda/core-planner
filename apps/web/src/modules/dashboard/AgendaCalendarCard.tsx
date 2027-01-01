@@ -30,6 +30,7 @@ import type {
 import {
   addLocalDays,
   formatMonthPtBR,
+  getActiveTimeZone,
   getDayOfWeekFromKey,
   getLocalTodayKey,
   isScheduledOnDay,
@@ -174,7 +175,43 @@ export function AgendaCalendarCard({
 }: AgendaCalendarCardProps) {
   const todayKey = getLocalTodayKey();
   const [topTab, setTopTab] = useState<'calendar' | 'list' | 'kanban'>('calendar');
-  const [calendarScope, setCalendarScope] = useState<'month' | 'day'>('month');
+  const [calendarScope, setCalendarScope] = useState<'month' | 'week' | 'day'>('month');
+  const [nowMinutes, setNowMinutes] = useState<number>(() => {
+    try {
+      const parts = new Intl.DateTimeFormat('pt-BR', {
+        timeZone: getActiveTimeZone(),
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(new Date());
+      const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+      const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+      return hh * 60 + mm;
+    } catch {
+      const d = new Date();
+      return d.getHours() * 60 + d.getMinutes();
+    }
+  });
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      try {
+        const parts = new Intl.DateTimeFormat('pt-BR', {
+          timeZone: getActiveTimeZone(),
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }).formatToParts(new Date());
+        const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+        const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+        setNowMinutes(hh * 60 + mm);
+      } catch {
+        const d = new Date();
+        setNowMinutes(d.getHours() * 60 + d.getMinutes());
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const [calYear, setCalYear] = useState<number>(() => Number(todayKey.slice(0, 4)));
   const [calMonth, setCalMonth] = useState<number>(
     () => Number(todayKey.slice(5, 7)) - 1
@@ -543,6 +580,34 @@ export function AgendaCalendarCard({
             .ics
           </button>
 
+          <div
+            role="group"
+            aria-label="Escopo do calendário"
+            className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800"
+          >
+            {(
+              [
+                ['month', 'Mês'],
+                ['week', 'Semana'],
+                ['day', 'Dia'],
+              ] as const
+            ).map(([scope, label]) => (
+              <button
+                key={scope}
+                type="button"
+                aria-pressed={calendarScope === scope}
+                onClick={() => setCalendarScope(scope)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  calendarScope === scope
+                    ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={handleGoToday}
@@ -587,7 +652,116 @@ export function AgendaCalendarCard({
       </div>
 
       {/* VIEW A: MONTH GRID (estilo iPhone) */}
-      {calendarScope === 'month' ? (
+      {calendarScope === 'week' ? (
+        (() => {
+          const anchorDow = getDayOfWeekFromKey(selectedDay);
+          const weekStart = addLocalDays(selectedDay, -anchorDow);
+          const weekDays = Array.from({ length: 7 }, (_, i) =>
+            addLocalDays(weekStart, i)
+          );
+          const hours = Array.from({ length: 16 }, (_, i) => i + 6); // 06:00..21:00
+          const nowClamped = Math.min(22 * 60, Math.max(6 * 60, nowMinutes));
+          const nowTopPct = ((nowClamped - 6 * 60) / (16 * 60)) * 100;
+          const nowLabel = `${String(Math.floor(nowMinutes / 60)).padStart(2, '0')}:${String(nowMinutes % 60).padStart(2, '0')}`;
+
+          return (
+            <div className="overflow-x-auto p-3 sm:p-4">
+              <div className="min-w-[680px]">
+                <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] gap-1 pb-2 text-center text-xs">
+                  <div className="text-[11px] font-semibold text-slate-400">Hora</div>
+                  {weekDays.map((dk, idx) => {
+                    const isTodayCell = dk === todayKey;
+                    return (
+                      <button
+                        key={dk}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDay(dk);
+                          setCalendarScope('day');
+                        }}
+                        className={`rounded-lg py-1 font-semibold transition-colors ${
+                          isTodayCell
+                            ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="block text-[10px] opacity-80">
+                          {WEEKDAY_LETTERS[idx]}
+                        </span>
+                        <span className="tabular-nums">{dk.slice(8, 10)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative rounded-xl border border-slate-200/80 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950/30">
+                  {/* Linha do agora */}
+                  <div
+                    aria-label={`Linha do horário atual ${nowLabel}`}
+                    className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                    style={{ top: `${nowTopPct}%` }}
+                  >
+                    <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-xs">
+                      {nowLabel}
+                    </span>
+                    <div className="h-0.5 flex-1 bg-rose-500/85" />
+                  </div>
+
+                  {hours.map((hour) => {
+                    const hourStr = String(hour).padStart(2, '0');
+                    return (
+                      <div
+                        key={hour}
+                        className="grid min-h-10 grid-cols-[52px_repeat(7,minmax(0,1fr))] border-t border-slate-200/60 first:border-t-0 dark:border-slate-800/70"
+                      >
+                        <div className="px-1.5 py-1 text-right text-[10px] font-medium tabular-nums text-slate-400">
+                          {hourStr}:00
+                        </div>
+                        {weekDays.map((dk) => {
+                          const dayItems = getEventsForDate(dk).filter((item) => {
+                            if (item.time) {
+                              return Number(item.time.slice(0, 2)) === hour;
+                            }
+                            return hour === 8;
+                          });
+                          return (
+                            <div
+                              key={`${dk}-${hour}`}
+                              className="border-l border-slate-200/60 p-0.5 dark:border-slate-800/70"
+                            >
+                              {dayItems.slice(0, 2).map((item) => (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedDay(dk);
+                                    setCalendarScope('day');
+                                  }}
+                                  className={`mb-0.5 block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-semibold ${
+                                    item.kind === 'workout'
+                                      ? 'bg-orange-100 text-orange-900 dark:bg-orange-950/70 dark:text-orange-200'
+                                      : item.kind === 'bill'
+                                        ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/70 dark:text-sky-200'
+                                        : item.kind === 'reminder'
+                                          ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200'
+                                          : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200'
+                                  }`}
+                                >
+                                  {item.title}
+                                </button>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()
+      ) : calendarScope === 'month' ? (
         <div className="p-3 sm:p-4">
           <div className="grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
             {WEEKDAY_LETTERS.map((letter, idx) => (
