@@ -233,6 +233,7 @@ export function FinanceLimitsCard({
                   completed={Math.min(spent, limit.monthly_limit_cents)}
                   total={limit.monthly_limit_cents}
                   label={`Uso do limite de ${limit.category}`}
+                  valueLabel={`${formatCentsBRL(spent)} / ${formatCentsBRL(limit.monthly_limit_cents)} (${pct}%)`}
                   barClassName={barClass}
                 />
               </div>

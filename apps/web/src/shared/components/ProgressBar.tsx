@@ -2,6 +2,7 @@ interface ProgressBarProps {
   completed: number;
   total: number;
   label?: string;
+  valueLabel?: string;
   barClassName?: string;
 }
 
@@ -9,6 +10,7 @@ export function ProgressBar({
   completed,
   total,
   label,
+  valueLabel,
   barClassName = 'bg-indigo-600 dark:bg-indigo-500',
 }: ProgressBarProps) {
   const safeTotal = Math.max(0, total);
@@ -20,7 +22,7 @@ export function ProgressBar({
       <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
         <span className="min-w-0 truncate">{label ?? 'Progresso'}</span>
         <span className="shrink-0 tabular-nums">
-          {safeCompleted}/{safeTotal} ({percentage}%)
+          {valueLabel ?? `${safeCompleted}/${safeTotal} (${percentage}%)`}
         </span>
       </div>
       <div

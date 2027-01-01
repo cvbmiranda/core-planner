@@ -167,6 +167,26 @@ describe('Finance unit tests: cents, installments, forecast, score, timezone and
     assert.equal(empty.level, 'no_data');
     assert.equal(empty.savings_rate_pct, null);
 
+    // Zero income & zero expense with limits configured must stay neutral (no misleading fixed score)
+    const zeroFlowWithLimits = computeFinanceScore(
+      0,
+      0,
+      [
+        {
+          id: 'lim-0',
+          user_id: 'u-1',
+          category: 'Alimentação',
+          monthly_limit_cents: 100000,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      new Map()
+    );
+    assert.equal(zeroFlowWithLimits.value, null);
+    assert.equal(zeroFlowWithLimits.level, 'no_data');
+    assert.equal(zeroFlowWithLimits.limits_total_count, 1);
+
     const zeroIncome = computeFinanceScore(0, 50000, [], new Map());
     assert.equal(zeroIncome.savings_rate_pct, null);
     assert.ok(zeroIncome.value !== null && Number.isFinite(zeroIncome.value));

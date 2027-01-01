@@ -458,6 +458,14 @@ export function FinanceGoalsSection({
                   completed={Math.min(goal.saved_cents, goal.target_cents)}
                   total={goal.target_cents}
                   label={`Progresso de ${goal.title}`}
+                  valueLabel={`${formatCentsBRL(goal.saved_cents)} / ${formatCentsBRL(goal.target_cents)} (${
+                    goal.target_cents > 0
+                      ? Math.min(
+                          100,
+                          Math.round((goal.saved_cents / goal.target_cents) * 100)
+                        )
+                      : 0
+                  }%)`}
                   barClassName={
                     completed
                       ? 'bg-emerald-600 dark:bg-emerald-500'

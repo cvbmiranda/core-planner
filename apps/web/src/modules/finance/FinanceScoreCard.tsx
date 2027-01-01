@@ -71,8 +71,9 @@ export function FinanceScoreCard({ score, forecast }: FinanceScoreCardProps) {
 
         {score.value === null ? (
           <p className="mt-4 rounded-lg border border-dashed border-slate-200 px-3.5 py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            Lance receitas, despesas ou defina limites por categoria para calcular seu
-            score mensal.
+            {score.limits_total_count > 0
+              ? `Saldo zerado sem movimentações neste mês (${score.limits_total_count} limite(s) configurado(s)). Lance receitas ou despesas para calcular o score.`
+              : 'Saldo zerado sem movimentações neste mês. Lance receitas ou despesas para calcular seu score financeiro.'}
           </p>
         ) : (
           <div className="mt-4 space-y-3">

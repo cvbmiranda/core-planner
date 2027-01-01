@@ -283,13 +283,13 @@ export function computeFinanceScore(
     (limit) => (expenseByCategory.get(limit.category) ?? 0) <= limit.monthly_limit_cents
   ).length;
 
-  if (incomeCents === 0 && expenseCents === 0 && limitsTotalCount === 0) {
+  if (incomeCents === 0 && expenseCents === 0) {
     return {
       value: null,
       level: 'no_data',
       savings_rate_pct: null,
-      limits_within_count: 0,
-      limits_total_count: 0,
+      limits_within_count: limitsWithinCount,
+      limits_total_count: limitsTotalCount,
     };
   }
 
