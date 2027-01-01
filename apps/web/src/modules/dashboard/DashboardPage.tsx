@@ -74,6 +74,8 @@ import { IntegrationsHubCard } from '../integrations/IntegrationsHubCard';
 import { EditorialDayBanner } from './EditorialDayBanner';
 import { GreetingHeader } from './GreetingHeader';
 import { HabitTilesCard } from './HabitTilesCard';
+import { QuickCaptureCard } from './QuickCaptureCard';
+import { ReviewSummaryCard } from './ReviewSummaryCard';
 import { TodayActionHub } from './TodayActionHub';
 
 interface CardSlot<T> {
@@ -177,6 +179,7 @@ export function DashboardPage({
   });
   const [payingBillIds, setPayingBillIds] = useState<Set<string>>(new Set());
   const [updatingWater, setUpdatingWater] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const handleTogglePauseHabit = (habitId: string) => {
     setPausedHabitIds((prev) => {
@@ -475,6 +478,7 @@ export function DashboardPage({
     todayKey,
     next7DaysKey,
     financeVaultLocked,
+    refreshTick,
     currentMonth,
     todayDayIndex,
     cacheKey,
@@ -747,6 +751,15 @@ export function DashboardPage({
             focusMinutes={snapshot.focus?.data?.focusMinutesToday ?? 0}
           />
 
+          <QuickCaptureCard
+            token={token}
+            todayKey={todayKey}
+            financeVaultLocked={financeVaultLocked}
+            onCaptured={() => setRefreshTick((t) => t + 1)}
+            onNavigate={onNavigate}
+            onUnauthorized={onUnauthorized}
+          />
+
           <IntegrationsHubCard token={token} onUnauthorized={onUnauthorized} />
 
           {/* Indicadores rápidos */}
@@ -904,6 +917,22 @@ export function DashboardPage({
             todayMeals={snapshot.meals.data?.todayMeals ?? []}
             currentBook={snapshot.reading.data?.currentBook ?? null}
             onNavigate={onNavigate}
+          />
+
+          <ReviewSummaryCard
+            token={token}
+            todayKey={todayKey}
+            currentMonth={currentMonth}
+            recentHabitLogs={snapshot.habits.data?.recentLogs ?? []}
+            habitsScheduledToday={snapshot.habits.data?.scheduledToday ?? 0}
+            financeSummary={financeVaultLocked ? null : snapshot.finances.data}
+            financeVaultLocked={financeVaultLocked}
+            waterMl={snapshot.wellness?.data?.waterMl ?? 0}
+            waterGoalMl={snapshot.wellness?.data?.waterGoalMl ?? 2000}
+            focusMinutesToday={snapshot.focus?.data?.focusMinutesToday ?? 0}
+            onRefreshDashboard={() => setRefreshTick((t) => t + 1)}
+            onNavigate={onNavigate}
+            onUnauthorized={onUnauthorized}
           />
 
           <RemindersCard token={token} onUnauthorized={onUnauthorized} />

@@ -333,7 +333,12 @@ export function MealsPage({ token, onUnauthorized }: MealsPageProps) {
               Saúde &amp; Bem-estar
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Cardápio semanal, sono, jejum, hidratação, treinos e medicamentos.
+              Cardápio semanal, sono, jejum, hidratação, treinos, medicamentos e evolução
+              corporal.
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Registros informativos para organização pessoal; não substituem orientação
+              médica, nutricional ou de educação física.
             </p>
           </div>
         </div>

@@ -56,12 +56,15 @@ function calcBmi(weightKg: number | null, heightCm: number | null): number | nul
 function classifyBmi(bmi: number | null): { label: string; color: string } {
   if (bmi === null) return { label: 'Sem IMC', color: 'text-slate-400' };
   if (bmi < 18.5)
-    return { label: 'Abaixo do peso', color: 'text-sky-600 dark:text-sky-400' };
+    return { label: 'Faixa abaixo de 18,5', color: 'text-sky-600 dark:text-sky-400' };
   if (bmi < 25)
-    return { label: 'Faixa saudável', color: 'text-emerald-600 dark:text-emerald-400' };
+    return {
+      label: 'Faixa de referência (18,5–24,9)',
+      color: 'text-emerald-600 dark:text-emerald-400',
+    };
   if (bmi < 30)
-    return { label: 'Sobrepeso', color: 'text-amber-600 dark:text-amber-400' };
-  return { label: 'Atenção (IMC alto)', color: 'text-rose-600 dark:text-rose-400' };
+    return { label: 'Faixa 25,0–29,9', color: 'text-amber-600 dark:text-amber-400' };
+  return { label: 'Faixa 30,0 ou superior', color: 'text-slate-600 dark:text-slate-300' };
 }
 
 /**
