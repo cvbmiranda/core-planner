@@ -18,6 +18,7 @@ import {
   fetchCategorizationRules,
   previewStatementImportApi,
 } from './finance-import.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const CATEGORIES = [
   'Moradia',
@@ -245,7 +246,7 @@ export function FinanceImportPanel({
             aria-label="Padrão de texto da regra"
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none sm:col-span-5 dark:border-slate-700 dark:bg-slate-800"
           />
-          <select
+          <AppSelect
             value={direction}
             onChange={(event) =>
               setDirection(event.target.value as CategorizationRuleDirection)
@@ -256,8 +257,8 @@ export function FinanceImportPanel({
             <option value="any">Qualquer</option>
             <option value="expense">Despesa</option>
             <option value="income">Receita</option>
-          </select>
-          <select
+          </AppSelect>
+          <AppSelect
             value={ruleCategory}
             onChange={(event) => setRuleCategory(event.target.value)}
             aria-label="Categoria de destino"
@@ -268,7 +269,7 @@ export function FinanceImportPanel({
                 {cat}
               </option>
             ))}
-          </select>
+          </AppSelect>
           <button
             type="submit"
             disabled={savingRule}
@@ -332,7 +333,7 @@ export function FinanceImportPanel({
 
         <form onSubmit={handlePreview} className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center gap-3">
-            <select
+            <AppSelect
               value={format}
               onChange={(event) => setFormat(event.target.value as StatementImportFormat)}
               aria-label="Formato do extrato"
@@ -340,7 +341,7 @@ export function FinanceImportPanel({
             >
               <option value="csv">CSV (Data;Descrição;Valor)</option>
               <option value="ofx">OFX (Extrato bancário)</option>
-            </select>
+            </AppSelect>
 
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
               <FileUp className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -451,7 +452,7 @@ export function FinanceImportPanel({
                           {item.description}
                         </td>
                         <td className="py-1.5 pr-2">
-                          <select
+                          <AppSelect
                             disabled={item.is_duplicate}
                             value={categoryOverrides[item.dedup_hash] ?? item.category}
                             onChange={(event) =>
@@ -468,7 +469,7 @@ export function FinanceImportPanel({
                                 {cat}
                               </option>
                             ))}
-                          </select>
+                          </AppSelect>
                         </td>
                         <td
                           className={`py-1.5 pr-2 text-right font-semibold tabular-nums whitespace-nowrap ${

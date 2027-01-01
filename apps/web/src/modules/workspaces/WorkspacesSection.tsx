@@ -28,6 +28,7 @@ import {
   updateMyPlanApi,
   updateWorkspaceModulesApi,
 } from './workspaces.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const SHAREABLE_MODULE_LABELS: Array<{ id: ShareableModuleId; label: string }> = [
   { id: 'shopping', label: 'Compras' },
@@ -386,7 +387,7 @@ export function WorkspacesSection({
           aria-label="Nome do espaço compartilhado"
           className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm sm:col-span-6 dark:border-slate-700 dark:bg-slate-800"
         />
-        <select
+        <AppSelect
           value={wsTier}
           onChange={(e) => setWsTier(e.target.value as WorkspacePlanTier)}
           aria-label="Tipo de espaço"
@@ -394,7 +395,7 @@ export function WorkspacesSection({
         >
           <option value="couple">Casal (até 2)</option>
           <option value="family">Família (até 6)</option>
-        </select>
+        </AppSelect>
         <button
           type="submit"
           disabled={busy}

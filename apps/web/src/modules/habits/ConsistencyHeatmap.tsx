@@ -8,6 +8,7 @@ import {
   formatMonthShortPtBR,
   getDayOfWeekFromKey,
 } from '../../shared/utils/date';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface ConsistencyHeatmapProps {
   endDate: string;
@@ -120,7 +121,7 @@ export function ConsistencyHeatmap({
           {habits.length > 0 && (
             <label className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
               <span className="shrink-0">Filtrar:</span>
-              <select
+              <AppSelect
                 value={selectedHabitId}
                 onChange={(event) => setSelectedHabitId(event.target.value)}
                 aria-label="Filtrar mapa de consistência por hábito"
@@ -132,7 +133,7 @@ export function ConsistencyHeatmap({
                     {habit.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </label>
           )}
 

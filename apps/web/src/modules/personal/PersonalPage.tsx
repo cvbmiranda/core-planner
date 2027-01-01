@@ -36,6 +36,7 @@ import { BreathingCard } from './BreathingCard';
 import { LifeGoalsPanel } from './LifeGoalsPanel';
 import { ShortJournalCard } from './ShortJournalCard';
 import { PERSONAL_KINDS, PersonalNoteForm } from './PersonalNoteForm';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const QUICK_PROMPTS_BY_KIND: Record<
   PersonalNoteKind,
@@ -519,7 +520,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                           className="space-y-2.5 rounded-xl border border-rose-300 bg-rose-50/40 p-3.5 dark:border-rose-800 dark:bg-rose-950/30"
                         >
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <select
+                            <AppSelect
                               value={editKind}
                               onChange={(event) =>
                                 setEditKind(event.target.value as PersonalNoteKind)
@@ -532,7 +533,7 @@ export function PersonalPage({ token, onUnauthorized }: PersonalPageProps) {
                                   {k.label}
                                 </option>
                               ))}
-                            </select>
+                            </AppSelect>
                             <input
                               type="text"
                               required

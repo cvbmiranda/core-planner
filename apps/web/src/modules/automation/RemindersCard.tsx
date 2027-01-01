@@ -21,6 +21,7 @@ import {
   sendReminderEmailApi,
   updateReminderApi,
 } from './automation.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface RemindersCardProps {
   token: string;
@@ -250,7 +251,7 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
           aria-label="Título do lembrete"
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none sm:col-span-4 dark:border-slate-700 dark:bg-slate-800"
         />
-        <select
+        <AppSelect
           value={module}
           onChange={(event) => setModule(event.target.value as ReminderModule)}
           aria-label="Módulo do lembrete"
@@ -261,7 +262,7 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
               {opt.label}
             </option>
           ))}
-        </select>
+        </AppSelect>
         <input
           type="date"
           required
@@ -282,7 +283,7 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
           aria-label="Horário do lembrete"
           className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs focus:border-indigo-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-800"
         />
-        <select
+        <AppSelect
           value={channel}
           onChange={(event) => setChannel(event.target.value as ReminderChannel)}
           aria-label="Canal do lembrete"
@@ -290,7 +291,7 @@ export function RemindersCard({ token, onUnauthorized }: RemindersCardProps) {
         >
           <option value="in_app">No app</option>
           <option value="email">E-mail</option>
-        </select>
+        </AppSelect>
         <div className="flex justify-end sm:col-span-12">
           <button
             type="submit"

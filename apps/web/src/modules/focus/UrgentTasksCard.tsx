@@ -29,6 +29,7 @@ import {
   getLocalTodayKey,
   isScheduledOnDay,
 } from '../../shared/utils/date';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const PRIORITY_META: Record<UrgentTaskPriority, { label: string; badge: string }> = {
   high: {
@@ -301,7 +302,7 @@ export function UrgentTasksCard({
 
       {/* Filters bar */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <select
+        <AppSelect
           value={statusFilter}
           onChange={(event) =>
             setStatusFilter(event.target.value as 'all' | UrgentTaskStatus)
@@ -313,9 +314,9 @@ export function UrgentTasksCard({
           <option value="todo">A fazer</option>
           <option value="in_progress">Em andamento</option>
           <option value="done">Concluído</option>
-        </select>
+        </AppSelect>
 
-        <select
+        <AppSelect
           value={priorityFilter}
           onChange={(event) =>
             setPriorityFilter(event.target.value as 'all' | UrgentTaskPriority)
@@ -327,9 +328,9 @@ export function UrgentTasksCard({
           <option value="high">Alta</option>
           <option value="medium">Média</option>
           <option value="low">Baixa</option>
-        </select>
+        </AppSelect>
 
-        <select
+        <AppSelect
           value={tagFilter}
           onChange={(event) => setTagFilter(event.target.value)}
           aria-label="Filtrar por etiqueta"
@@ -341,7 +342,7 @@ export function UrgentTasksCard({
               #{t}
             </option>
           ))}
-        </select>
+        </AppSelect>
       </div>
 
       {/* Create task form */}
@@ -359,7 +360,7 @@ export function UrgentTasksCard({
           aria-label="Título da tarefa"
           className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none sm:col-span-4 dark:border-slate-700 dark:bg-slate-800"
         />
-        <select
+        <AppSelect
           value={priority}
           onChange={(event) => setPriority(event.target.value as UrgentTaskPriority)}
           aria-label="Prioridade da tarefa"
@@ -368,7 +369,7 @@ export function UrgentTasksCard({
           <option value="high">Alta</option>
           <option value="medium">Média</option>
           <option value="low">Baixa</option>
-        </select>
+        </AppSelect>
         <input
           type="text"
           maxLength={40}
@@ -477,7 +478,7 @@ export function UrgentTasksCard({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <select
+                    <AppSelect
                       value={st}
                       disabled={busy}
                       aria-label={`Status de ${task.title}`}
@@ -492,7 +493,7 @@ export function UrgentTasksCard({
                       <option value="todo">A fazer</option>
                       <option value="in_progress">Em andamento</option>
                       <option value="done">Concluído</option>
-                    </select>
+                    </AppSelect>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${meta.badge}`}
                     >

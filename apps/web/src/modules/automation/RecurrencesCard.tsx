@@ -17,6 +17,7 @@ import {
   generateRecurrencesApi,
   updateRecurrenceRuleApi,
 } from './automation.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface RecurrencesCardProps {
   token: string;
@@ -260,7 +261,7 @@ export function RecurrencesCard({
         className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-12"
       >
         {mode === 'finance' && (
-          <select
+          <AppSelect
             value={kind}
             onChange={(event) => setKind(event.target.value as RecurrenceKind)}
             aria-label="Tipo de recorrência financeira"
@@ -268,7 +269,7 @@ export function RecurrencesCard({
           >
             <option value="finance_expense">Despesa</option>
             <option value="finance_income">Receita</option>
-          </select>
+          </AppSelect>
         )}
 
         <input
@@ -284,7 +285,7 @@ export function RecurrencesCard({
           }`}
         />
 
-        <select
+        <AppSelect
           value={category}
           onChange={(event) => setCategory(event.target.value)}
           aria-label="Categoria da recorrência"
@@ -295,7 +296,7 @@ export function RecurrencesCard({
               {cat}
             </option>
           ))}
-        </select>
+        </AppSelect>
 
         {mode === 'finance' ? (
           <input
@@ -320,7 +321,7 @@ export function RecurrencesCard({
           />
         )}
 
-        <select
+        <AppSelect
           value={frequency}
           onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
           aria-label="Frequência"
@@ -329,7 +330,7 @@ export function RecurrencesCard({
           <option value="monthly">Mensal</option>
           <option value="weekly">Semanal</option>
           <option value="daily">Diária</option>
-        </select>
+        </AppSelect>
 
         {frequency === 'monthly' && (
           <input
@@ -345,7 +346,7 @@ export function RecurrencesCard({
         )}
 
         {frequency === 'weekly' && (
-          <select
+          <AppSelect
             value={dayOfWeek}
             onChange={(event) => setDayOfWeek(event.target.value)}
             aria-label="Dia da semana"
@@ -356,7 +357,7 @@ export function RecurrencesCard({
                 {day.short}
               </option>
             ))}
-          </select>
+          </AppSelect>
         )}
 
         <div className="flex justify-end sm:col-span-12">

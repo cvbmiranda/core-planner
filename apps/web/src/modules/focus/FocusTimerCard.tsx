@@ -15,6 +15,7 @@ import type {
 } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getLocalTodayKey } from '../../shared/utils/date';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface TimerPreset {
   id: string;
@@ -353,7 +354,7 @@ export function FocusTimerCard({
                 />
                 Objetivo de estudo vinculado (soma tempo automaticamente)
               </label>
-              <select
+              <AppSelect
                 id="focus-study-goal-select"
                 disabled={running || saving}
                 value={selectedGoalId}
@@ -367,7 +368,7 @@ export function FocusTimerCard({
                     {goal.category ? ` · ${goal.category}` : ''}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           )}
 

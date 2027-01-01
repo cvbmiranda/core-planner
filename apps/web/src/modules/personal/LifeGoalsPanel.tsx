@@ -34,6 +34,7 @@ import {
   toggleLifeGoalSubtaskApi,
   updateLifeGoalApi,
 } from './personal.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface LifeGoalsPanelProps {
   token: string;
@@ -328,7 +329,7 @@ export function LifeGoalsPanel({ token, onUnauthorized }: LifeGoalsPanelProps) {
                 placeholder="Ex.: Correr 20 vezes ou concluir livro técnico"
                 className="min-h-11 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-rose-500 focus:outline-none sm:col-span-2 dark:border-slate-700 dark:bg-slate-950/60"
               />
-              <select
+              <AppSelect
                 value={category}
                 onChange={(e) => setCategory(e.target.value as LifeGoalCategory)}
                 aria-label="Categoria da meta"
@@ -339,11 +340,11 @@ export function LifeGoalsPanel({ token, onUnauthorized }: LifeGoalsPanelProps) {
                     {c.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-              <select
+              <AppSelect
                 value={linkedHabitId}
                 onChange={(e) => setLinkedHabitId(e.target.value)}
                 aria-label="Vincular hábito"
@@ -355,9 +356,9 @@ export function LifeGoalsPanel({ token, onUnauthorized }: LifeGoalsPanelProps) {
                     Hábito: {h.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
 
-              <select
+              <AppSelect
                 value={linkedBookId}
                 onChange={(e) => setLinkedBookId(e.target.value)}
                 aria-label="Vincular livro"
@@ -369,7 +370,7 @@ export function LifeGoalsPanel({ token, onUnauthorized }: LifeGoalsPanelProps) {
                     Livro: {b.title}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
 
               <input
                 type="number"

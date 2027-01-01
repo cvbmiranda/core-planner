@@ -43,6 +43,7 @@ import {
   translateLanguageApi,
   updateLanguageProfileApi,
 } from './lifestyle.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface LanguagesPanelProps {
   token: string;
@@ -1530,7 +1531,7 @@ export function LanguagesPanel({ token, onUnauthorized }: LanguagesPanelProps) {
                   >
                     Nível atual (CEFR)
                   </label>
-                  <select
+                  <AppSelect
                     id="lang-modal-level"
                     value={langLevel}
                     onChange={(e) => setLangLevel(e.target.value)}
@@ -1541,7 +1542,7 @@ export function LanguagesPanel({ token, onUnauthorized }: LanguagesPanelProps) {
                         {lv}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 <div>

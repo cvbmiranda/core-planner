@@ -7,6 +7,7 @@ import type {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getLocalTodayKey } from '../../shared/utils/date';
 import { parseCurrencyToCents } from './finance.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const EXPENSE_CATEGORIES = [
   'Moradia',
@@ -230,7 +231,7 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
               >
                 Categoria
               </label>
-              <select
+              <AppSelect
                 id="tx-category"
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
@@ -241,7 +242,7 @@ export function TransactionForm({ onClose, onSubmit }: TransactionFormProps) {
                     {cat}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>

@@ -17,6 +17,7 @@ import type {
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatLocalDatePtBR, getLocalTodayKey } from '../../shared/utils/date';
 import { formatCentsBRL, parseCurrencyToCents } from './finance.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface FinanceBillsCardProps {
   bills: FinanceBill[];
@@ -180,7 +181,7 @@ export function FinanceBillsCard({
         onSubmit={handleSubmit}
         className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12"
       >
-        <select
+        <AppSelect
           value={kind}
           onChange={(event) => setKind(event.target.value as FinanceBillKind)}
           aria-label="Tipo de conta"
@@ -188,7 +189,7 @@ export function FinanceBillsCard({
         >
           <option value="payable">A pagar</option>
           <option value="receivable">A receber</option>
-        </select>
+        </AppSelect>
         <input
           type="text"
           required
@@ -199,7 +200,7 @@ export function FinanceBillsCard({
           aria-label="Nome da conta"
           className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none sm:col-span-3 dark:border-slate-700 dark:bg-slate-800"
         />
-        <select
+        <AppSelect
           value={category}
           onChange={(event) => setCategory(event.target.value)}
           aria-label="Categoria da conta"
@@ -210,7 +211,7 @@ export function FinanceBillsCard({
               {cat}
             </option>
           ))}
-        </select>
+        </AppSelect>
         <input
           type="text"
           inputMode="decimal"

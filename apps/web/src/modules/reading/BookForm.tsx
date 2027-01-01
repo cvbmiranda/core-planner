@@ -10,6 +10,7 @@ import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { getLocalTodayKey } from '../../shared/utils/date';
 import { resizeImageFileToDataUrl } from '../../shared/utils/image';
 import { searchBookCoversApi } from './reading.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface BookFormProps {
   token: string;
@@ -415,7 +416,7 @@ export function BookForm({ token, initialBook, onClose, onSubmit }: BookFormProp
               >
                 Status
               </label>
-              <select
+              <AppSelect
                 id="book-status"
                 value={status}
                 onChange={(event) => setStatus(event.target.value as BookStatus)}
@@ -424,7 +425,7 @@ export function BookForm({ token, initialBook, onClose, onSubmit }: BookFormProp
                 <option value="reading">Lendo</option>
                 <option value="paused">Pausado</option>
                 <option value="completed">Concluído</option>
-              </select>
+              </AppSelect>
             </div>
           )}
 

@@ -38,6 +38,7 @@ import {
 import { buildAgendaIcsContent, downloadIcsFile } from '../../shared/utils/icsExport';
 import { formatCentsBRL } from '../finance/finance.api';
 import { UrgentTasksCard } from '../focus/UrgentTasksCard';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const WEEKDAY_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] as const;
 const WEEKDAY_FULL = [
@@ -1207,7 +1208,7 @@ export function AgendaCalendarCard({
                       >
                         Calendário
                       </label>
-                      <select
+                      <AppSelect
                         id="agenda-module-select"
                         value={eventModule}
                         onChange={(e) => setEventModule(e.target.value as ReminderModule)}
@@ -1218,7 +1219,7 @@ export function AgendaCalendarCard({
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </div>
                   </div>
 
@@ -1246,7 +1247,7 @@ export function AgendaCalendarCard({
                     >
                       Prioridade
                     </label>
-                    <select
+                    <AppSelect
                       id="agenda-task-priority"
                       value={taskPriority}
                       onChange={(e) =>
@@ -1257,7 +1258,7 @@ export function AgendaCalendarCard({
                       <option value="high">Alta</option>
                       <option value="medium">Média</option>
                       <option value="low">Baixa</option>
-                    </select>
+                    </AppSelect>
                   </div>
                   <div>
                     <label

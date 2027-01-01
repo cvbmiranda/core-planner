@@ -42,6 +42,7 @@ import {
   searchMediaCoversApi,
   updateMediaItemApi,
 } from './media.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const STATUS_META: Record<MediaStatus, { label: string; badge: string }> = {
   backlog: {
@@ -706,7 +707,7 @@ export function MediaLibraryPanel({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <select
+                  <AppSelect
                     value={item.status}
                     disabled={busy}
                     aria-label={`Status de ${item.title}`}
@@ -719,7 +720,7 @@ export function MediaLibraryPanel({
                     <option value="in_progress">Em andamento</option>
                     <option value="completed">Concluído</option>
                     <option value="dropped">Pausado</option>
-                  </select>
+                  </AppSelect>
 
                   {item.progress_current < item.progress_total && (
                     <button
@@ -1116,7 +1117,7 @@ export function MediaLibraryPanel({
                   >
                     Status
                   </label>
-                  <select
+                  <AppSelect
                     id="media-status"
                     value={status}
                     onChange={(e) => setStatus(e.target.value as MediaStatus)}
@@ -1126,7 +1127,7 @@ export function MediaLibraryPanel({
                     <option value="in_progress">Em andamento</option>
                     <option value="completed">Concluído</option>
                     <option value="dropped">Pausado</option>
-                  </select>
+                  </AppSelect>
                 </div>
                 <div>
                   <label
@@ -1135,7 +1136,7 @@ export function MediaLibraryPanel({
                   >
                     Avaliação
                   </label>
-                  <select
+                  <AppSelect
                     id="media-rating"
                     value={rating}
                     onChange={(e) => setRating(e.target.value)}
@@ -1147,7 +1148,7 @@ export function MediaLibraryPanel({
                     <option value="3">3 / 5</option>
                     <option value="2">2 / 5</option>
                     <option value="1">1 / 5</option>
-                  </select>
+                  </AppSelect>
                 </div>
               </div>
 

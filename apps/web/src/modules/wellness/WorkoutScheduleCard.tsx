@@ -27,6 +27,7 @@ import {
   toggleHabitLogApi,
 } from '../habits/habits.api';
 import { fetchWorkoutSchedule, upsertWorkoutScheduleApi } from './wellness.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const WEEKDAYS = [
   { index: 0, short: 'Dom', full: 'Domingo' },
@@ -536,7 +537,7 @@ export function WorkoutScheduleCard({
                         <span className="w-20 text-xs font-medium text-slate-600 dark:text-slate-300">
                           {wd.full}
                         </span>
-                        <select
+                        <AppSelect
                           aria-label={`Divisão de ${wd.full}`}
                           value={daySplits[String(wd.index)] ?? ''}
                           onChange={(e) =>
@@ -553,7 +554,7 @@ export function WorkoutScheduleCard({
                               {split}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                       </div>
                     ))}
                   </div>
@@ -590,7 +591,7 @@ export function WorkoutScheduleCard({
                       >
                         Qual hábito vincular?
                       </label>
-                      <select
+                      <AppSelect
                         id="workout-linked-habit"
                         value={linkedHabitId}
                         onChange={(e) => setLinkedHabitId(e.target.value)}
@@ -604,7 +605,7 @@ export function WorkoutScheduleCard({
                             Vincular a: {h.title}
                           </option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </div>
 
                     {!linkedHabitId && (

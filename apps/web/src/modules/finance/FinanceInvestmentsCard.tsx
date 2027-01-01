@@ -7,6 +7,7 @@ import type {
 } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatCentsBRL, formatCentsForInput, parseCurrencyToCents } from './finance.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface FinanceInvestmentsCardProps {
   investments: FinanceInvestment[];
@@ -173,7 +174,7 @@ export function FinanceInvestmentsCard({
           aria-label="Nome do ativo"
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none sm:col-span-4 dark:border-slate-700 dark:bg-slate-800"
         />
-        <select
+        <AppSelect
           value={assetType}
           onChange={(event) => setAssetType(event.target.value)}
           aria-label="Tipo de ativo"
@@ -184,7 +185,7 @@ export function FinanceInvestmentsCard({
               {t}
             </option>
           ))}
-        </select>
+        </AppSelect>
         <input
           type="text"
           inputMode="decimal"

@@ -8,6 +8,7 @@ import type {
 import { ProgressBar } from '../../shared/components/ProgressBar';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
 import { formatCentsBRL, parseCurrencyToCents } from './finance.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const EXPENSE_CATEGORIES = [
   'Moradia',
@@ -108,7 +109,7 @@ export function FinanceLimitsCard({
         onSubmit={handleSubmit}
         className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12"
       >
-        <select
+        <AppSelect
           value={category}
           onChange={(event) => setCategory(event.target.value)}
           aria-label="Categoria do limite"
@@ -119,7 +120,7 @@ export function FinanceLimitsCard({
               {cat}
             </option>
           ))}
-        </select>
+        </AppSelect>
 
         <input
           type="text"

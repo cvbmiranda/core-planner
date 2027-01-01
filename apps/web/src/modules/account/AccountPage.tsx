@@ -60,6 +60,7 @@ import {
 } from './account.api';
 import { AccountConfirmModal, type AccountConfirmModalMode } from './AccountConfirmModal';
 import { WorkspacesSection } from '../workspaces/WorkspacesSection';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const ACCENT_OPTIONS: Array<{ value: AccentColor; label: string; dotClass: string }> = [
   { value: 'indigo', label: 'Índigo', dotClass: 'bg-indigo-600' },
@@ -997,7 +998,7 @@ export function AccountPage({
               <Globe className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
               Fuso horário
             </label>
-            <select
+            <AppSelect
               id="account-timezone"
               value={timezoneInput}
               onChange={(event) => setTimezoneInput(event.target.value)}
@@ -1008,7 +1009,7 @@ export function AccountPage({
                   {tz.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
           <button
             type="submit"
@@ -1066,7 +1067,7 @@ export function AccountPage({
             onSubmit={handleAddPhrase}
             className="mt-3 flex flex-wrap items-center gap-2"
           >
-            <select
+            <AppSelect
               value={phraseKind}
               onChange={(event) =>
                 setPhraseKind(event.target.value as 'motivation' | 'affirmation')
@@ -1076,7 +1077,7 @@ export function AccountPage({
             >
               <option value="motivation">Motivação</option>
               <option value="affirmation">Afirmação</option>
-            </select>
+            </AppSelect>
             <input
               type="text"
               required

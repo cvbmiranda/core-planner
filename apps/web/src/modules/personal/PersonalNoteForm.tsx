@@ -13,6 +13,7 @@ import type {
   PersonalNoteKind,
 } from '@core-planner/shared-types';
 import { MODULE_THEMES } from '../../shared/theme/moduleTheme';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 export const PERSONAL_KINDS: {
   kind: PersonalNoteKind;
@@ -172,7 +173,7 @@ export function PersonalNoteForm({
               >
                 Categoria
               </label>
-              <select
+              <AppSelect
                 id="personal-note-kind"
                 value={kind}
                 onChange={(event) => setKind(event.target.value as PersonalNoteKind)}
@@ -183,7 +184,7 @@ export function PersonalNoteForm({
                     {item.label}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>

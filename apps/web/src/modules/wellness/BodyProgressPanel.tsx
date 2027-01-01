@@ -41,6 +41,7 @@ import {
   fetchBodyOverview,
   upsertBodyProfileApi,
 } from './wellness.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface BodyProgressPanelProps {
   token: string;
@@ -607,7 +608,7 @@ export function BodyProgressPanel({ token, onUnauthorized }: BodyProgressPanelPr
         ) : (
           <div className="mt-4 space-y-3">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <select
+              <AppSelect
                 aria-label="Foto Antes"
                 value={effectiveBefore.id}
                 onChange={(e) => setBeforePhotoId(e.target.value)}
@@ -618,8 +619,8 @@ export function BodyProgressPanel({ token, onUnauthorized }: BodyProgressPanelPr
                     Antes: {formatLocalDatePtBR(p.recorded_date)} ({p.weight_kg} kg)
                   </option>
                 ))}
-              </select>
-              <select
+              </AppSelect>
+              <AppSelect
                 aria-label="Foto Depois"
                 value={effectiveAfter.id}
                 onChange={(e) => setAfterPhotoId(e.target.value)}
@@ -630,7 +631,7 @@ export function BodyProgressPanel({ token, onUnauthorized }: BodyProgressPanelPr
                     Depois: {formatLocalDatePtBR(p.recorded_date)} ({p.weight_kg} kg)
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div className="relative mx-auto aspect-[4/3] max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 dark:border-slate-800">

@@ -80,6 +80,7 @@ import { FinanceScoreCard } from './FinanceScoreCard';
 import { FinanceSummary } from './FinanceSummary';
 import { parseQuickTransactionPhrase } from './quickParse';
 import { TransactionForm } from './TransactionForm';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const ALL_CATEGORIES = [
   'Moradia',
@@ -844,7 +845,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                       className="space-y-3 rounded-xl border border-sky-300 bg-sky-50/40 p-3.5 dark:border-sky-800 dark:bg-sky-950/30"
                     >
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <select
+                        <AppSelect
                           value={editType}
                           onChange={(event) =>
                             setEditType(event.target.value as TransactionType)
@@ -854,7 +855,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                         >
                           <option value="expense">Despesa</option>
                           <option value="income">Receita</option>
-                        </select>
+                        </AppSelect>
                         <input
                           type="text"
                           required
@@ -875,7 +876,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                         />
                       </div>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <select
+                        <AppSelect
                           value={editCategory}
                           onChange={(event) => setEditCategory(event.target.value)}
                           aria-label="Categoria"
@@ -886,7 +887,7 @@ export function FinancePage({ token, onUnauthorized }: FinancePageProps) {
                               {cat}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                         <input
                           type="date"
                           required

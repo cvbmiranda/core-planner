@@ -36,6 +36,7 @@ import {
   upsertWaterLogApi,
 } from '../wellness/wellness.api';
 import { updateMyPreferencesApi } from './onboarding.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 const MODULE_CARDS: Array<{
   id: OnboardingFocus;
@@ -641,7 +642,7 @@ export function OnboardingFlow({
                   <Globe className="h-3.5 w-3.5 text-indigo-500" />
                   Fuso horário
                 </label>
-                <select
+                <AppSelect
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -651,7 +652,7 @@ export function OnboardingFlow({
                       {tz.label}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
           </div>

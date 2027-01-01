@@ -11,6 +11,7 @@ import {
 } from '../../shared/utils/pdfText';
 import { upsertMealApi } from '../meals/meals.api';
 import { createWorkoutApi } from './wellness.api';
+import { AppSelect } from '../../shared/components/AppSelect';
 
 interface PdfPlanImporterModalProps {
   token: string;
@@ -289,7 +290,7 @@ export function PdfPlanImporterModal({
                         )
                       }
                     />
-                    <select
+                    <AppSelect
                       value={item.day_of_week}
                       onChange={(e) =>
                         setMeals((prev) =>
@@ -305,9 +306,9 @@ export function PdfPlanImporterModal({
                           {wd.label}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </label>
-                  <select
+                  <AppSelect
                     value={item.meal_slot}
                     onChange={(e) =>
                       setMeals((prev) =>
@@ -323,7 +324,7 @@ export function PdfPlanImporterModal({
                         {SLOT_LABELS[slot]}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                   <input
                     type="text"
                     value={item.title}
